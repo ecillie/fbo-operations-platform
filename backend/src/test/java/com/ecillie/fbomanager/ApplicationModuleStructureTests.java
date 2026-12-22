@@ -14,7 +14,7 @@ import org.springframework.modulith.core.Violations;
 class ApplicationModuleStructureTests {
 
 	private static final Set<String> EXPECTED_MODULES = Set.of("administration", "aircraft", "fleet", "fuel",
-			"operations", "parking", "platform", "services", "tasks", "visits", "workforce");
+			"operations", "parking", "persistence", "services", "shared", "tasks", "visits", "web", "workforce");
 
 	@Test
 	void verifiesApplicationModuleStructure() {
@@ -22,17 +22,14 @@ class ApplicationModuleStructureTests {
 	}
 
 	@Test
-	void declaresEveryExpectedModuleClosedWithANamedApi() {
+	void declaresEveryExpectedModuleClosed() {
 		ApplicationModules modules = ApplicationModules.of(FboManagerApplication.class);
 
 		Set<String> moduleNames = modules.stream().map(module -> module.getIdentifier().toString())
 				.collect(Collectors.toUnmodifiableSet());
 
 		assertThat(moduleNames).isEqualTo(EXPECTED_MODULES);
-		assertThat(modules).allSatisfy(module -> {
-			assertThat(module.isOpen()).isFalse();
-			assertThat(module.getNamedInterfaces().getByName("api")).isPresent();
-		});
+		assertThat(modules).allSatisfy(module -> assertThat(module.isOpen()).isFalse());
 	}
 
 	@Test

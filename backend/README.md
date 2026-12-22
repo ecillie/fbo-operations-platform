@@ -156,11 +156,11 @@ Both return only `{"status":"UP"}` when healthy. Liveness measures process state
 
 ## Shared API transport
 
-Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The shared platform API supplies decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
+Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The `shared` and `web` modules supply decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
 
 API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored by default. A shared deployment may enable them only when the backend is private to the known edge network and that edge replaces client-supplied `Forwarded` and `X-Forwarded-*` values. Authentication, sessions, CSRF, and capability enforcement remain owned by issue #13.
 
-`GET /api/v1/platform-conventions` is the non-persistent reference collection. `POST /api/v1/platform-conventions` demonstrates DTO validation and a required `Idempotency-Key` without creating a database record. The implementation-to-test evidence is linked in the [Issue 12 API convention matrix](docs/issue-12-convention-matrix.md).
+The conventions are exercised by `ApiConventionHttpIntegrationTests` through a test-only reference controller in `src/test/java/com/ecillie/fbomanager/conventionfixture/`. It is not part of the application; the fixture sits outside every module package so Spring Modulith does not treat it as module code.
 
 ## Configuration
 
@@ -201,23 +201,32 @@ Every request receives an `X-Request-Id` response header. A caller-supplied ID i
 
 ## Module boundaries
 
-Every capability and the narrow `platform` package is a closed Spring Modulith module. Each exposes only its `api` package as the named `api` interface.
+Every package directly under `com.ecillie.fbomanager` is a closed Spring Modulith module. A module's public API is the types in its root package; everything under `internal/` is private to it.
 
-| Module | Allowed cross-module APIs |
+```
+com.ecillie.fbomanager
+├── shared/        value types, domain errors, paging, ActorContext/Capability, AirportTime, FboManagerProperties
+├── persistence/   PersistenceFailure mapping, DomainFailures, idempotent command executor, JdbcRows
+├── web/           HTTP envelopes, ApiException, paging/idempotency annotations, request validators
+└── <capability>/  XService, XModels, XResourceAccess / XQueries
+    └── internal/  XRepository, DefaultXService, JdbcXRepository
+```
+
+Repositories are internal. Another module reads through a published `XResourceAccess` (locking writes inside the caller's transaction) or `XQueries` (read-only views, used by `operations`).
+
+| Module | Allowed dependencies |
 | --- | --- |
-| `administration` | `platform::api` |
-| `aircraft` | `platform::api` |
-| `fleet` | `platform::api` |
-| `fuel` | `fleet::api`, `platform::api`, `services::api`, `workforce::api` |
-| `operations` | `platform::api` |
-| `parking` | `platform::api` |
-| `platform` | none |
-| `services` | `platform::api` |
-| `tasks` | `fleet::api`, `platform::api`, `workforce::api` |
-| `visits` | `aircraft::api`, `parking::api`, `platform::api` |
-| `workforce` | `platform::api` |
+| `shared` | none |
+| `persistence`, `web` | `shared` |
+| `administration`, `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
+| `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
+| `services` | `persistence`, `shared`, `visits` |
+| `visits` | `aircraft`, `parking`, `persistence`, `shared` |
+| `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
 
-`ApplicationModuleStructureTests` verifies the complete graph and closed/named-interface declarations. Its isolated invalid fixture deliberately imports another module's internal type and proves that verification fails for the intended reason.
+`ApplicationModuleStructureTests` verifies the graph and that every module is closed. Its isolated invalid fixture deliberately imports another module's internal type and proves that verification fails for the intended reason.
+
+Spring Modulith's module-entry tracing cannot render a public module method whose parameter is a bare type variable (for example `<T> ApiResponse<T> response(T data)`); calls fail with a `NullPointerException` in `FormattableType.of`. Keep such helpers internal to their module, as `web.internal.ApiResponseFactory` is.
 
 ## Common failures
 
@@ -232,4 +241,4 @@ Every capability and the narrow `platform` package is a closed Spring Modulith m
 - **`spotless:check` fails:** run `./mvnw spotless:apply`, review the formatting changes, and rerun `./mvnw verify`.
 - **The management endpoint is unreachable from another host:** loopback-only is the safe local default. Production deployment must explicitly set a private management address and protect it at the network boundary.
 
-CI uses the same committed wrapper, JDK 25, pinned PostgreSQL image, `clean verify`, the one-shot migration profile, and live liveness/readiness smoke checks. Local completion evidence is retained in [Issue 10 verification](docs/issue-10-verification.md), [Issue 11 verification](docs/issue-11-verification.md), and the [Issue 12 API convention matrix](docs/issue-12-convention-matrix.md).
+CI uses the same committed wrapper, JDK 25, pinned PostgreSQL image, `clean verify`, the one-shot migration profile, and live liveness/readiness smoke checks.
