@@ -7,6 +7,7 @@ FBO Manager stores everything in one PostgreSQL 18 database for one FBO at one a
 | [`V1__baseline_schema.sql`](../backend/src/main/resources/db/migration/V1__baseline_schema.sql) | Enum types, tables, constraints, partial unique indexes, validation triggers, and the four derived views. |
 | [`V2__transactional_idempotency.sql`](../backend/src/main/resources/db/migration/V2__transactional_idempotency.sql) | The `idempotency_records` table. |
 | [`V3__application_privileges.sql`](../backend/src/main/resources/db/migration/V3__application_privileges.sql) | Least-privilege grants for the application role. |
+| [`V4__idempotency_expiry_required.sql`](../backend/src/main/resources/db/migration/V4__idempotency_expiry_required.sql) | Requires `expires_at` on ordinary idempotency records. |
 | [`R__reference_data.sql`](../backend/src/main/resources/db/migration/R__reference_data.sql) | Generic reference catalogs (repeatable migration). |
 
 When the SQL and this document disagree, the SQL is correct and this document should be fixed.
@@ -192,7 +193,7 @@ The fingerprint is a lowercase SHA-256 hex digest of the canonical command toget
 
 Retention:
 
-- **Ordinary commands** get `expires_at` at least 24 hours after `completed_at`. The partial index `idempotency_records_expiration_idx` supports deleting expired records in bulk, but no cleanup job exists yet. The executor always sets `expires_at`, but the check constraint does not reject a `NULL` `expires_at` on an ordinary record, because a `NULL` comparison does not fail a `CHECK`.
+- **Ordinary commands** get `expires_at` at least 24 hours after `completed_at`. `ExpiredIdempotencyRecordCleanup` deletes expired records every hour in batches of 1,000, using the partial index `idempotency_records_expiration_idx`. V4 makes `expires_at` required for these records; the V2 check accepted a `NULL`, because a `NULL` comparison does not fail a `CHECK`.
 - **Inventory commands** must set `fuel_transaction_id` to a ledger entry they produced, and their `expires_at` must be `NULL`. They are kept as long as the ledger is. The foreign key uses `ON DELETE RESTRICT`, and ledger rows cannot be deleted anyway.
 
 ## Application privileges
@@ -235,5 +236,5 @@ Airport-specific data is never seeded: airport settings, parking areas and spots
 
 - Visits, service requests, tasks, shifts, and fuel transactions are kept. `RESTRICT` foreign keys stop a referenced row from being deleted. Tables with `is_active` are deactivated instead of deleted.
 - The fuel ledger is permanent and immutable, and so are the idempotency records linked to it.
-- Ordinary idempotency records become eligible for deletion after `expires_at`. Nothing deletes them yet.
+- Ordinary idempotency records are deleted by an hourly job after `expires_at`.
 - Formal retention periods have not been set for the MVP.

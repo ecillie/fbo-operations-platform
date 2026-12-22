@@ -94,6 +94,7 @@ The only runtime schema source is [`src/main/resources/db/migration`](src/main/r
 | `V1__baseline_schema.sql` | Flyway-compatible conversion of the former `db/init/001_schema.sql`, preserving all PostgreSQL enums, tables, constraints, partial indexes, functions, triggers, sequences, and current-state views. |
 | `V2__transactional_idempotency.sql` | Transactional command-result persistence, namespaced key uniqueness, retention constraints, and cleanup/ledger indexes. |
 | `V3__application_privileges.sql` | Least-privilege grants to the externally created role named by `FBO_APPLICATION_DATABASE_ROLE`; denies schema creation, Flyway-history access, and fuel-ledger mutation. |
+| `V4__idempotency_expiry_required.sql` | Requires `expires_at` on ordinary (non-inventory) idempotency records; the V2 check let a `NULL` through. |
 | `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs. Airport-specific data is never seeded. |
 
 A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no production down migrations. Roll back the application only when the migrated schema remains backward compatible; otherwise deploy a new forward fix. Database restore is a disaster-recovery decision, not an ordinary release rollback.
@@ -221,12 +222,15 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | Module | Allowed dependencies |
 | --- | --- |
 | `shared` | none |
-| `persistence`, `web` | `shared` |
+| `persistence` | `shared` |
+| `web` | `persistence`, `shared` |
 | `administration`, `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
 | `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
 | `visits` | `aircraft`, `parking`, `persistence`, `shared` |
 | `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
+
+`web` depends on `persistence` only for its error handler: a `PersistenceFailure` or Spring `DataAccessException` that no service converted (a failed read, for example) goes through the same `PostgreSqlPersistenceExceptionMapper` and `DomainFailures` as service writes, so every database failure gets one status and code. A database outage or statement timeout is a retryable `503`; a violated unique index that the API contract names (such as `PARKING_SPOT_OCCUPIED`) keeps its own code.
 
 `ApplicationModuleStructureTests` verifies the graph and that every module is closed. Its isolated invalid fixture deliberately imports another module's internal type and proves that verification fails for the intended reason.
 

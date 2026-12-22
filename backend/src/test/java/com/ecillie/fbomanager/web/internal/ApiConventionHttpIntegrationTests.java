@@ -3,6 +3,7 @@ package com.ecillie.fbomanager.web.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ecillie.fbomanager.conventionfixture.ConventionReferenceApplicationService;
+import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.web.ApiException;
 import java.io.IOException;
 import java.net.URI;
@@ -16,14 +17,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -232,6 +237,34 @@ class ApiConventionHttpIntegrationTests {
 				Arguments.of(503, "TEST_SERVICE_UNAVAILABLE"));
 	}
 
+	@ParameterizedTest
+	@MethodSource("databaseFailures")
+	void mapsDatabaseFailuresToTheDocumentedStatusAndCode(String path, int status, String code, boolean retryable)
+			throws Exception {
+		HttpResponse<String> response = send("GET", "/api/v1/test-errors/" + path, null, Map.of());
+
+		assertThat(response.statusCode()).isEqualTo(status);
+		assertThat(response.body()).contains("\"code\":\"" + code + "\"", "\"retryable\":" + retryable)
+				.doesNotContain("database-password", "SQLException", "PSQLException", "_uq");
+	}
+
+	static Stream<Arguments> databaseFailures() {
+		return Stream.of(Arguments.of("database/08006", 503, "DATABASE_UNAVAILABLE", true),
+				Arguments.of("database/57P01", 503, "DATABASE_UNAVAILABLE", true),
+				Arguments.of("database/57014", 503, "DATABASE_OPERATION_TIMEOUT", true),
+				Arguments.of("database/23505?constraint=aircraft_visits_one_on_ramp_per_spot_uq", 409,
+						"PARKING_SPOT_OCCUPIED", false),
+				Arguments.of("database/23505?constraint=tasks_one_in_progress_per_worker_uq", 409,
+						"RESOURCE_UNAVAILABLE", false),
+				Arguments.of("database/23505?constraint=customers_name_uq", 409, "RESOURCE_ALREADY_EXISTS", false),
+				Arguments.of("database/23514", 422, "DOMAIN_RULE_VIOLATION", false),
+				Arguments.of("database/P0001", 422, "DOMAIN_RULE_VIOLATION", false),
+				Arguments.of("database/40P01", 409, "CONCURRENT_MODIFICATION", true),
+				Arguments.of("database/42601", 500, "PERSISTENCE_FAILURE", false),
+				Arguments.of("persistence/DEPENDENCY_UNAVAILABLE", 503, "DATABASE_UNAVAILABLE", true),
+				Arguments.of("persistence/TIMEOUT", 503, "DATABASE_OPERATION_TIMEOUT", true));
+	}
+
 	private HttpResponse<String> send(String method, String path, String body, Map<String, String> headers)
 			throws IOException, InterruptedException {
 		HttpRequest.Builder request = HttpRequest.newBuilder()
@@ -245,6 +278,19 @@ class ApiConventionHttpIntegrationTests {
 	@RestController
 	@RequestMapping("/api/v1/test-errors")
 	static class ErrorFixtureController {
+
+		@GetMapping("/database/{sqlState}")
+		Object databaseError(@PathVariable String sqlState,
+				@RequestParam(defaultValue = "internal_constraint") String constraint) {
+			ServerErrorMessage server = new ServerErrorMessage(
+					"SERROR\0C" + sqlState + "\0Mdatabase-password SQLException\0n" + constraint + "\0");
+			throw new DataIntegrityViolationException("database-password SQLException", new PSQLException(server));
+		}
+
+		@GetMapping("/persistence/{kind}")
+		Object persistenceError(@PathVariable PersistenceFailure.Kind kind) {
+			throw new PersistenceFailure(kind, null, new IllegalStateException("database-password SQLException"));
+		}
 
 		@GetMapping("/{status}")
 		Object error(@PathVariable int status) {

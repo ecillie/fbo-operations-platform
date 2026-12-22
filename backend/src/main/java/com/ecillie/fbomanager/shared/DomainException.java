@@ -6,8 +6,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /** Safe, framework-neutral failure raised by an application workflow. */
-public abstract sealed class DomainException extends RuntimeException permits DomainAuthorizationException,
-		DomainConflictException, DomainNotFoundException, DomainUnexpectedException, DomainValidationException {
+public abstract sealed class DomainException extends RuntimeException
+		permits DomainAuthorizationException, DomainConflictException, DomainNotFoundException,
+		DomainUnavailableException, DomainUnexpectedException, DomainValidationException {
 
 	private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{2,63}");
 	private final Category category;
@@ -58,6 +59,6 @@ public abstract sealed class DomainException extends RuntimeException permits Do
 	}
 
 	public enum Category {
-		VALIDATION, NOT_FOUND, CONFLICT, AUTHORIZATION, UNEXPECTED
+		VALIDATION, NOT_FOUND, CONFLICT, AUTHORIZATION, UNAVAILABLE, UNEXPECTED
 	}
 }
