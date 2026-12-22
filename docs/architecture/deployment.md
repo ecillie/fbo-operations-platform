@@ -1,5 +1,7 @@
 # Environments, Configuration, and Deployment Topology
 
+> **Deferred.** [ADR 0009](decisions/0009-release-branches-without-deployment.md) removes deployment from the MVP. The Development, NonProd, and production environments, managed services, images, network edge, and deployment order below are not built, and branches no longer map to environments. Only the local and CI rows of section 2, the runtime lines in section 3, the configuration and secret rules, the ports, probes, pool, and shutdown settings, and the migration rules apply to the code today. Release mechanics are in [CI and releases](../ci-cd.md).
+
 ## 1. Purpose and scope
 
 This document defines how the FBO Manager MVP is built, configured, migrated, and run for GitHub issue [#34](https://github.com/ecillie/FBO_Manager/issues/34). [ADR 0005](decisions/0005-portable-single-region-container-deployment.md) controls the deployment topology and [ADR 0008](decisions/0008-environment-aligned-branch-promotion.md) controls the source-branch/environment promotion path. Backend foundation issue [#10](https://github.com/ecillie/FBO_Manager/issues/10), migration issue [#11](https://github.com/ecillie/FBO_Manager/issues/11), and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement these requirements.

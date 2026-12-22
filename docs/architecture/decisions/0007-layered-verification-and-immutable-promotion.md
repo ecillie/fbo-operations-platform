@@ -1,12 +1,14 @@
 # ADR 0007: Layered verification and immutable artifact promotion
 
-- **Status:** Accepted
+- **Status:** Accepted; artifact and promotion portions replaced by [ADR 0009](0009-release-branches-without-deployment.md)
 - **Date:** 2026-08-09
 - **Decision owners:** FBO Manager architecture contributors
 - **Tracking issue:** [#36](https://github.com/ecillie/FBO_Manager/issues/36)
 - **Implementation issues:** [#25](https://github.com/ecillie/FBO_Manager/issues/25) and [#26](https://github.com/ecillie/FBO_Manager/issues/26)
 
-> **Amendment:** [ADR 0008](0008-environment-aligned-branch-promotion.md) replaces this record's `main`-branch assumptions, independent-approval requirement for the current solo-developer phase, artifact source, and named promotion branches. The verification, supply-chain, migration, build-once, and exact-digest requirements below remain accepted.
+> **Amendment (2026-12-22):** [ADR 0009](0009-release-branches-without-deployment.md) removes deployment. The verification pyramid, PostgreSQL 18 parity, pull-request checks, supply-chain scanning of dependencies, and forward-safe migrations below remain accepted. Image builds, signing, SBOM/provenance retention, NonProd, and exact-digest promotion are not built; a release is a `vX.X.X` tag and GitHub Release on `Prod`, and branches follow ADR 0009.
+>
+> **Earlier amendment:** [ADR 0008](0008-environment-aligned-branch-promotion.md), now superseded, replaced this record's `main`-branch assumptions, independent-approval requirement for the current solo-developer phase, artifact source, and named promotion branches. The verification, supply-chain, migration, build-once, and exact-digest requirements below remain accepted.
 
 ## Context
 

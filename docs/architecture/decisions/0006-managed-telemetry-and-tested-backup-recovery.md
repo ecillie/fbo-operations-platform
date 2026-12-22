@@ -1,10 +1,12 @@
 # ADR 0006: Managed telemetry and tested backup recovery
 
-- **Status:** Accepted
+- **Status:** Deferred by [ADR 0009](0009-release-branches-without-deployment.md)
 - **Date:** 2026-08-09
 - **Decision owners:** FBO Manager architecture contributors
 - **Tracking issue:** [#35](https://github.com/ecillie/FBO_Manager/issues/35)
 - **Implementation issue:** [#27](https://github.com/ecillie/FBO_Manager/issues/27)
+
+> **Deferred:** [ADR 0009](0009-release-branches-without-deployment.md) removes deployment from the MVP. Managed telemetry, alert routing, backups, retention, and restore exercises are not built. The application rules still hold and are implemented in code by #51: allowlisted, redacted JSON logs; low-cardinality metrics; and audit events stored in PostgreSQL apart from diagnostic logs.
 
 ## Context
 

@@ -1,30 +1,25 @@
-name: Backend verify
+name: Checks
 
 on:
-  workflow_dispatch:
   pull_request:
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend.yml"
-  push:
     branches:
-      - FBODev
-      - FBOProd
+      - Dev
       - "Release-*"
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend.yml"
+      - "hotfix/**"
+      - Prod
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: backend-${{ github.workflow }}-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: JDK 25 / Maven verify
+    name: Backend verify (JDK 25 / Maven)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 

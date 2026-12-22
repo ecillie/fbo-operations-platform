@@ -1,12 +1,14 @@
 # ADR 0005: Portable single-region container deployment
 
-- **Status:** Accepted
+- **Status:** Deferred by [ADR 0009](0009-release-branches-without-deployment.md)
 - **Date:** 2026-08-09
 - **Decision owners:** FBO Manager architecture contributors
 - **Tracking issue:** [#34](https://github.com/ecillie/FBO_Manager/issues/34)
 - **Implementation issues:** [#10](https://github.com/ecillie/FBO_Manager/issues/10), [#11](https://github.com/ecillie/FBO_Manager/issues/11), and [#26](https://github.com/ecillie/FBO_Manager/issues/26)
 
-> **Amendment:** [ADR 0008](0008-environment-aligned-branch-promotion.md) names the shared environments Development, NonProd, and production and maps them to `FBODev`, `Release-<version>`, and `FBOProd`. The portable topology and isolation requirements below remain accepted.
+> **Deferred:** [ADR 0009](0009-release-branches-without-deployment.md) removes deployment from the MVP. No hosted environment, infrastructure code, image, or managed service described here is built. The parts that apply to local and CI runs still hold: the Java 25, Node.js 24, and PostgreSQL 18 lines; configuration through environment variables with no committed secrets; private management port and probes; graceful shutdown; Flyway as a separate run mode; and forward-only expand/migrate/contract migrations. This record is the starting point if deployment returns.
+>
+> **Earlier amendment:** [ADR 0008](0008-environment-aligned-branch-promotion.md), now superseded, named the shared environments Development, NonProd, and production and mapped them to branches.
 
 ## Context
 
