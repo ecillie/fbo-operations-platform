@@ -183,7 +183,7 @@ An individual worker may hold a configured role that combines responsibilities. 
 | Frontend framework and state libraries | [ADR 0001](decisions/0001-frontend-application-architecture.md) | React/TypeScript feature architecture with TanStack Query server state and explicit UI/form/URL ownership. |
 | Backend framework and repository tooling | [ADR 0002](decisions/0002-backend-application-architecture.md) | Java/Spring modular monolith with application-service transactions and persistence ports/adapters. |
 | Push updates beyond the polling baseline | Future architecture decision | [ADR 0003](decisions/0003-api-contracts-and-operational-data-flows.md) selects 10-second visible-page polling for the MVP. |
-| Hosting topology | [ADR 0005](decisions/0005-portable-single-region-container-deployment.md) | Same-origin managed containers and one managed PostgreSQL 18 primary; exact conforming provider is launch configuration. |
-| Telemetry and recovery | [ADR 0006](decisions/0006-managed-telemetry-and-tested-backup-recovery.md) | Managed redacted telemetry, daily encrypted backups, quarterly restore, 24-hour RPO/four-hour RTO. |
+| Hosting topology | [ADR 0005](decisions/0005-portable-single-region-container-deployment.md) | Deferred by [ADR 0009](decisions/0009-release-branches-without-deployment.md): the MVP is not deployed. ADR 0005 records same-origin managed containers and one managed PostgreSQL 18 primary for later. |
+| Telemetry and recovery | [ADR 0006](decisions/0006-managed-telemetry-and-tested-backup-recovery.md) | Deferred by [ADR 0009](decisions/0009-release-branches-without-deployment.md) except the log redaction and audit rules. ADR 0006 records managed telemetry, daily backups, quarterly restore, and 24-hour RPO/four-hour RTO for later. |
 
 Provider selection and future push transport do not reopen the accepted MVP scope or application boundaries.

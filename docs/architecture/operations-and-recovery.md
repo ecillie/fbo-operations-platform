@@ -1,5 +1,7 @@
 # Observability, Reliability, Audit, and Recovery
 
+> **Partly deferred.** [ADR 0009](decisions/0009-release-branches-without-deployment.md) removes deployment from the MVP. Managed telemetry stores, dashboards, alert routing, on-call ownership, log retention, backups, and the restore exercise below are not built. The application-side rules still apply: log fields and redaction, metric names and label limits, audit events and their separation from logs, idempotency and failure behavior, and slow-query naming.
+
 ## 1. Purpose and scope
 
 This document defines the MVP signals, alerts, audit separation, failure handling, backup, restore, and recovery responsibilities for GitHub issue [#35](https://github.com/ecillie/FBO_Manager/issues/35). The controlling decision is [ADR 0006](decisions/0006-managed-telemetry-and-tested-backup-recovery.md). Backend operating documentation issue [#27](https://github.com/ecillie/FBO_Manager/issues/27) must turn these requirements into provider-specific commands and runbooks.

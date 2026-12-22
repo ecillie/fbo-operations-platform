@@ -2,6 +2,8 @@
 
 ## 1. Purpose and scope
 
+> **Scope change (2026-12-22):** [ADR 0009](decisions/0009-release-branches-without-deployment.md) removes deployment from the MVP and replaces the branch and promotion flow. Sections 6, 8, 9, and 11 describe the current flow; references to NonProd, signed images, and production deployment elsewhere in older records are deferred.
+
 This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, concurrency, and release safety for GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36). [ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md) controls verification and immutable artifacts; [ADR 0008](decisions/0008-environment-aligned-branch-promotion.md) controls branch, solo-review, and environment-promotion behavior. Backend test issue [#25](https://github.com/ecillie/FBO_Manager/issues/25) and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement the backend and pipeline requirements.
 
 Testing follows risk, not a target number of tests. Fast unit and component tests explain most behavior; PostgreSQL 18 integration and concurrency tests prove rules that depend on transactions, locks, indexes, constraints, triggers, and views; a small critical-path end-to-end suite proves that assembled deployable units work together.
@@ -16,9 +18,9 @@ Testing follows risk, not a target number of tests. Fast unit and component test
 | API/security/contract | Full HTTP serialization, envelopes, validation, auth/CSRF/capabilities, idempotency, status/error mapping, OpenAPI conformance; Spring Boot test server and real PostgreSQL | Every API/backend PR; compare implementation and `contracts/openapi/v1.yaml`. |
 | Concurrency | Two or more real database connections/HTTP clients synchronized at contested decision points | Every backend PR for core race cases; repeat enough to detect nondeterminism, with deterministic barriers rather than sleeps. |
 | Frontend unit/component | Formatting and state helpers; React Testing Library/Vitest for routes, forms, accessibility, capability rendering, loading/error/conflict/unknown-outcome states; MSW generated/validated against OpenAPI examples | Every frontend PR in browser-like DOM; test observable behavior rather than component internals. |
-| Browser end-to-end | Built `fbo-web`, built `fbo-api`, PostgreSQL 18, deterministic test OIDC adapter, and Playwright against a real supported browser | Critical smoke paths on every PR after lower layers; complete critical workflow suite on `Release-<version>` candidates. No provider production credentials. |
-| Performance/reliability | Representative PostgreSQL dataset, 50 simulated authenticated users, dependency failure, graceful drain, backup/restore, and query-plan checks | Scheduled and before production release when affected; baseline evidence retained with artifact/environment metadata. |
-| Manual exploratory/accessibility/security | Human review of usability, operational recovery, keyboard/screen-reader behavior, and threat-model changes | NonProd release candidate; supplements but never replaces automated rules. |
+| Browser end-to-end | Built `fbo-web`, built `fbo-api`, PostgreSQL 18, deterministic test OIDC adapter, and Playwright against a real supported browser | Critical smoke paths on every PR after lower layers; complete critical workflow suite on `Release-x.x.x` candidates. No provider production credentials. |
+| Performance/reliability | Representative PostgreSQL dataset, 50 simulated authenticated users, dependency failure, graceful drain, and query-plan checks | Scheduled and before a release when affected; baseline evidence retained with artifact/environment metadata. |
+| Manual exploratory/accessibility/security | Human review of usability, operational recovery, keyboard/screen-reader behavior, and threat-model changes | Local full stack built from the release branch; supplements but never replaces automated rules. |
 
 An end-to-end test does not replace a focused unit or PostgreSQL test. A mocked repository cannot prove a partial unique index, transaction rollback, or row lock. A snapshot alone cannot prove accessible names, keyboard behavior, or correct API errors.
 
@@ -63,7 +65,7 @@ CI performs all of these checks:
 2. Rerun approved reference-data seed logic and prove no duplicates or destructive resets.
 3. For every release candidate, restore or construct the latest supported prior-release schema/data fixture, apply new migrations, and run integrity plus application smoke tests.
 4. Verify released migration checksums are unchanged and a second concurrent migration runner is serialized by the advisory lock.
-5. Exercise failure of a migration in NonProd/test and prove the API does not start against a partially unsupported version. Repair with a new migration or recreated ephemeral database, never by editing released history.
+5. Exercise failure of a migration in a test database and prove the API does not start against a partially unsupported version. Repair with a new migration or recreated ephemeral database, never by editing released history.
 
 Major PostgreSQL upgrades use a separate compatibility plan that tests dump/restore or `pg_upgrade`, extensions, drivers, Flyway, queries, and performance before changing the pinned major.
 
@@ -82,23 +84,23 @@ Flaky tests are defects. CI retries infrastructure setup only when the test itse
 
 ## 6. Pull-request and branch controls
 
-The repository uses three delivery roles:
+Code moves `feature -> Dev -> Release-x.x.x -> Prod`, the same flow as the owner's other repositories. Nothing deploys. [CI and releases](../ci-cd.md) holds the workflow table and operating steps.
 
-| Branch | Allowed work | Promotion role |
+| Branch | Allowed work | Role |
 | --- | --- | --- |
-| `FBODev` | Ordinary ticket pull requests from `<issue-number>-<short-description>` branches. Ticket branches start from current `FBODev`, explicitly target it, squash merge, and are deleted afterward. | Successful integration commits deploy to the development environment. |
-| `Release-1.0.0` | The MVP candidate cut from an approved `FBODev` commit. Only release-blocking fixes enter after the cut; every fix is forward-ported to `FBODev`. Future releases use `Release-<version>`. | A successful candidate build deploys to NonProd for acceptance. |
-| `FBOProd` | Release-promotion pull requests and production hotfixes only. Routine tickets never target this branch even though it is the GitHub default. | The accepted release tree is tagged `v<version>` and production deploys its already-tested candidate digests. |
+| `<issue-number>-<short-description>` | One implementation slice, started from current `Dev`. Its PR targets `Dev` explicitly because `Prod` is the GitHub default. | `Merge to Dev` squash merges it once its checks pass and deletes the branch. |
+| `Dev` | Integration of completed feature PRs. | Source of every release branch. |
+| `Release-x.x.x` | Cut from `Dev` by the `Release` workflow, which opens its PR into `Prod`. Takes no new work; a needed fix lands on `Dev` and the release is cut again. | Candidate for one version. |
+| `hotfix/x.x.x` | Cut from `Prod` by the `Release` workflow for an urgent fix. Its first push opens a PR into `Prod`. | Patch release; merged back into `Dev` automatically. |
+| `Prod` | Release and hotfix PRs only, merged by a person with a merge commit. | Release record. Each merge tags `vX.X.X` and publishes a GitHub Release. |
 
-`FBODev`, the active `Release-<version>` branch, and `FBOProd` must be protected before implementation code uses them: require pull requests, current applicable checks, resolved conversations, and prohibit direct/force pushes. Ticket pull requests use squash merge. A release promotion preserves the accepted release tree and release manifest; it must not substitute a newly rebuilt artifact.
-
-A production hotfix starts from `FBOProd`, returns through a protected pull request, receives a patch tag, and is forward-ported to `FBODev` and any active release branch. Hotfix completion includes those forward ports so future development cannot regress the correction.
+Releases are not back-merged into `Dev`; hotfixes are, and a conflicting back-merge opens a `Prod` into `Dev` PR. `Prod` has a ruleset that blocks deletion, force pushes, and updates without the admin bypass. Issue #26 adds protection and required checks for `Dev`.
 
 ### 6.1 Issue lifecycle on a non-default integration branch
 
-GitHub applies pull-request closing keywords only when the change reaches the default branch. Since the default is `FBOProd`, `Closes #N` on an ordinary PR to `FBODev` does not close issue `N`. After the squash merge and `FBODev` verification, the developer records the PR and merge commit on the issue, closes it as completed, and marks the project item Done. Issue #26 may automate those same evidence-based steps for merged `FBODev` PRs.
+GitHub applies pull-request closing keywords only when the change reaches the default branch. Since the default is `Prod`, `Closes #N` on a PR into `Dev` does not close issue `N`. After the merge into `Dev`, the developer records the PR on the issue, closes it as completed, and marks the project item Done.
 
-Do not leave an implementation issue open until production solely because of this GitHub behavior. The delivery/release epics and release manifest track promotion separately. Conversely, do not close an issue merely because its branch merged when its acceptance criteria or required evidence remain incomplete.
+Do not leave an implementation issue open until the next release solely because of this GitHub behavior. Conversely, do not close an issue merely because its branch merged when its acceptance criteria or required evidence remain incomplete.
 
 ### 6.2 Required pull-request checks
 
@@ -107,69 +109,46 @@ Do not leave an implementation issue open until production solely because of thi
 | Source hygiene | Repository formatting, frontend/backend lint, Java compiler warnings/static analysis, TypeScript strict typecheck, generated-file consistency, and documentation/link/Mermaid checks. |
 | Reproducible dependencies | Maven Wrapper and pinned plugin/dependency rules; package-manager frozen lockfile. CI fails uncommitted lockfile or generated OpenAPI client drift. |
 | Architecture and tests | Backend unit/module/architecture, PostgreSQL integration, API/security/contract, concurrency, frontend unit/component/accessibility, and critical browser smoke suites. |
-| Database/API | Empty and prior-version migration checks, seed rerun, OpenAPI lint, implementation conformance, examples, generated-client build, and breaking-change comparison against the pull-request base (`FBODev` for ordinary tickets; `FBOProd` for release compatibility). |
-| Security/supply chain | Secret scan over history/diff, dependency vulnerability review, static security analysis, license allowlist, container/filesystem scan, least-privilege workflow check, and SBOM generation for release artifacts. |
-| Build | Production frontend and backend packages/images build once from the reviewed commit. CI does not publish from an untrusted fork context with secrets. |
+| Database/API | Empty and prior-version migration checks, seed rerun, OpenAPI lint, implementation conformance, examples, generated-client build, and breaking-change comparison against the pull-request base (`Dev` for ordinary tickets; `Prod` for release compatibility). |
+| Security/supply chain | Secret scan over history/diff, dependency vulnerability review, static security analysis, license allowlist, and least-privilege workflow check. |
+| Build | Production frontend and backend packages build from the reviewed commit. CI does not run with secrets in an untrusted fork context. |
 
-All required checks must pass on the current head. While the project has one developer, the author completes a recorded self-review covering scope, tests, migrations, security, generated/artifact drift, documentation, and rollback/forward-fix impact. An independent review is requested when a qualified reviewer is available but is not an impossible required branch rule. Security, database, identity, fuel-ledger, CI/platform, recovery, and production-sensitive changes carry explicit risk evidence into the release approval.
+All required checks must pass on the current head. While the project has one developer, there is no review gate on `Dev`: a feature PR merges itself once its checks pass, so the checks carry the review. The release PR into `Prod` is the human checkpoint, where the developer reviews the release diff for scope, tests, migrations, security, and documentation before merging. Security, database, identity, and fuel-ledger changes carry explicit risk notes into that release review.
 
-When a second qualified contributor joins, branch protection changes to require at least one approval from someone other than the author, dismisses approval on material new commits, and uses `CODEOWNERS` for the named sensitive paths. Conversations must be resolved in both phases. Administrators do not bypass required checks for convenience. Emergency bypass requires the available named approvers, an incident/change record, immediate post-merge verification, and a follow-up restoring the normal path.
+When a second qualified contributor joins, branch protection changes to require at least one approval from someone other than the author, dismisses approval on material new commits, and uses `CODEOWNERS` for the named sensitive paths. Conversations must be resolved in both phases. Administrators do not bypass required checks for convenience.
 
 ## 7. Supply-chain controls
 
-- Dependabot or an equivalent bot proposes Maven, npm, GitHub Action, and container-base updates. Lockfiles/wrappers are committed; floating `latest` dependencies/actions/images are prohibited.
-- Pin third-party CI actions to immutable commit SHAs. Workflows default to read-only repository contents and grant job-specific permissions. Fork pull requests receive no environment secrets or publish credentials. Use OIDC workload federation instead of long-lived cloud keys where supported.
-- Run a maintained secret scanner, Java/JavaScript dependency vulnerability scanner, static application security analysis, and OCI image/filesystem scanner. A release has no unresolved critical vulnerability and no known exploited/high vulnerability without a time-bound, owner-approved exception and compensating control.
-- Generate CycloneDX or SPDX SBOMs for the API and web artifacts. Retain scan results, build provenance, checksums, and signatures with the release.
+- Dependabot or an equivalent bot proposes Maven, npm, GitHub Action, and pinned service-image updates. Lockfiles/wrappers are committed; floating `latest` dependencies/actions/images are prohibited.
+- Pin third-party CI actions to immutable commit SHAs. Workflows default to read-only repository contents and grant job-specific permissions. Fork pull requests receive no secrets. The release workflows use a short-lived GitHub App token rather than a personal access token.
+- Run a maintained secret scanner, Java/JavaScript dependency vulnerability scanner, and static application security analysis. A release has no unresolved critical vulnerability and no known exploited/high vulnerability without a time-bound, owner-approved exception and compensating control.
 - License checks allow approved permissive licenses and fail unknown, denied/copyleft obligations pending review. Dependency source/provenance and license are reviewed before adding a package.
 - Never print secrets; mask protected output and test log redaction. A detected committed secret is revoked/rotated even if the commit is later removed.
 
 Tool choices may change as long as the control and failure semantics stay equivalent. Issue #26 documents exact workflow names, required status-check identifiers, scanner versions, severity policy, and exception owners.
 
-## 8. Build artifacts and immutable promotion
+## 8. Releases
 
-A successful protected `Release-<version>` candidate build produces once:
+A release is a `vX.X.X` tag and a GitHub Release on `Prod` with generated notes. No images are built, signed, or published, and no environment receives the release. The MVP release is `1.0.0`; later versions bump the patch by default.
 
-- `fbo-api` OCI image with Java runtime/application and the migration command;
-- `fbo-web` OCI image with hashed static assets and web/proxy configuration;
-- `contracts/openapi/v1.yaml` plus generated frontend client/types;
-- checksums, build/test reports, SBOMs, vulnerability/license results, and signed provenance/attestation; and
-- a release manifest recording Git commit, semantic application version, image digests, schema target version, compatibility notes, and required configuration keys.
-
-CI signs images/attestations using short-lived workload identity. NonProd and production deploy exact digests from the same candidate build; they do not rebuild, re-resolve dependencies, or inject environment values into frontend JavaScript. `FBODev` artifacts are development-only and are not relabeled as an accepted release. Environment configuration and secrets arrive at runtime as defined in [deployment architecture](deployment.md).
-
-## 9. Promotion, migration, and release verification
+## 9. Release flow
 
 ```mermaid
 flowchart LR
-    ticket["Ticket branch<br/>issue-number + description"] --> devPr["PR + required checks<br/>explicit base FBODev"]
-    devPr --> dev["Squash to FBODev<br/>deploy Dev"]
-    dev --> release["Cut Release-version<br/>freeze feature scope"]
-    release --> build["Build candidate once<br/>scan, SBOM, sign, publish digests"]
-    build --> nonprod["Deploy same digests to NonProd<br/>preflight + migration job"]
-    nonprod --> verify["E2E, security, migration,<br/>performance/restore checks as affected"]
-    verify --> approval["Named production approval<br/>change/recovery preflight"]
-    approval --> prod["Promotion PR to FBOProd<br/>tag v-version; no rebuild"]
-    prod --> migrate["Production backup check<br/>single migration job"]
-    migrate --> deploy["Deploy same API/web digests"]
-    deploy --> observe["Smoke + 30-minute observation<br/>errors, latency, workflows"]
+    ticket["Feature branch<br/>issue-number + description"] --> devPr["PR into Dev<br/>checks"]
+    devPr --> dev["Merge to Dev<br/>squash, automatic"]
+    dev --> cut["Release workflow<br/>cut Release-x.x.x"]
+    cut --> relPr["PR into Prod<br/>checks + release review"]
+    relPr --> prod["Merge commit to Prod<br/>by a person"]
+    prod --> tag["Publish release<br/>tag vX.X.X + GitHub Release"]
+    hotfix["Release workflow<br/>cut hotfix/x.x.x from Prod"] --> hotPr["Push fix<br/>PR into Prod opens"]
+    hotPr --> prod
+    prod --> back["Hotfix back-merge<br/>Prod into Dev"]
 ```
 
-Development deployment follows a successful `FBODev` integration build. NonProd promotion follows a successful protected `Release-<version>` candidate build when the environment is available. Production promotion is manual and requires the release owner plus business/operations approval, a successful NonProd soak appropriate to risk (at least 30 minutes for an ordinary MVP change), a recent healthy backup, no active incident, complete release notes, and a compatible migration/rollback-or-forward-fix decision. Merging to `FBOProd` records and tags the accepted source tree; production still deploys the signed candidate digests recorded by the release manifest.
+Before merging a release PR, the developer confirms that all checks pass on the release branch, the migration set is forward-only and applies cleanly to an empty database and to the previous release's schema, and the critical browser and API flows pass against the local full stack built from the release branch.
 
-The migration job runs before API replacement using the exact API digest and separate migration identity. Expand/migrate/contract schema evolution preserves compatibility with the last production version. A failed migration stops deployment. Do not use production down migrations; issue a new forward migration. Roll back the application only when the new schema remains backward compatible. A database restore is a disaster-recovery action, not routine release rollback.
-
-Release verification includes:
-
-1. correct artifact digests, environment, config validation, schema version, and health/readiness;
-2. static asset load and API/OpenAPI compatibility;
-3. OIDC login and logout using a designated NonProd identity, or a production-safe synthetic authentication check that creates no staff access;
-4. authorized read of the dashboard plus bounded representative queries;
-5. environment-safe critical write smoke checks where designated test records/processes exist; otherwise recent automated E2E evidence and read-only production checks;
-6. no unexpected error, latency, pool, audit, or workflow-conflict increase during a 30-minute observation window; and
-7. annotation of the release digest/version in telemetry and the deployment audit record.
-
-The release owner declares success or invokes the compatible rollback/forward-fix path. Failed smoke verification keeps or returns the service unready when safety is uncertain and informs the FBO operations manager.
+Schema evolution stays expand/migrate/contract so the code at any release tag works against the schema of the previous tag. Released migrations are never edited and there are no down migrations; a mistake is fixed by a new forward migration.
 
 ## 10. Architecture and documentation change rules
 
@@ -179,19 +158,18 @@ A code pull request updates architecture documentation in the same change when i
 - identity provider/session/token/CSRF model, role capability, audit semantics, trust boundary, data classification, or secret path;
 - API major conventions, data representation, idempotency, error model, transaction boundary, lock order, or current-state freshness;
 - database source-of-truth rule, schema invariant, state machine, authoritative/derived field, migration ownership, or retention;
-- deployable unit, public/private network path, runtime/PostgreSQL major, environment boundary, resource/health contract, or availability assumption;
+- runtime/PostgreSQL major, configuration or secret boundary, port, or resource/health contract;
 - telemetry/audit separation, SLO/alert, RPO/RTO, backup/restore responsibility, or data-access policy; or
-- required test/review/security gate, artifact format, promotion, rollback/forward-fix, or release approval.
+- required test/review/security gate, branch or release flow, or migration forward-fix rule.
 
 Update the relevant detailed guide, ADR status/consequences or create a superseding ADR, primary `docs/architecture.md` summary, Mermaid source, ADR index, and implementation traceability as applicable. A patch implementation that stays within an accepted decision needs no new ADR. CI link and Mermaid checks prevent stale references; reviewers verify semantic consistency.
 
 ## 11. Intentional MVP compromises
 
-- One web/API instance and one PostgreSQL primary; no canary, blue/green, automatic failover, multi-zone HA, or PITR.
-- No ephemeral preview environment for every pull request. CI assembles all units; NonProd is the shared full acceptance environment.
-- Critical browser smoke runs on every PR; the broader E2E, performance, fault, and restore suites run on schedule and on `Release-<version>` candidates according to risk because they are slower.
-- Production approval and exceptional vulnerability/license decisions are human, recorded steps rather than autonomous deployment decisions.
+- No hosted environment of any kind: no Development, NonProd, or production deployment, and no preview environments. CI and the local full stack are the only places the system runs.
+- Availability, recovery-point, recovery-time, backup, and alerting targets from the deferred ADRs are not verified.
+- Critical browser smoke runs on every PR; the broader E2E, performance, and fault suites run on schedule and on `Release-x.x.x` branches according to risk because they are slower.
+- Feature PRs merge into `Dev` without human review while the project has one developer; the release PR into `Prod` is the review point.
 - Coverage thresholds focus on behavior-bearing code and enumerated critical cases rather than pursuing 100% across generated/configuration code.
-- A manually coordinated forward fix may be safer than automatic rollback after an irreversible migration.
 
 These compromises are acceptable only while the MVP scale and quality targets remain valid. Evidence of missed targets triggers a new issue and, when a major choice changes, a superseding ADR.

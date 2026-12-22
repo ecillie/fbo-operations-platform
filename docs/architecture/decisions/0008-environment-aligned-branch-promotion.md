@@ -1,11 +1,13 @@
 # ADR 0008: Environment-aligned integration and release promotion branches
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0009](0009-release-branches-without-deployment.md)
 - **Date:** 2026-08-09
 - **Decision owner:** FBO Manager project owner
 - **Tracking issue:** [#69](https://github.com/ecillie/FBO_Manager/issues/69)
 - **Implementation issue:** [#26](https://github.com/ecillie/FBO_Manager/issues/26)
 - **Amends:** Branch, review, artifact-source, and promotion portions of [ADR 0007](0007-layered-verification-and-immutable-promotion.md)
+
+> **Superseded:** [ADR 0009](0009-release-branches-without-deployment.md) replaces this flow with `feature -> Dev -> Release-x.x.x -> Prod`, no deployment, and tags/GitHub Releases on `Prod`. `FBODev` and `FBOProd` were renamed `Dev` and `Prod`, and release branches are now cut from `Dev` by a workflow as `Release-x.x.x`, starting at `Release-0.0.1`. This record is kept as history.
 
 ## Context
 
