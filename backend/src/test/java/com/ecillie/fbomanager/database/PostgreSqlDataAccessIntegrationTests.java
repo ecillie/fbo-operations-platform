@@ -4,34 +4,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.FboManagerApplication;
-import com.ecillie.fbomanager.administration.api.AdministrationModels;
-import com.ecillie.fbomanager.administration.api.AdministrationRepository;
-import com.ecillie.fbomanager.aircraft.api.AircraftModels;
-import com.ecillie.fbomanager.aircraft.api.AircraftRepository;
-import com.ecillie.fbomanager.fleet.api.FleetModels;
-import com.ecillie.fbomanager.fleet.api.FleetRepository;
-import com.ecillie.fbomanager.fuel.api.FuelModels;
-import com.ecillie.fbomanager.fuel.api.FuelRepository;
-import com.ecillie.fbomanager.parking.api.ParkingModels;
-import com.ecillie.fbomanager.parking.api.ParkingRepository;
-import com.ecillie.fbomanager.platform.api.ActorContext;
-import com.ecillie.fbomanager.platform.api.Capability;
-import com.ecillie.fbomanager.platform.api.DomainConflictException;
-import com.ecillie.fbomanager.platform.api.FixedPrecisionQuantity;
-import com.ecillie.fbomanager.platform.api.IdempotencyKey;
-import com.ecillie.fbomanager.platform.api.OperationalStatus;
-import com.ecillie.fbomanager.platform.api.PersistenceFailure;
-import com.ecillie.fbomanager.platform.api.RepositoryPageRequest;
-import com.ecillie.fbomanager.platform.api.RepositoryPageRequest.Direction;
-import com.ecillie.fbomanager.services.api.ServiceModels;
-import com.ecillie.fbomanager.services.api.ServiceRepository;
-import com.ecillie.fbomanager.tasks.api.TaskModels;
-import com.ecillie.fbomanager.tasks.api.TaskRepository;
-import com.ecillie.fbomanager.visits.api.VisitModels;
-import com.ecillie.fbomanager.visits.api.VisitRepository;
-import com.ecillie.fbomanager.visits.api.VisitService;
-import com.ecillie.fbomanager.workforce.api.WorkforceModels;
-import com.ecillie.fbomanager.workforce.api.WorkforceRepository;
+import com.ecillie.fbomanager.administration.AdministrationModels;
+import com.ecillie.fbomanager.administration.internal.AdministrationRepository;
+import com.ecillie.fbomanager.aircraft.AircraftModels;
+import com.ecillie.fbomanager.aircraft.internal.AircraftRepository;
+import com.ecillie.fbomanager.fleet.FleetModels;
+import com.ecillie.fbomanager.fleet.internal.FleetRepository;
+import com.ecillie.fbomanager.fuel.FuelModels;
+import com.ecillie.fbomanager.fuel.internal.FuelRepository;
+import com.ecillie.fbomanager.parking.ParkingModels;
+import com.ecillie.fbomanager.parking.internal.ParkingRepository;
+import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import com.ecillie.fbomanager.persistence.PersistenceFailure;
+import com.ecillie.fbomanager.persistence.internal.ExpiredIdempotencyRecordCleanup;
+import com.ecillie.fbomanager.services.ServiceModels;
+import com.ecillie.fbomanager.services.internal.ServiceRepository;
+import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.Capability;
+import com.ecillie.fbomanager.shared.DomainConflictException;
+import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
+import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.OperationalStatus;
+import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
+import com.ecillie.fbomanager.tasks.TaskModels;
+import com.ecillie.fbomanager.tasks.internal.TaskRepository;
+import com.ecillie.fbomanager.visits.VisitModels;
+import com.ecillie.fbomanager.visits.VisitService;
+import com.ecillie.fbomanager.visits.internal.VisitRepository;
+import com.ecillie.fbomanager.workforce.WorkforceModels;
+import com.ecillie.fbomanager.workforce.internal.WorkforceRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -42,8 +44,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -133,6 +137,12 @@ class PostgreSqlDataAccessIntegrationTests {
 
 	@Autowired
 	private TaskRepository taskRepository;
+
+	@Autowired
+	private PersistenceExceptionMapper persistenceFailures;
+
+	@Autowired
+	private ExpiredIdempotencyRecordCleanup idempotencyCleanup;
 
 	@DynamicPropertySource
 	static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -350,6 +360,57 @@ class PostgreSqlDataAccessIntegrationTests {
 	}
 
 	@Test
+	void mapperClassifiesTriggerRulesStatementTimeoutsAndMissingIdempotencyExpiry() {
+		assertThat(kindOf(() -> this.jdbcClient.sql("DO $$ BEGIN RAISE EXCEPTION 'rule broken'; END $$").update()))
+				.isEqualTo(PersistenceFailure.Kind.CHECK_VIOLATION);
+
+		TransactionTemplate transaction = new TransactionTemplate(this.transactionManager);
+		assertThat(kindOf(() -> transaction.execute(status -> {
+			this.jdbcClient.sql("SET LOCAL statement_timeout = 50").update();
+			return this.jdbcClient.sql("SELECT pg_sleep(2)").query().singleValue();
+		}))).isEqualTo(PersistenceFailure.Kind.TIMEOUT);
+
+		Instant now = Instant.now(this.clock);
+		assertThat(kindOf(() -> insertIdempotencyRecord("mapper-null-expiry-0001", now, null)))
+				.isEqualTo(PersistenceFailure.Kind.CHECK_VIOLATION);
+	}
+
+	@Test
+	void expiredIdempotencyCleanupDeletesOnlyExpiredOrdinaryRecords() {
+		Instant now = Instant.now(this.clock);
+		insertIdempotencyRecord("cleanup-expired-key-0001", now.minus(Duration.ofDays(3)),
+				now.minus(Duration.ofDays(1)));
+		insertIdempotencyRecord("cleanup-current-key-0001", now, now.plus(Duration.ofDays(1)));
+
+		assertThat(this.idempotencyCleanup.deleteExpired()).isGreaterThanOrEqualTo(1);
+
+		assertThat(this.jdbcClient
+				.sql("SELECT idempotency_key FROM idempotency_records WHERE idempotency_key LIKE 'cleanup-%'")
+				.query(String.class).list()).containsExactly("cleanup-current-key-0001");
+	}
+
+	private PersistenceFailure.Kind kindOf(Runnable databaseCall) {
+		try {
+			databaseCall.run();
+		} catch (RuntimeException failure) {
+			return this.persistenceFailures.map(failure).kind();
+		}
+		throw new AssertionError("Expected the database call to fail");
+	}
+
+	private int insertIdempotencyRecord(String key, Instant completedAt, Instant expiresAt) {
+		return this.jdbcClient.sql("""
+				INSERT INTO idempotency_records (api_version, operation_id, idempotency_key, command_fingerprint,
+				    response_status, response_body, completed_at, expires_at)
+				VALUES ('v1', 'testOperation', :key, :fingerprint, 200, '{}'::jsonb, :completed, :expires)
+				""").param("key", key).param("fingerprint", "0".repeat(64))
+				.param("completed", completedAt.atOffset(ZoneOffset.UTC))
+				.param("expires", expiresAt == null ? null : expiresAt.atOffset(ZoneOffset.UTC),
+						java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
+				.update();
+	}
+
+	@Test
 	void applicationServiceCommitsOneIdempotentEffectAndRollsBackAConflictingClaim() {
 		this.aircraftRepository
 				.saveManufacturer(new AircraftModels.AircraftManufacturer("Workflow Manufacturer", null));
@@ -373,7 +434,9 @@ class PostgreSqlDataAccessIntegrationTests {
 				.query(Long.class).single()).isOne();
 		IdempotencyKey conflictingKey = new IdempotencyKey("workflow-create-0002");
 		assertThatThrownBy(() -> this.visitService.create(command, actor, conflictingKey))
-				.isInstanceOf(DomainConflictException.class);
+				.isInstanceOf(DomainConflictException.class)
+				.satisfies(failure -> assertThat(((DomainConflictException) failure).code())
+						.isEqualTo("AIRCRAFT_ALREADY_ACTIVE"));
 		assertThat(this.jdbcClient.sql("SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key")
 				.param("key", conflictingKey.value()).query(Long.class).single()).isZero();
 	}
@@ -386,7 +449,7 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(4);
+		assertThat(result.migrationsExecuted).isEqualTo(5);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(integer(owner, "SELECT current_setting('server_version_num')::integer / 10000")).isEqualTo(18);
@@ -450,14 +513,14 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(3);
+		assertThat(result.migrationsExecuted).isEqualTo(4);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(names(owner,
 					"SELECT version FROM flyway_schema_history "
 							+ "WHERE success AND version IS NOT NULL ORDER BY installed_rank"))
-					.containsExactly("1", "2", "3");
+					.containsExactly("1", "2", "3", "4");
 			assertThat(bool(owner, "SELECT to_regclass('public.idempotency_records') IS NOT NULL")).isTrue();
 			Map<String, String> before = referenceDataSnapshot(owner);
 			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
@@ -486,7 +549,7 @@ class PostgreSqlDataAccessIntegrationTests {
 				"--spring.flyway.placeholders.applicationRole=" + POSTGRES.getUsername()});
 
 		assertThat(this.jdbcClient.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class)
-				.single()).isEqualTo(4);
+				.single()).isEqualTo(5);
 	}
 
 	private static String normalizedBaseline() throws Exception {

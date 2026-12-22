@@ -119,9 +119,9 @@ Rate limits are defense in depth, not authorization. Thresholds are initial valu
 
 - OIDC client credentials or signing keys, database passwords, backup credentials, cookie/hash keys, and telemetry credentials are injected from the environment's secret manager as runtime-mounted files or equivalent protected references. They are never committed, included in images, placed in frontend build variables, or printed.
 - Secret access is limited to the workload or named operator that needs it. Rotation supports an overlap of current and next key where the protocol permits. A suspected disclosure triggers immediate rotation, session revocation when relevant, audit review, and incident handling.
-- Database accounts are separated into migration, application, backup, and human break-glass responsibilities as described in the [deployment architecture](deployment.md).
+- Database accounts are separated into migration, application, backup, and human break-glass responsibilities; locally and in CI the migration and application roles are separated as described in the [backend guide](../../backend/README.md#migrations-and-database-identities).
 - Customer contact data, aircraft ownership/operator relationships, worker contact data, schedules, attendance, and identity links are personal or sensitive operational data. Authorization, bounded exports, TLS, encrypted storage/backups, and environment isolation protect them.
-- Diagnostic logs use the redaction and field allowlists in [operations and recovery](operations-and-recovery.md). They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
+- Diagnostic logs use allowlisted structured fields ([backend guide](../../backend/README.md#logging-and-correlation-ids)). They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
 - Non-production environments use synthetic data. Production data is not copied to local, CI, or Development. An approved, audited sanitization process is required before any production-derived troubleshooting dataset is used in NonProd.
 
 ## 7. Security audit events

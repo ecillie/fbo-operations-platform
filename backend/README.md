@@ -2,7 +2,7 @@
 
 The backend is one synchronous Spring MVC application under `com.ecillie.fbomanager`. It is a capability-oriented modular monolith: one deployable JAR with closed module boundaries enforced by Spring Modulith.
 
-The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/architecture/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/architecture/api-contracts-and-data-flows.md), [security architecture](../docs/architecture/security.md), [deployment architecture](../docs/architecture/deployment.md), [operations and recovery model](../docs/architecture/operations-and-recovery.md), and [testing and release strategy](../docs/architecture/testing-and-release.md).
+The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/architecture/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/architecture/api-contracts-and-data-flows.md), [security architecture](../docs/architecture/security.md), [database design](../docs/database.md), and [testing strategy](../docs/architecture/testing-and-release.md).
 
 ## Pinned foundation
 
@@ -94,6 +94,7 @@ The only runtime schema source is [`src/main/resources/db/migration`](src/main/r
 | `V1__baseline_schema.sql` | Flyway-compatible conversion of the former `db/init/001_schema.sql`, preserving all PostgreSQL enums, tables, constraints, partial indexes, functions, triggers, sequences, and current-state views. |
 | `V2__transactional_idempotency.sql` | Transactional command-result persistence, namespaced key uniqueness, retention constraints, and cleanup/ledger indexes. |
 | `V3__application_privileges.sql` | Least-privilege grants to the externally created role named by `FBO_APPLICATION_DATABASE_ROLE`; denies schema creation, Flyway-history access, and fuel-ledger mutation. |
+| `V4__idempotency_expiry_required.sql` | Requires `expires_at` on ordinary (non-inventory) idempotency records; the V2 check let a `NULL` through. |
 | `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs. Airport-specific data is never seeded. |
 
 A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no production down migrations. Roll back the application only when the migrated schema remains backward compatible; otherwise deploy a new forward fix. Database restore is a disaster-recovery decision, not an ordinary release rollback.
@@ -104,6 +105,10 @@ Shared environments create the migration and application login roles outside Fly
 SPRING_PROFILES_ACTIVE=migrate java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 ```
+
+The historical `db/init/001_schema.sql` survives only as the test fixture `src/test/resources/db/baseline/001_schema.sql`; the PostgreSQL suite proves it maps exactly to `V1__baseline_schema.sql`. It is never applied at runtime.
+
+Derived views: `fuel_tank_balances` and `fuel_truck_balances` return estimated current inventory (values may be negative or exceed nominal capacity, for reconciliation); `service_vehicle_current_status` and `worker_current_status` derive availability and the current task.
 
 The local Compose container intentionally compromises by using `fbo_app` as both database owner/migration identity and application identity. This keeps bootstrap reproducible without storing a second local superuser secret; the PostgreSQL 18 integration suite proves the separated shared-environment grants with distinct roles.
 
@@ -156,11 +161,11 @@ Both return only `{"status":"UP"}` when healthy. Liveness measures process state
 
 ## Shared API transport
 
-Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The shared platform API supplies decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
+Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The `shared` and `web` modules supply decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
 
 API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored by default. A shared deployment may enable them only when the backend is private to the known edge network and that edge replaces client-supplied `Forwarded` and `X-Forwarded-*` values. Authentication, sessions, CSRF, and capability enforcement remain owned by issue #13.
 
-`GET /api/v1/platform-conventions` is the non-persistent reference collection. `POST /api/v1/platform-conventions` demonstrates DTO validation and a required `Idempotency-Key` without creating a database record. The implementation-to-test evidence is linked in the [Issue 12 API convention matrix](docs/issue-12-convention-matrix.md).
+The conventions are exercised by `ApiConventionHttpIntegrationTests` through a test-only reference controller in `src/test/java/com/ecillie/fbomanager/conventionfixture/`. It is not part of the application; the fixture sits outside every module package so Spring Modulith does not treat it as module code.
 
 ## Configuration
 
@@ -201,23 +206,35 @@ Every request receives an `X-Request-Id` response header. A caller-supplied ID i
 
 ## Module boundaries
 
-Every capability and the narrow `platform` package is a closed Spring Modulith module. Each exposes only its `api` package as the named `api` interface.
+Every package directly under `com.ecillie.fbomanager` is a closed Spring Modulith module. A module's public API is the types in its root package; everything under `internal/` is private to it.
 
-| Module | Allowed cross-module APIs |
+```
+com.ecillie.fbomanager
+├── shared/        value types, domain errors, paging, ActorContext/Capability, AirportTime, FboManagerProperties
+├── persistence/   PersistenceFailure mapping, DomainFailures, idempotent command executor, JdbcRows
+├── web/           HTTP envelopes, ApiException, paging/idempotency annotations, request validators
+└── <capability>/  XService, XModels, XResourceAccess / XQueries
+    └── internal/  XRepository, DefaultXService, JdbcXRepository
+```
+
+Repositories are internal. Another module reads through a published `XResourceAccess` (locking writes inside the caller's transaction) or `XQueries` (read-only views, used by `operations`).
+
+| Module | Allowed dependencies |
 | --- | --- |
-| `administration` | `platform::api` |
-| `aircraft` | `platform::api` |
-| `fleet` | `platform::api` |
-| `fuel` | `fleet::api`, `platform::api`, `services::api`, `workforce::api` |
-| `operations` | `platform::api` |
-| `parking` | `platform::api` |
-| `platform` | none |
-| `services` | `platform::api` |
-| `tasks` | `fleet::api`, `platform::api`, `workforce::api` |
-| `visits` | `aircraft::api`, `parking::api`, `platform::api` |
-| `workforce` | `platform::api` |
+| `shared` | none |
+| `persistence` | `shared` |
+| `web` | `persistence`, `shared` |
+| `administration`, `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
+| `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
+| `services` | `persistence`, `shared`, `visits` |
+| `visits` | `aircraft`, `parking`, `persistence`, `shared` |
+| `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
 
-`ApplicationModuleStructureTests` verifies the complete graph and closed/named-interface declarations. Its isolated invalid fixture deliberately imports another module's internal type and proves that verification fails for the intended reason.
+`web` depends on `persistence` only for its error handler: a `PersistenceFailure` or Spring `DataAccessException` that no service converted (a failed read, for example) goes through the same `PostgreSqlPersistenceExceptionMapper` and `DomainFailures` as service writes, so every database failure gets one status and code. A database outage or statement timeout is a retryable `503`; a violated unique index that the API contract names (such as `PARKING_SPOT_OCCUPIED`) keeps its own code.
+
+`ApplicationModuleStructureTests` verifies the graph and that every module is closed. Its isolated invalid fixture deliberately imports another module's internal type and proves that verification fails for the intended reason.
+
+Spring Modulith's module-entry tracing cannot render a public module method whose parameter is a bare type variable (for example `<T> ApiResponse<T> response(T data)`); calls fail with a `NullPointerException` in `FormattableType.of`. Keep such helpers internal to their module, as `web.internal.ApiResponseFactory` is.
 
 ## Common failures
 
@@ -232,4 +249,4 @@ Every capability and the narrow `platform` package is a closed Spring Modulith m
 - **`spotless:check` fails:** run `./mvnw spotless:apply`, review the formatting changes, and rerun `./mvnw verify`.
 - **The management endpoint is unreachable from another host:** loopback-only is the safe local default. Production deployment must explicitly set a private management address and protect it at the network boundary.
 
-CI uses the same committed wrapper, JDK 25, pinned PostgreSQL image, `clean verify`, the one-shot migration profile, and live liveness/readiness smoke checks. Local completion evidence is retained in [Issue 10 verification](docs/issue-10-verification.md), [Issue 11 verification](docs/issue-11-verification.md), and the [Issue 12 API convention matrix](docs/issue-12-convention-matrix.md).
+CI uses the same committed wrapper, JDK 25, pinned PostgreSQL image, `clean verify`, the one-shot migration profile, and live liveness/readiness smoke checks.
