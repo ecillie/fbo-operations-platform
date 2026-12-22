@@ -1,5 +1,8 @@
 package com.ecillie.fbomanager.web.internal;
 
+import com.ecillie.fbomanager.persistence.DomainFailures;
+import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.shared.DomainException;
 import com.ecillie.fbomanager.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,11 +41,11 @@ public class ApiExceptionHandler {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
 	private final Clock clock;
-	private final DatabaseFailureClassifier databaseFailureClassifier;
+	private final PersistenceExceptionMapper persistenceFailures;
 
-	ApiExceptionHandler(Clock clock, DatabaseFailureClassifier databaseFailureClassifier) {
+	ApiExceptionHandler(Clock clock, PersistenceExceptionMapper persistenceFailures) {
 		this.clock = clock;
-		this.databaseFailureClassifier = databaseFailureClassifier;
+		this.persistenceFailures = persistenceFailures;
 	}
 
 	@ExceptionHandler(ApiException.class)
@@ -62,8 +65,17 @@ public class ApiExceptionHandler {
 			case NOT_FOUND -> HttpStatus.NOT_FOUND;
 			case CONFLICT -> HttpStatus.CONFLICT;
 			case AUTHORIZATION -> HttpStatus.FORBIDDEN;
+			case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
 			case UNEXPECTED -> HttpStatus.INTERNAL_SERVER_ERROR;
 		};
+		if (status.is5xxServerError()) {
+			Throwable root = exception;
+			while (root.getCause() != null) {
+				root = root.getCause();
+			}
+			LOGGER.atError().addKeyValue("event", "http.request.domain_failure").addKeyValue("code", exception.code())
+					.addKeyValue("exceptionType", root.getClass().getSimpleName()).log("Request failed");
+		}
 		HttpHeaders headers = new HttpHeaders();
 		if (exception.retryAfter() != null) {
 			headers.set(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(1, exception.retryAfter().toSeconds())));
@@ -138,12 +150,18 @@ public class ApiExceptionHandler {
 				"The requested response media type is not supported.", false, null, null, new HttpHeaders(), request);
 	}
 
+	/**
+	 * Fallback for a persistence failure no service converted, such as one raised
+	 * while reading.
+	 */
+	@ExceptionHandler(PersistenceFailure.class)
+	ResponseEntity<ApiErrorResponse> persistenceFailure(PersistenceFailure failure, HttpServletRequest request) {
+		return domainException(DomainFailures.from(failure, "RESOURCE_ALREADY_EXISTS"), request);
+	}
+
 	@ExceptionHandler(DataAccessException.class)
 	ResponseEntity<ApiErrorResponse> databaseFailure(DataAccessException exception, HttpServletRequest request) {
-		return this.databaseFailureClassifier.classify(exception)
-				.map(classified -> response(classified.status(), classified.code(), classified.message(),
-						classified.retryable(), null, null, new HttpHeaders(), request))
-				.orElseGet(() -> unexpected(exception, request));
+		return persistenceFailure(this.persistenceFailures.map(exception), request);
 	}
 
 	@ExceptionHandler(Exception.class)
