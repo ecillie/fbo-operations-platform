@@ -1,16 +1,21 @@
 # CI and releases
 
 Code moves `feature -> Dev -> Release-x.x.x -> Prod`. Feature PRs merge into
-`Dev` automatically once checks pass. Prod is always merged by a person.
-Nothing deploys: a merge into `Prod` only produces a tag and a GitHub Release.
-This is the same flow as aviation-analytics-platform, except that release
-branches are named `Release-x.x.x` rather than `release/x.x.x`. The decision is
-recorded in [ADR 0009](architecture/decisions/0009-release-branches-without-deployment.md).
+`Dev` automatically once checks pass, and every change on `Dev` then flows into
+the current release branch automatically, as in hockey-analytics. `Prod` is
+always merged by a person. Nothing deploys: a merge into `Prod` only produces a
+tag and a GitHub Release. The decision is recorded in
+[ADR 0009](architecture/decisions/0009-release-branches-without-deployment.md).
+
+The current release branch is the highest `Release-x.x.x` that has no `vX.X.X`
+tag yet. Its PR into `Prod` always shows what the next release contains.
 
 | Workflow | Does |
 | --- | --- |
 | `checks.yml` | Backend verify on JDK 25 against a PostgreSQL 18 service: Maven format check, tests and package, then a migration run and private health-probe smoke test. Runs on every PR into `Dev`, `Release-*`, `hotfix/*` and `Prod`, and can be run by hand. |
 | `merge-to-dev.yml` | Squash merges a PR into `Dev` after its checks pass, pinned to the checked commit, and deletes the branch. |
+| `promote-dev.yml` | On every push to `Dev`, opens a `Dev` into `Release-x.x.x` PR for the current release branch, unless one is open or `Dev` has nothing new. |
+| `merge-to-release.yml` | Merges that PR with a merge commit after its checks pass, then opens the release PR into `Prod` if it is missing. Fails any PR into a release branch whose source is not `Dev`. |
 | `release.yml` | Run by hand. Cuts `Release-x.x.x` from `Dev` and opens the PR into `Prod`, or cuts `hotfix/x.x.x` from `Prod`. |
 | `open-hotfix-pr.yml` | Opens the hotfix PR into `Prod` on the first push to a `hotfix/*` branch. |
 | `publish-release.yml` | Tags `vx.x.x` and publishes a GitHub Release when a release or hotfix PR merges into `Prod`. |
@@ -24,16 +29,21 @@ recorded in [ADR 0009](architecture/decisions/0009-release-branches-without-depl
   `gh pr create --base Dev`. Do not merge them by hand.
 - Merge release and hotfix PRs into `Prod` with a merge commit.
 - Releases are not back-merged into `Dev`. Hotfixes are.
-- A release branch takes no new work. If its PR needs a fix, land the fix on
-  `Dev` through a normal feature PR, close the release PR, delete the release
-  branch, and cut the release again.
+- Only `Dev` merges into a release branch. To fix something in the release,
+  land the fix on `Dev` through a normal feature PR; it reaches the release
+  branch and its `Prod` PR on its own.
+- To hold changes back from a release, merge the release into `Prod` before
+  they land on `Dev`, or keep them unmerged until then. Everything on `Dev`
+  goes into the current release.
 
 ## Releasing
 
 Run **Release** (`release.yml`) from the Actions tab and pick a type.
 
 - **Release** (default): cuts `Release-x.x.x` from `Dev` and opens the PR into
-  `Prod`. Merge it once checks pass.
+  `Prod`. From then on `Dev` changes flow into it. Merge the `Prod` PR when the
+  release is ready, then run the workflow again to cut the next release branch;
+  until you do, `Dev` changes wait on `Dev`.
 - **Hotfix**: cuts `hotfix/x.x.x` from `Prod` with no PR, because a branch with
   no commits cannot have one. Push the fix and the PR opens.
 
