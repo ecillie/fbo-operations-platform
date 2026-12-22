@@ -24,7 +24,7 @@ Operate service, JVM, pool/database, authentication, workflow, dashboard, and fu
 
 Create encrypted automated database backups at least daily, retain 35 daily points and 12 monthly points where supported, and restore to an isolated PostgreSQL 18 target at least quarterly. The MVP accepts a 24-hour RPO and four-hour RTO. Database, platform, application, security, and FBO operations owners jointly verify schema, data, critical workflows, telemetry, and reconciliation before returning service.
 
-The normative fields, metrics, alerts, partial-failure behavior, query thresholds, backup policy, restore sequence, and access model are in [Observability, reliability, audit, and recovery](../operations-and-recovery.md).
+The normative fields, metrics, alerts, partial-failure behavior, query thresholds, backup policy, restore sequence, and access model were in `docs/architecture/operations-and-recovery.md`. That guide was removed when this decision was deferred; it is in git history at commit `277755d`.
 
 ## Consequences
 

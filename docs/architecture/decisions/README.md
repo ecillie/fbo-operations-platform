@@ -34,4 +34,4 @@ Each ADR contains:
 
 A patch-level dependency or provider-specific implementation within an accepted boundary does not need a new ADR. A change to a major trust boundary, data authority, API compatibility rule, component/dependency direction, runtime/database line, deployment/recovery topology, or release-safety strategy does.
 
-The consolidated entry point is [FBO Manager MVP architecture](../../architecture.md). Mapping from implementation tickets to decisions and constraints is in [Implementation traceability](../implementation-traceability.md).
+The consolidated entry point is [FBO Manager MVP architecture](../../architecture.md).

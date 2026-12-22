@@ -1,12 +1,10 @@
-# Testing, CI/CD, and Release Strategy
+# Testing and Pull-Request Quality Gates
 
 ## 1. Purpose and scope
 
-> **Scope change (2026-12-22):** [ADR 0009](decisions/0009-release-branches-without-deployment.md) removes deployment from the MVP and replaces the branch and promotion flow. Sections 6, 8, 9, and 11 describe the current flow; references to NonProd, signed images, and production deployment elsewhere in older records are deferred.
+This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, and concurrency, and which checks a pull request must pass (GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36)). [ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md) controls the verification layers. Backend test issue [#25](https://github.com/ecillie/FBO_Manager/issues/25) and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement the requirements. Branches, release workflows, versions, and issue closing are covered in [CI and releases](../ci-cd.md) and [ADR 0009](decisions/0009-release-branches-without-deployment.md).
 
-This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, concurrency, and release safety for GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36). [ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md) controls verification and immutable artifacts; [ADR 0008](decisions/0008-environment-aligned-branch-promotion.md) controls branch, solo-review, and environment-promotion behavior. Backend test issue [#25](https://github.com/ecillie/FBO_Manager/issues/25) and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement the backend and pipeline requirements.
-
-Testing follows risk, not a target number of tests. Fast unit and component tests explain most behavior; PostgreSQL 18 integration and concurrency tests prove rules that depend on transactions, locks, indexes, constraints, triggers, and views; a small critical-path end-to-end suite proves that assembled deployable units work together.
+Testing follows risk, not a target number of tests. Fast unit and component tests cover most behavior. PostgreSQL 18 integration and concurrency tests prove rules that depend on transactions, locks, indexes, constraints, triggers, and views. A small end-to-end suite proves the assembled frontend, backend, and database work together.
 
 ## 2. Verification layers
 
@@ -18,11 +16,11 @@ Testing follows risk, not a target number of tests. Fast unit and component test
 | API/security/contract | Full HTTP serialization, envelopes, validation, auth/CSRF/capabilities, idempotency, status/error mapping, OpenAPI conformance; Spring Boot test server and real PostgreSQL | Every API/backend PR; compare implementation and `contracts/openapi/v1.yaml`. |
 | Concurrency | Two or more real database connections/HTTP clients synchronized at contested decision points | Every backend PR for core race cases; repeat enough to detect nondeterminism, with deterministic barriers rather than sleeps. |
 | Frontend unit/component | Formatting and state helpers; React Testing Library/Vitest for routes, forms, accessibility, capability rendering, loading/error/conflict/unknown-outcome states; MSW generated/validated against OpenAPI examples | Every frontend PR in browser-like DOM; test observable behavior rather than component internals. |
-| Browser end-to-end | Built `fbo-web`, built `fbo-api`, PostgreSQL 18, deterministic test OIDC adapter, and Playwright against a real supported browser | Critical smoke paths on every PR after lower layers; complete critical workflow suite on `Release-x.x.x` candidates. No provider production credentials. |
-| Performance/reliability | Representative PostgreSQL dataset, 50 simulated authenticated users, dependency failure, graceful drain, and query-plan checks | Scheduled and before a release when affected; baseline evidence retained with artifact/environment metadata. |
-| Manual exploratory/accessibility/security | Human review of usability, operational recovery, keyboard/screen-reader behavior, and threat-model changes | Local full stack built from the release branch; supplements but never replaces automated rules. |
+| Browser end-to-end | Built `fbo-web`, built `fbo-api`, PostgreSQL 18, deterministic test OIDC adapter, and Playwright against a real supported browser | Critical smoke paths on every PR; complete critical workflow suite on `Release-x.x.x` branches. No real identity-provider credentials. |
+| Performance/reliability | Representative PostgreSQL dataset, 50 simulated authenticated users, dependency failure, graceful drain, and query-plan checks | Scheduled, and before a release when affected; baseline evidence kept with commit and run metadata. |
+| Manual exploratory/accessibility/security | Human review of usability, keyboard/screen-reader behavior, and threat-model changes | Local full stack built from the release branch; supplements but never replaces automated rules. |
 
-An end-to-end test does not replace a focused unit or PostgreSQL test. A mocked repository cannot prove a partial unique index, transaction rollback, or row lock. A snapshot alone cannot prove accessible names, keyboard behavior, or correct API errors.
+An end-to-end test does not replace a focused unit or PostgreSQL test. A mocked repository cannot prove a partial unique index, transaction rollback, or row lock. A snapshot cannot prove accessible names, keyboard behavior, or correct API errors.
 
 ## 3. Business-rule and state-machine test map
 
@@ -45,131 +43,88 @@ An end-to-end test does not replace a focused unit or PostgreSQL test. A mocked 
 | Active linked worker and current capabilities control every protected action | auth policy | session/identity/role transaction | `401`/`403`, expiry/revocation/inactive/live role change/CSRF | sign-in/out, forbidden route/action, session expiry |
 | Required audit and idempotency evidence commits with sensitive changes | orchestration | audit failure rolls back change; key/fingerprint races; retention job boundaries | request/replay headers and safe errors | explicit retry after simulated response loss |
 
-All state transitions also test terminal-state immutability, missing timestamps, invalid backward/skipped transitions, current-state conflict, and retained history. Every regression fix begins with a test that fails for the reported behavior at the lowest layer that can prove it.
+Every state machine is also tested for terminal-state immutability, missing timestamps, invalid backward or skipped transitions, current-state conflict, and retained history. Every regression fix starts with a test that fails for the reported behavior at the lowest layer that can prove it.
 
-## 4. Reproducible test data and isolation
+## 4. Test data and isolation
 
-- Builders and scenario fixtures use named defaults, explicit controlled overrides, a fixed/injectable `Clock`, deterministic UUID/random seeds, and unique test identifiers. Tests never depend on wall-clock timing, execution order, or another test's IDs.
-- Unit/component tests own their state in process. PostgreSQL integration classes use a fresh database/schema or transaction rollback only when rollback cannot mask commit, trigger, connection, or concurrency behavior. Concurrency/API/E2E tests use committed fixture setup and explicit cleanup or a disposable database.
-- CI provisions PostgreSQL 18 from a repository-pinned image digest. Tests apply real Flyway migrations from empty state; they do not build schema through ORM auto-DDL or use the historical test fixture as a parallel runtime path.
-- Reference seeds are rerun to prove idempotence. Fixture data is separate from reusable application reference seed data.
-- Parallel tests use independent databases/schemas and ports allocated by the test framework. Synchronize concurrency contenders with latches/advisory test barriers and bounded timeouts, never arbitrary sleeps.
-- Non-production tests use synthetic people, contacts, aircraft, and identity subjects. Production data, tokens, backup contents, and secrets are prohibited in local/CI fixtures and snapshots.
-- Test failure output may include synthetic payloads and query fingerprints but follows the same secret/token redaction rule as production logs.
+- Builders and scenario fixtures use named defaults, explicit overrides, a fixed or injectable `Clock`, deterministic UUID/random seeds, and unique test identifiers. Tests never depend on wall-clock timing, execution order, or another test's IDs.
+- Unit and component tests own their state in process. PostgreSQL integration classes use a fresh database/schema, or transaction rollback only where rollback cannot mask commit, trigger, connection, or concurrency behavior. Concurrency, API, and E2E tests commit their fixture setup and clean up explicitly or use a disposable database.
+- CI runs PostgreSQL 18 from a repository-pinned image digest. Tests apply the real Flyway migrations from an empty database, never ORM auto-DDL or a parallel test-only schema.
+- Fixture data is separate from application reference seed data. Reference seeds are rerun to prove they are idempotent.
+- Parallel tests use independent databases/schemas and framework-allocated ports. Concurrency contenders synchronize on latches or test barriers with bounded timeouts, never sleeps.
+- Fixtures use synthetic people, contacts, aircraft, and identity subjects. Real operational data, tokens, backup contents, and secrets never appear in fixtures or snapshots, and test failure output follows the same secret/token redaction rule as application logs.
 
 ### 4.1 Migration verification
 
 CI performs all of these checks:
 
-1. Migrate an empty PostgreSQL 18 database to head and verify the schema objects, constraints, indexes, triggers, views, privileges, and seed rows expected from the accepted database design.
-2. Rerun approved reference-data seed logic and prove no duplicates or destructive resets.
-3. For every release candidate, restore or construct the latest supported prior-release schema/data fixture, apply new migrations, and run integrity plus application smoke tests.
-4. Verify released migration checksums are unchanged and a second concurrent migration runner is serialized by the advisory lock.
-5. Exercise failure of a migration in a test database and prove the API does not start against a partially unsupported version. Repair with a new migration or recreated ephemeral database, never by editing released history.
+1. Migrate an empty PostgreSQL 18 database to head and verify the schema objects, constraints, indexes, triggers, views, privileges, and seed rows expected by the [database design](../database.md).
+2. Rerun the reference-data seeds and prove there are no duplicates or destructive resets.
+3. On a release branch, build the previous release's schema and data fixture, apply the new migrations, and run integrity and application smoke tests.
+4. Verify released migration checksums are unchanged and that a second concurrent migration runner is serialized by the advisory lock.
+5. Fail a migration in a test database and prove the API does not start against a partially applied version.
 
-Major PostgreSQL upgrades use a separate compatibility plan that tests dump/restore or `pg_upgrade`, extensions, drivers, Flyway, queries, and performance before changing the pinned major.
+Migrations are forward-only. Released migrations are never edited and there are no down migrations; a mistake is fixed with a new migration (or, before release, a recreated ephemeral database). Schema changes follow expand/migrate/contract so the code at any release tag works against the schema of the previous tag. A PostgreSQL major upgrade needs its own compatibility plan covering dump/restore or `pg_upgrade`, extensions, drivers, Flyway, queries, and performance.
 
-## 5. Coverage and test-quality gates
+## 5. Coverage and flaky tests
 
 Coverage is a backstop, not proof of correctness. CI enforces:
 
 - at least 90% line and 85% branch coverage for backend domain and application packages combined;
-- at least 80% line and 75% branch coverage for backend code overall, excluding generated code, records with no behavior, and configuration explicitly reviewed in the build;
+- at least 80% line and 75% branch coverage for backend code overall, excluding generated code, records with no behavior, and configuration explicitly excluded in the build;
 - at least 80% line and 75% branch coverage for frontend source containing behavior, excluding generated OpenAPI types and static entry wiring; and
-- 100% enumerated tests for accepted state-transition edges, seeded role/capability rows, required audit families, and the explicit concurrency cases in issue #25.
+- an enumerated test for every accepted state-transition edge, seeded role/capability row, required audit family, and explicit concurrency case in issue #25.
 
-The gate applies to the repository totals after the baseline implementation and may ratchet upward. New/changed critical code is expected to meet the critical threshold even if the initial repository baseline is lower. Exclusions are committed, narrow, and reviewed; no pull request lowers a threshold merely to pass.
+The thresholds apply to repository totals once the baseline implementation lands and may ratchet upward. New or changed critical code meets the critical threshold even while the repository baseline is lower. Exclusions are committed, narrow, and reviewed; no pull request lowers a threshold to pass.
 
-Flaky tests are defects. CI retries infrastructure setup only when the test itself did not begin; it does not automatically rerun a failed assertion to turn the check green. A temporarily quarantined test needs an owner, linked issue, expiry no longer than seven days, and equivalent risk control before merge.
+Flaky tests are defects. CI retries infrastructure setup only when the test itself did not start; it never reruns a failed assertion to turn a check green. A quarantined test needs an owner, a linked issue, an expiry of at most seven days, and an equivalent risk control before merge.
 
-## 6. Pull-request and branch controls
-
-Code moves `feature -> Dev -> Release-x.x.x -> Prod`, the same flow as the owner's other repositories. Nothing deploys. [CI and releases](../ci-cd.md) holds the workflow table and operating steps.
-
-| Branch | Allowed work | Role |
-| --- | --- | --- |
-| `<issue-number>-<short-description>` | One implementation slice, started from current `Dev`. Its PR targets `Dev` explicitly because `Prod` is the GitHub default. | `Merge to Dev` squash merges it once its checks pass and deletes the branch. |
-| `Dev` | Integration of completed feature PRs. | Source of every release branch. |
-| `Release-x.x.x` | Cut from `Dev` by the `Release` workflow, which opens its PR into `Prod`. Takes no new work; a needed fix lands on `Dev` and the release is cut again. | Candidate for one version. |
-| `hotfix/x.x.x` | Cut from `Prod` by the `Release` workflow for an urgent fix. Its first push opens a PR into `Prod`. | Patch release; merged back into `Dev` automatically. |
-| `Prod` | Release and hotfix PRs only, merged by a person with a merge commit. | Release record. Each merge tags `vX.X.X` and publishes a GitHub Release. |
-
-Releases are not back-merged into `Dev`; hotfixes are, and a conflicting back-merge opens a `Prod` into `Dev` PR. `Prod` has a ruleset that blocks deletion, force pushes, and updates without the admin bypass. Issue #26 adds protection and required checks for `Dev`.
-
-### 6.1 Issue lifecycle on a non-default integration branch
-
-GitHub applies pull-request closing keywords only when the change reaches the default branch. Since the default is `Prod`, `Closes #N` on a PR into `Dev` does not close issue `N`. After the merge into `Dev`, the developer records the PR on the issue, closes it as completed, and marks the project item Done.
-
-Do not leave an implementation issue open until the next release solely because of this GitHub behavior. Conversely, do not close an issue merely because its branch merged when its acceptance criteria or required evidence remain incomplete.
-
-### 6.2 Required pull-request checks
+## 6. Pull-request checks
 
 | Gate | Required behavior |
 | --- | --- |
 | Source hygiene | Repository formatting, frontend/backend lint, Java compiler warnings/static analysis, TypeScript strict typecheck, generated-file consistency, and documentation/link/Mermaid checks. |
-| Reproducible dependencies | Maven Wrapper and pinned plugin/dependency rules; package-manager frozen lockfile. CI fails uncommitted lockfile or generated OpenAPI client drift. |
+| Reproducible dependencies | Maven Wrapper and pinned plugin/dependency rules; package-manager frozen lockfile. CI fails on uncommitted lockfile or generated OpenAPI client drift. |
 | Architecture and tests | Backend unit/module/architecture, PostgreSQL integration, API/security/contract, concurrency, frontend unit/component/accessibility, and critical browser smoke suites. |
-| Database/API | Empty and prior-version migration checks, seed rerun, OpenAPI lint, implementation conformance, examples, generated-client build, and breaking-change comparison against the pull-request base (`Dev` for ordinary tickets; `Prod` for release compatibility). |
-| Security/supply chain | Secret scan over history/diff, dependency vulnerability review, static security analysis, license allowlist, and least-privilege workflow check. |
-| Build | Production frontend and backend packages build from the reviewed commit. CI does not run with secrets in an untrusted fork context. |
+| Database/API | Empty and prior-version migration checks, seed rerun, OpenAPI lint, implementation conformance, examples, generated-client build, and breaking-change comparison against the PR base (`Dev` for feature PRs, `Prod` for release compatibility). |
+| Security/supply chain | Secret scan over history and diff, dependency vulnerability review, static security analysis, license allowlist, and least-privilege workflow check. |
+| Build | Frontend and backend production packages build from the reviewed commit. CI never runs with secrets in an untrusted fork context. |
 
-All required checks must pass on the current head. While the project has one developer, there is no review gate on `Dev`: a feature PR merges itself once its checks pass, so the checks carry the review. The release PR into `Prod` is the human checkpoint, where the developer reviews the release diff for scope, tests, migrations, security, and documentation before merging. Security, database, identity, and fuel-ledger changes carry explicit risk notes into that release review.
+All required checks must pass on the current head. [CI and releases](../ci-cd.md#not-set-up-yet) lists which of these gates exist today; issue #26 adds the rest along with `Dev` branch protection.
 
-When a second qualified contributor joins, branch protection changes to require at least one approval from someone other than the author, dismisses approval on material new commits, and uses `CODEOWNERS` for the named sensitive paths. Conversations must be resolved in both phases. Administrators do not bypass required checks for convenience.
+While the project has one developer, feature PRs into `Dev` have no review gate: they merge once their checks pass, so the checks carry the review. The release PR from `Release-x.x.x` into `Prod` is the human checkpoint. Before merging it, the developer reviews the release diff for scope, tests, migrations, security, and documentation, and confirms that all checks pass on the release branch, the migrations apply cleanly to an empty database and to the previous release's schema, and the critical browser and API flows pass against the local full stack built from the release branch. Security, database, identity, and fuel-ledger changes carry explicit risk notes into that review.
+
+When a second qualified contributor joins, branch protection requires at least one approval from someone other than the author, dismisses approval on material new commits, and uses `CODEOWNERS` for the sensitive paths. Conversations must be resolved before merge, and administrators do not bypass required checks for convenience.
 
 ## 7. Supply-chain controls
 
-- Dependabot or an equivalent bot proposes Maven, npm, GitHub Action, and pinned service-image updates. Lockfiles/wrappers are committed; floating `latest` dependencies/actions/images are prohibited.
-- Pin third-party CI actions to immutable commit SHAs. Workflows default to read-only repository contents and grant job-specific permissions. Fork pull requests receive no secrets. The release workflows use a short-lived GitHub App token rather than a personal access token.
-- Run a maintained secret scanner, Java/JavaScript dependency vulnerability scanner, and static application security analysis. A release has no unresolved critical vulnerability and no known exploited/high vulnerability without a time-bound, owner-approved exception and compensating control.
-- License checks allow approved permissive licenses and fail unknown, denied/copyleft obligations pending review. Dependency source/provenance and license are reviewed before adding a package.
-- Never print secrets; mask protected output and test log redaction. A detected committed secret is revoked/rotated even if the commit is later removed.
+- Dependabot or an equivalent bot proposes Maven, npm, GitHub Action, and pinned service-image updates. Lockfiles and wrappers are committed; floating `latest` dependencies, actions, and images are prohibited.
+- Third-party CI actions are pinned to commit SHAs. Workflows default to read-only contents and grant job-specific permissions. Fork PRs receive no secrets. Workflows that write use a short-lived [GitHub App token](../ci-cd.md#github-app), not a personal access token.
+- A maintained secret scanner, Java/JavaScript dependency vulnerability scanner, and static security analysis run in CI. A release has no unresolved critical vulnerability, and no known-exploited or high vulnerability without a time-bound, owner-approved exception and compensating control.
+- License checks allow approved permissive licenses and fail on unknown or denied/copyleft obligations pending review. A package's source, provenance, and license are reviewed before it is added.
+- Secrets are never printed; protected output is masked and log redaction is tested. A committed secret is revoked or rotated even if the commit is later removed.
 
-Tool choices may change as long as the control and failure semantics stay equivalent. Issue #26 documents exact workflow names, required status-check identifiers, scanner versions, severity policy, and exception owners.
+Tools may change as long as the control and its failure behavior stay equivalent. Issue #26 records the exact workflow names, status-check identifiers, scanner versions, severity policy, and exception owners.
 
-## 8. Releases
+## 8. Documentation change rules
 
-A release is a `vX.X.X` tag and a GitHub Release on `Prod` with generated notes. No images are built, signed, or published, and no environment receives the release. The MVP release is `1.0.0`; later versions bump the patch by default.
-
-## 9. Release flow
-
-```mermaid
-flowchart LR
-    ticket["Feature branch<br/>issue-number + description"] --> devPr["PR into Dev<br/>checks"]
-    devPr --> dev["Merge to Dev<br/>squash, automatic"]
-    dev --> cut["Release workflow<br/>cut Release-x.x.x"]
-    cut --> relPr["PR into Prod<br/>checks + release review"]
-    relPr --> prod["Merge commit to Prod<br/>by a person"]
-    prod --> tag["Publish release<br/>tag vX.X.X + GitHub Release"]
-    hotfix["Release workflow<br/>cut hotfix/x.x.x from Prod"] --> hotPr["Push fix<br/>PR into Prod opens"]
-    hotPr --> prod
-    prod --> back["Hotfix back-merge<br/>Prod into Dev"]
-```
-
-Before merging a release PR, the developer confirms that all checks pass on the release branch, the migration set is forward-only and applies cleanly to an empty database and to the previous release's schema, and the critical browser and API flows pass against the local full stack built from the release branch.
-
-Schema evolution stays expand/migrate/contract so the code at any release tag works against the schema of the previous tag. Released migrations are never edited and there are no down migrations; a mistake is fixed by a new forward migration.
-
-## 10. Architecture and documentation change rules
-
-A code pull request updates architecture documentation in the same change when it alters any of these:
+A code PR updates the architecture documentation in the same change when it alters any of these:
 
 - system/container/component boundary or permitted dependency direction;
 - identity provider/session/token/CSRF model, role capability, audit semantics, trust boundary, data classification, or secret path;
 - API major conventions, data representation, idempotency, error model, transaction boundary, lock order, or current-state freshness;
 - database source-of-truth rule, schema invariant, state machine, authoritative/derived field, migration ownership, or retention;
 - runtime/PostgreSQL major, configuration or secret boundary, port, or resource/health contract;
-- telemetry/audit separation, SLO/alert, RPO/RTO, backup/restore responsibility, or data-access policy; or
-- required test/review/security gate, branch or release flow, or migration forward-fix rule.
+- telemetry/audit separation or data-access policy; or
+- required test/review/security gate, branch or release flow, or the forward-only migration rule.
 
-Update the relevant detailed guide, ADR status/consequences or create a superseding ADR, primary `docs/architecture.md` summary, Mermaid source, ADR index, and implementation traceability as applicable. A patch implementation that stays within an accepted decision needs no new ADR. CI link and Mermaid checks prevent stale references; reviewers verify semantic consistency.
+Update the relevant guide, the ADR's status/consequences or a superseding ADR, the [architecture summary](../architecture.md), Mermaid sources, and the [ADR index](decisions/README.md) as applicable. A change that stays within an accepted decision needs no new ADR. CI link and Mermaid checks catch stale references; the developer checks semantic consistency.
 
-## 11. Intentional MVP compromises
+## 9. Intentional MVP compromises
 
-- No hosted environment of any kind: no Development, NonProd, or production deployment, and no preview environments. CI and the local full stack are the only places the system runs.
-- Availability, recovery-point, recovery-time, backup, and alerting targets from the deferred ADRs are not verified.
-- Critical browser smoke runs on every PR; the broader E2E, performance, and fault suites run on schedule and on `Release-x.x.x` branches according to risk because they are slower.
+- The system runs only in CI and on the local full stack. Nothing is deployed, so the availability, recovery-point, recovery-time, backup, and alerting targets in the deferred ADRs are not verified.
+- Critical browser smoke runs on every PR; the broader E2E, performance, and fault suites run on a schedule and on `Release-x.x.x` branches, according to risk, because they are slower.
 - Feature PRs merge into `Dev` without human review while the project has one developer; the release PR into `Prod` is the review point.
-- Coverage thresholds focus on behavior-bearing code and enumerated critical cases rather than pursuing 100% across generated/configuration code.
+- Coverage thresholds target behavior-bearing code and enumerated critical cases rather than 100% of generated or configuration code.
 
-These compromises are acceptable only while the MVP scale and quality targets remain valid. Evidence of missed targets triggers a new issue and, when a major choice changes, a superseding ADR.
+These compromises hold only while the MVP scale and quality targets remain valid. Evidence of a missed target opens a new issue and, when a major choice changes, a superseding ADR.
