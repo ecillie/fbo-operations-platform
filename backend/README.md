@@ -2,7 +2,7 @@
 
 The backend is one synchronous Spring MVC application under `com.ecillie.fbomanager`. It is a capability-oriented modular monolith: one deployable JAR with closed module boundaries enforced by Spring Modulith.
 
-The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/architecture/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/architecture/api-contracts-and-data-flows.md), [security architecture](../docs/architecture/security.md), [deployment architecture](../docs/architecture/deployment.md), [operations and recovery model](../docs/architecture/operations-and-recovery.md), and [testing and release strategy](../docs/architecture/testing-and-release.md).
+The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/architecture/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/architecture/api-contracts-and-data-flows.md), [security architecture](../docs/architecture/security.md), [database design](../docs/database.md), and [testing strategy](../docs/architecture/testing-and-release.md).
 
 ## Pinned foundation
 
@@ -104,6 +104,10 @@ Shared environments create the migration and application login roles outside Fly
 SPRING_PROFILES_ACTIVE=migrate java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 ```
+
+The historical `db/init/001_schema.sql` survives only as the test fixture `src/test/resources/db/baseline/001_schema.sql`; the PostgreSQL suite proves it maps exactly to `V1__baseline_schema.sql`. It is never applied at runtime.
+
+Derived views: `fuel_tank_balances` and `fuel_truck_balances` return estimated current inventory (values may be negative or exceed nominal capacity, for reconciliation); `service_vehicle_current_status` and `worker_current_status` derive availability and the current task.
 
 The local Compose container intentionally compromises by using `fbo_app` as both database owner/migration identity and application identity. This keeps bootstrap reproducible without storing a second local superuser secret; the PostgreSQL 18 integration suite proves the separated shared-environment grants with distinct roles.
 

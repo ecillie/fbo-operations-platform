@@ -26,7 +26,7 @@ Separate local, CI, Development, NonProd, and production configuration, OIDC cli
 
 Expose only HTTPS `443` publicly; redirect `80`. Keep API, management, and PostgreSQL ports private. Start one API instance with a 10-connection Hikari pool, explicit limits and probes, and graceful shutdown. Promise low rather than zero downtime. Use expand/migrate/contract changes, no automatic production down migrations, application rollback only with backward-compatible schema, and a new forward migration otherwise.
 
-The normative topology, ports, resource baseline, configuration classes, migration order, probes, and ownership are in [Environments, configuration, and deployment topology](../deployment.md).
+The normative topology, ports, resource baseline, configuration classes, migration order, probes, and ownership were in `docs/architecture/deployment.md`. That guide was removed when this decision was deferred; it is in git history at commit `277755d`.
 
 ## Consequences
 

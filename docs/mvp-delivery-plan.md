@@ -2,7 +2,7 @@
 
 ## 1. Purpose and status
 
-This document is the contributor-facing plan for delivering the single-airport FBO Manager MVP. It connects the accepted [architecture](architecture.md), [database design](database-design.md), [API/data-flow contract](architecture/api-contracts-and-data-flows.md), and GitHub [MVP milestone](https://github.com/ecillie/FBO_Manager/milestone/1) to an executable issue order.
+This document is the contributor-facing plan for delivering the single-airport FBO Manager MVP. It connects the accepted [architecture](architecture.md), [database design](database.md), [API/data-flow contract](architecture/api-contracts-and-data-flows.md), and GitHub [MVP milestone](https://github.com/ecillie/FBO_Manager/milestone/1) to an executable issue order.
 
 GitHub issues are the source of truth for work state and acceptance criteria. This document is the source of truth for dependency order, integration gates, the solo-development execution policy, and release readiness. When they disagree, update both in the same planning change.
 

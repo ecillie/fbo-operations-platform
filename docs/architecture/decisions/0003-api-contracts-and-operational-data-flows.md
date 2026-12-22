@@ -8,7 +8,7 @@
 
 ## Context
 
-FBO Manager's browser and future clients need one predictable contract while the backend protects concurrency-sensitive operational state. The [MVP architecture](../../architecture.md), [workflow definitions](../mvp-scope-and-workflows.md), [frontend ADR](0001-frontend-application-architecture.md), [backend ADR](0002-backend-application-architecture.md), and [database design](../../database-design.md) already establish that:
+FBO Manager's browser and future clients need one predictable contract while the backend protects concurrency-sensitive operational state. The [MVP architecture](../../architecture.md), [workflow definitions](../../architecture.md), [frontend ADR](0001-frontend-application-architecture.md), [backend ADR](0002-backend-application-architecture.md), and [database design](../../database.md) already establish that:
 
 - the backend and PostgreSQL are authoritative;
 - parking, dispatch, visit, service, and fuel commands do not succeed before a transaction commits;
