@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -111,6 +112,33 @@ class AllowlistingLogFormatterTests {
 				"\nCaused by: java.lang.IllegalArgumentException\n",
 				getClass().getName() + ".aFrameworkLineKeepsClassNamesAndFramesButNoMessage(");
 		assertThat(output).doesNotContain("secret");
+	}
+
+	@Test
+	void aFrameworkLineForADatabaseFailureShowsItsSqlState(CapturedOutput output) {
+		SQLException cause = new SQLException("secret-message", "28P01", new IllegalStateException("secret-reason"));
+		try (ConfigurableApplicationContext application = start()) {
+			LoggerFactory.getLogger("org.example.framework").error("secret-text",
+					new IllegalStateException("secret-outer", cause));
+		}
+
+		assertThat(lineFrom(output, "org.example.framework"))
+				.containsOnlyKeys(Stream.concat(BASE_FIELDS.stream().filter((name) -> !name.equals("message")),
+						Stream.of("stack_trace", "sqlState")).toArray(String[]::new))
+				.containsEntry("sqlState", "28P01");
+		assertThat(output).doesNotContain("secret");
+	}
+
+	@Test
+	void aSqlStateOfAnyOtherShapeIsNotWritten(CapturedOutput output) {
+		try (ConfigurableApplicationContext application = start()) {
+			for (String state : Arrays.asList(null, "", "28P0", "28P011", "28p01", "28P0 ", "28P0\u0661")) {
+				LoggerFactory.getLogger("org.example.framework").error("A failure", new SQLException("reason", state));
+			}
+		}
+
+		assertThat(output.getOut().lines().filter((line) -> line.contains("org.example.framework"))).hasSize(7)
+				.noneMatch((line) -> line.contains("sqlState"));
 	}
 
 	@Test

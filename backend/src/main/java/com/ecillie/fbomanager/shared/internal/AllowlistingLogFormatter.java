@@ -3,13 +3,18 @@ package com.ecillie.fbomanager.shared.internal;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.classic.spi.StackTraceElementProxy;
+import ch.qos.logback.classic.spi.ThrowableProxy;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
 import org.slf4j.event.KeyValuePair;
 import org.springframework.boot.json.JsonWriter;
 import org.springframework.boot.logging.structured.JsonWriterStructuredLogFormatter;
@@ -28,8 +33,8 @@ import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersC
  *
  * <p>
  * The text of any other event is not ours to vouch for, so it has no message
- * and no key-values, only the request ID and, for a throwable, class names and
- * stack frames.
+ * and no key-values, only the request ID and, for a throwable, class names,
+ * stack frames and the SQLSTATE of a database failure.
  *
  * <p>
  * Markers, message arguments and exception messages are never written.
@@ -50,6 +55,8 @@ final class AllowlistingLogFormatter extends JsonWriterStructuredLogFormatter<IL
 	private static final String ROOT_PACKAGE = "com.ecillie.fbomanager.";
 
 	private static final String REQUEST_ID = "requestId";
+
+	private static final Pattern SQL_STATE = Pattern.compile("[0-9A-Z]{5}");
 
 	AllowlistingLogFormatter(StructuredLoggingJsonMembersCustomizer.Builder<?> customizer) {
 		super(AllowlistingLogFormatter::members, customizer.build());
@@ -120,6 +127,7 @@ final class AllowlistingLogFormatter extends JsonWriterStructuredLogFormatter<IL
 		Map<String, Object> allowed = new LinkedHashMap<>();
 		if (!isPlatform(event)) {
 			allow(allowed, REQUEST_ID, event.getMDCPropertyMap().get(REQUEST_ID));
+			allow(allowed, "sqlState", sqlState(event.getThrowableProxy()));
 			allowed.forEach(fields);
 			return;
 		}
@@ -130,6 +138,22 @@ final class AllowlistingLogFormatter extends JsonWriterStructuredLogFormatter<IL
 		}
 		event.getMDCPropertyMap().forEach((name, value) -> allow(allowed, name, value));
 		allowed.forEach(fields);
+	}
+
+	// The state is checked for shape because a driver or library sets it, and it
+	// could hold any text.
+	private static String sqlState(IThrowableProxy thrown) {
+		if (!(thrown instanceof ThrowableProxy proxy)) {
+			return null;
+		}
+		Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Throwable cause = proxy.getThrowable(); cause != null && seen.add(cause); cause = cause.getCause()) {
+			if (cause instanceof SQLException failure && failure.getSQLState() != null
+					&& SQL_STATE.matcher(failure.getSQLState()).matches()) {
+				return failure.getSQLState();
+			}
+		}
+		return null;
 	}
 
 	// Anything but a scalar could carry fields of its own past the allowlist.
