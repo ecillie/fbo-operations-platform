@@ -226,7 +226,8 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `persistence` | `shared` |
 | `web` | `persistence`, `shared` |
 | `audit` | `persistence`, `shared` |
-| `administration`, `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
+| `administration` | `audit`, `persistence`, `shared` |
+| `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
 | `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
 | `visits` | `aircraft`, `parking`, `persistence`, `shared` |
