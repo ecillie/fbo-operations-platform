@@ -106,6 +106,8 @@ SPRING_PROFILES_ACTIVE=migrate java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 ```
 
+The migration profile records each migration from `V5__audit_events.sql` onward, repeatable ones included, as a `MIGRATION_APPLY` row in `audit_events`. The target is `SCHEMA_MIGRATION` with the version, or the description of a repeatable migration, and the actor is `migration:<database user>`. The success row is written in the migration's own transaction, so if it cannot be stored the run fails and the migration is rolled back. A migration that does not run in a transaction stays applied without a history row, so check the schema before rerunning. A failed migration leaves a `failure` row with the code `MIGRATION_FAILED` and no SQL text; if that row cannot be stored, an error is logged and the migration's own failure is reported. A failure of `V5` itself leaves no row, because the table does not exist.
+
 The historical `db/init/001_schema.sql` survives only as the test fixture `src/test/resources/db/baseline/001_schema.sql`; the PostgreSQL suite proves it maps exactly to `V1__baseline_schema.sql`. It is never applied at runtime.
 
 Derived views: `fuel_tank_balances` and `fuel_truck_balances` return estimated current inventory (values may be negative or exceed nominal capacity, for reconciliation); `service_vehicle_current_status` and `worker_current_status` derive availability and the current task.
