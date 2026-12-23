@@ -18,4 +18,16 @@ public interface AuditLog {
 	 *             back
 	 */
 	void record(ActorContext actor, AuditEvent event);
+
+	/**
+	 * Records a refused attempt in a new transaction, so that it stays stored when
+	 * the refused command rolls back. This is the approved exception to the rule
+	 * that core workflows do not use {@code REQUIRES_NEW}; use it for denials only.
+	 *
+	 * <p>
+	 * The caller waits a few seconds at most, including the wait for a database
+	 * connection. It never throws when the event cannot be stored in that time: it
+	 * logs an error and returns, so that the caller's refusal is what propagates.
+	 */
+	void recordDenial(ActorContext actor, AuditEvent event);
 }

@@ -4,13 +4,27 @@ import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
 import com.ecillie.fbomanager.shared.ActorContext;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
 import tools.jackson.databind.json.JsonMapper;
 
 @Repository
@@ -19,6 +33,10 @@ public class JdbcAuditLog implements AuditLog {
 	/** The logging context key that the web request filter sets. */
 	private static final String REQUEST_ID_KEY = "requestId";
 
+	private static final Duration DENIAL_TIMEOUT = Duration.ofSeconds(3);
+
+	private static final Logger LOG = LoggerFactory.getLogger(JdbcAuditLog.class);
+
 	// Not the application's mapper: that one drops nulls, and a null value here
 	// records that a field was unset.
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -26,14 +44,70 @@ public class JdbcAuditLog implements AuditLog {
 	private final JdbcClient jdbc;
 	private final PersistenceExceptionMapper failures;
 
-	public JdbcAuditLog(JdbcClient jdbc, PersistenceExceptionMapper failures) {
+	// A denial is written on its own thread because the wait for a pooled
+	// connection cannot be limited per call: the caller stops waiting and
+	// interrupts instead.
+	private final ExecutorService denialWriters = Executors.newVirtualThreadPerTaskExecutor();
+	private final PlatformTransactionManager transactions;
+	private final DefaultTransactionDefinition denialTransaction = new DefaultTransactionDefinition(
+			TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+	public JdbcAuditLog(JdbcClient jdbc, PersistenceExceptionMapper failures, PlatformTransactionManager transactions) {
 		this.jdbc = jdbc;
 		this.failures = failures;
+		this.transactions = transactions;
+		this.denialTransaction.setTimeout(Math.toIntExact(DENIAL_TIMEOUT.toSeconds()));
 	}
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void record(ActorContext actor, AuditEvent event) {
+		insert(actor, event, MDC.get(REQUEST_ID_KEY));
+	}
+
+	@Override
+	public void recordDenial(ActorContext actor, AuditEvent event) {
+		// The logging context does not follow the write to its thread.
+		String requestId = MDC.get(REQUEST_ID_KEY);
+		Future<?> write = this.denialWriters.submit(() -> insertInNewTransaction(actor, event, requestId));
+		try {
+			write.get(DENIAL_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+		} catch (ExecutionException failure) {
+			logUnstoredDenial(failure.getCause());
+		} catch (TimeoutException timeout) {
+			write.cancel(true);
+			logUnstoredDenial(timeout);
+		} catch (InterruptedException interrupted) {
+			write.cancel(true);
+			Thread.currentThread().interrupt();
+			logUnstoredDenial(interrupted);
+		}
+	}
+
+	// Not TransactionTemplate: when the rollback of an abandoned write fails
+	// too, it logs the insert's exception, which carries the SQL.
+	private void insertInNewTransaction(ActorContext actor, AuditEvent event, String requestId) {
+		TransactionStatus transaction = this.transactions.getTransaction(this.denialTransaction);
+		try {
+			insert(actor, event, requestId);
+		} catch (RuntimeException failure) {
+			this.transactions.rollback(transaction);
+			throw failure;
+		}
+		this.transactions.commit(transaction);
+	}
+
+	@PreDestroy
+	void stopDenialWriters() {
+		this.denialWriters.shutdownNow();
+	}
+
+	// The exception itself is left out: its message can carry SQL and event values.
+	private static void logUnstoredDenial(Throwable cause) {
+		LOG.error("A denial audit event was not confirmed as stored ({})", cause.getClass().getSimpleName());
+	}
+
+	private void insert(ActorContext actor, AuditEvent event, String requestId) {
 		this.failures.translate(() -> this.jdbc.sql("""
 				INSERT INTO audit_events (occurred_at, category, action, outcome, request_id, actor_subject,
 				    actor_worker_id, provider_issuer, provider_subject_hash, target_type, target_id,
@@ -44,7 +118,7 @@ public class JdbcAuditLog implements AuditLog {
 				    :reason, :errorCode)
 				""").param("occurredAt", event.occurredAt().atOffset(ZoneOffset.UTC))
 				.param("category", event.category().name()).param("action", event.action().name())
-				.param("outcome", event.outcome().code()).param("requestId", MDC.get(REQUEST_ID_KEY))
+				.param("outcome", event.outcome().code()).param("requestId", requestId)
 				.param("actorSubject", actor.subject()).param("actorWorkerId", event.actorWorkerId())
 				.param("providerIssuer", event.providerIssuer())
 				.param("providerSubjectHash", event.providerSubjectHash()).param("targetType", event.targetType())

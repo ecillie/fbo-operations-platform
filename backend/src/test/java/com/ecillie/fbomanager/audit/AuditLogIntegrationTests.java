@@ -2,23 +2,41 @@ package com.ecillie.fbomanager.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.web.internal.RequestCorrelationFilter;
+import com.zaxxer.hikari.HikariDataSource;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -34,6 +52,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(properties = {"spring.flyway.enabled=true", "management.server.port=0"})
 class AuditLogIntegrationTests {
 
@@ -55,6 +74,9 @@ class AuditLogIntegrationTests {
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+
+	@Autowired
+	private DataSource dataSource;
 
 	@DynamicPropertySource
 	static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -164,6 +186,94 @@ class AuditLogIntegrationTests {
 						.containsEntry("reason", "correction").containsEntry("error_code", "NOT_ALLOWED"));
 	}
 
+	@Test
+	void aDenialStaysStoredWhenTheRefusedCommandRollsBack() throws ServletException, IOException {
+		String id = UUID.randomUUID().toString();
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/settings");
+		request.addHeader("X-Request-Id", "request-" + id);
+
+		new RequestCorrelationFilter().doFilter(request, new MockHttpServletResponse(),
+				(servletRequest, servletResponse) -> inTransaction(status -> {
+					insertCustomer(id);
+					this.auditLog.recordDenial(ACTOR, denial(id));
+					status.setRollbackOnly();
+				}));
+
+		assertThat(customers(id)).isZero();
+		assertThat(events(id)).singleElement().satisfies(row -> assertThat(row).containsEntry("outcome", "denied")
+				.containsEntry("request_id", "request-" + id).containsEntry("actor_subject", "server-subject"));
+	}
+
+	@Test
+	void aDenialThatCannotBeStoredIsLoggedWithoutValuesAndLeavesTheRefusalToTheCaller(CapturedOutput output) {
+		String id = UUID.randomUUID().toString();
+		// ActorContext accepts surrounding space; the audit_events table does not.
+		ActorContext unstorable = new ActorContext(" padded ", Set.of());
+
+		this.auditLog.recordDenial(unstorable, denial(id));
+
+		assertThat(events(id)).isEmpty();
+		assertThat(output.getAll()).contains("A denial audit event was not confirmed as stored (PersistenceFailure)")
+				.doesNotContain("INSERT INTO", "padded", id);
+	}
+
+	@Test
+	void aDenialWriteThatStallsIsAbandonedAfterTheTimeout(CapturedOutput output) throws SQLException {
+		String id = UUID.randomUUID().toString();
+
+		try (Connection blocker = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+				POSTGRES.getPassword()); Statement statement = blocker.createStatement()) {
+			blocker.setAutoCommit(false);
+			statement.execute("LOCK TABLE audit_events IN EXCLUSIVE MODE");
+
+			assertTimeoutPreemptively(Duration.ofSeconds(10), () -> this.auditLog.recordDenial(ACTOR, denial(id)));
+
+			blocker.rollback();
+		}
+
+		assertThat(events(id)).isEmpty();
+		assertThat(output.getAll()).contains("A denial audit event was not confirmed as stored (TimeoutException)")
+				.doesNotContain("INSERT INTO", id);
+	}
+
+	@Test
+	void concurrentDenialsFillingTheConnectionPoolAreAllRefused(CapturedOutput output) throws Exception {
+		String id = UUID.randomUUID().toString();
+		int callers = this.dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
+		CyclicBarrier everyConnectionHeld = new CyclicBarrier(callers);
+		IllegalStateException refusal = new IllegalStateException("refused");
+		Runnable refusedCommand = () -> inTransaction(status -> {
+			insertCustomer(id);
+			await(everyConnectionHeld);
+			this.auditLog.recordDenial(ACTOR, denial(id));
+			throw refusal;
+		});
+
+		ExecutorService executor = Executors.newFixedThreadPool(callers);
+		try {
+			List<? extends Future<?>> commands = IntStream.range(0, callers)
+					.mapToObj(caller -> executor.submit(refusedCommand)).toList();
+			for (Future<?> command : commands) {
+				assertThatThrownBy(() -> command.get(20, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+						.hasCause(refusal);
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+
+		assertThat(customers(id)).isZero();
+		assertThat(output.getAll()).doesNotContain("INSERT INTO", id);
+		System.out.println("Denials stored with a saturated pool: " + events(id).size() + " of " + callers);
+	}
+
+	private static void await(CyclicBarrier barrier) {
+		try {
+			barrier.await(10, TimeUnit.SECONDS);
+		} catch (Exception failure) {
+			throw new AssertionError(failure);
+		}
+	}
+
 	private void inTransaction(Consumer<TransactionStatus> work) {
 		new TransactionTemplate(this.transactionManager).executeWithoutResult(work);
 	}
@@ -186,7 +296,15 @@ class AuditLogIntegrationTests {
 	}
 
 	private static AuditEvent event(String targetId) {
-		return new AuditEvent(AuditAction.CONFIGURATION_CHANGE, AuditOutcome.SUCCESS, OCCURRED_AT, null, null, null,
-				"CUSTOMER", targetId, null, List.of(), Map.of(), Map.of(), null, null);
+		return event(targetId, AuditOutcome.SUCCESS);
+	}
+
+	private static AuditEvent denial(String targetId) {
+		return event(targetId, AuditOutcome.DENIED);
+	}
+
+	private static AuditEvent event(String targetId, AuditOutcome outcome) {
+		return new AuditEvent(AuditAction.CONFIGURATION_CHANGE, outcome, OCCURRED_AT, null, null, null, "CUSTOMER",
+				targetId, null, List.of(), Map.of(), Map.of(), null, null);
 	}
 }
