@@ -8,7 +8,7 @@
 
 ## Context
 
-FBO Manager needs a browser application for data-dense airport operations used by administrators, dispatchers, CSRs, line-service workers, fuelers, managers, and read-only users. The frontend must not become a second source of operational truth. The [MVP architecture](../../architecture.md) sets the constraints:
+FBO Manager needs a browser application for data-dense airport operations used by administrators, dispatchers, CSRs, line-service workers, fuelers, managers, and read-only users. The frontend must not become a second source of operational truth. The [MVP architecture](../architecture.md) sets the constraints:
 
 - PostgreSQL and the backend API are authoritative. The frontend may validate for usability; the backend repeats authorization, validation, and concurrency checks.
 - Parking, visit, task, dispatch, and fuel mutations have not succeeded until the backend transaction commits.

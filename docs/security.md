@@ -1,4 +1,4 @@
-# Security Architecture and Threat Model
+# Security and threat model
 
 ## 1. Purpose and scope
 
@@ -107,7 +107,7 @@ Sensitive application commands require both the capability and their normal doma
 | TLS | Public and service-to-service traffic uses TLS 1.2 or newer, preferring TLS 1.3. HTTP exists only on isolated local development; public port 80 redirects without serving application content. Certificates renew automatically. PostgreSQL connections in shared environments require certificate verification. |
 | CORS | The backend allowlists exact configured HTTPS origins. Credentialed requests are permitted only for those origins. Wildcards, reflected origins, and broad subdomain patterns are forbidden. The preferred deployment is same-origin and needs no production CORS allowance. |
 | CSRF | Unsafe cookie-authenticated methods require an unguessable CSRF value bound to the server session in a custom header and an allowlisted `Origin`. The bootstrap endpoint may return a readable CSRF value, but it is not authentication material. Safe methods must not mutate state. |
-| Input handling | Apply the parsing, body-size, unknown-property, DTO, domain, and persistence validation layers in the [API contract](api-contracts-and-data-flows.md). Use parameterized SQL/ORM bindings. Uploaded files and rich HTML are not MVP inputs. |
+| Input handling | Apply the parsing, body-size, unknown-property, DTO, domain, and persistence validation layers in the [API contract](api-contract.md). Use parameterized SQL/ORM bindings. Uploaded files and rich HTML are not MVP inputs. |
 | Rate limits | At the public edge and backend, limit login starts/callback failures to 10 per account-and-IP pair per 15 minutes and 60 per IP per 15 minutes. Apply a default authenticated API budget of 300 requests per worker per minute, with stricter endpoint-specific limits for expensive exports. Return `429` and `Retry-After`; never reveal whether an identity is linked. |
 | Security headers | Send HSTS after HTTPS is established, `Content-Security-Policy` with `default-src 'self'` and narrow explicit exceptions, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`. Do not depend on obsolete `X-XSS-Protection`. |
 | Caching | Authentication responses and protected representations containing worker, customer, operational, or inventory data use `Cache-Control: no-store`. Static hashed assets may be cached immutably. |
@@ -119,9 +119,9 @@ Rate limits are defense in depth, not authorization. Thresholds are initial valu
 
 - OIDC client credentials or signing keys, database passwords, backup credentials, cookie/hash keys, and telemetry credentials are injected from the environment's secret manager as runtime-mounted files or equivalent protected references. They are never committed, included in images, placed in frontend build variables, or printed.
 - Secret access is limited to the workload or named operator that needs it. Rotation supports an overlap of current and next key where the protocol permits. A suspected disclosure triggers immediate rotation, session revocation when relevant, audit review, and incident handling.
-- Database accounts are separated into migration, application, backup, and human break-glass responsibilities; locally and in CI the migration and application roles are separated as described in the [backend guide](../../backend/README.md#migrations-and-database-identities).
+- Database accounts are separated into migration, application, backup, and human break-glass responsibilities; locally and in CI the migration and application roles are separated as described in the [backend guide](../backend/README.md#migrations-and-database-identities).
 - Customer contact data, aircraft ownership/operator relationships, worker contact data, schedules, attendance, and identity links are personal or sensitive operational data. Authorization, bounded exports, TLS, encrypted storage/backups, and environment isolation protect them.
-- Diagnostic logs use allowlisted structured fields ([backend guide](../../backend/README.md#logging-and-correlation-ids)). They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
+- Diagnostic logs use allowlisted structured fields ([backend guide](../backend/README.md#logging-and-correlation-ids)). They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
 - Non-production environments use synthetic data. Production data is not copied to local, CI, or Development. An approved, audited sanitization process is required before any production-derived troubleshooting dataset is used in NonProd.
 
 ## 7. Security audit events

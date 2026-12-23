@@ -1,8 +1,8 @@
-# Testing and Pull-Request Quality Gates
+# Testing and pull-request checks
 
 ## 1. Purpose and scope
 
-This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, and concurrency, and which checks a pull request must pass (GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36)). [ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md) controls the verification layers. Backend test issue [#25](https://github.com/ecillie/FBO_Manager/issues/25) and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement the requirements. Branches, release workflows, versions, and issue closing are covered in [CI and releases](../ci-cd.md) and [ADR 0009](decisions/0009-release-branches-without-deployment.md).
+This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, and concurrency, and which checks a pull request must pass (GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36)). [ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md) controls the verification layers. Backend test issue [#25](https://github.com/ecillie/FBO_Manager/issues/25) and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement the requirements. Branches, release workflows, versions, and issue closing are covered in [CI and release promotion](ci-promotion.md) and [ADR 0009](decisions/0009-release-branches-without-deployment.md).
 
 Testing follows risk, not a target number of tests. Fast unit and component tests cover most behavior. PostgreSQL 18 integration and concurrency tests prove rules that depend on transactions, locks, indexes, constraints, triggers, and views. A small end-to-end suite proves the assembled frontend, backend, and database work together.
 
@@ -58,7 +58,7 @@ Every state machine is also tested for terminal-state immutability, missing time
 
 CI performs all of these checks:
 
-1. Migrate an empty PostgreSQL 18 database to head and verify the schema objects, constraints, indexes, triggers, views, privileges, and seed rows expected by the [database design](../database.md).
+1. Migrate an empty PostgreSQL 18 database to head and verify the schema objects, constraints, indexes, triggers, views, privileges, and seed rows expected by the [database design](database.md).
 2. Rerun the reference-data seeds and prove there are no duplicates or destructive resets.
 3. On a release branch, build the previous release's schema and data fixture, apply the new migrations, and run integrity and application smoke tests.
 4. Verify released migration checksums are unchanged and that a second concurrent migration runner is serialized by the advisory lock.
@@ -90,7 +90,7 @@ Flaky tests are defects. CI retries infrastructure setup only when the test itse
 | Security/supply chain | Secret scan over history and diff, dependency vulnerability review, static security analysis, license allowlist, and least-privilege workflow check. |
 | Build | Frontend and backend production packages build from the reviewed commit. CI never runs with secrets in an untrusted fork context. |
 
-All required checks must pass on the current head. [CI and releases](../ci-cd.md#not-set-up-yet) lists which of these gates exist today; issue #26 adds the rest along with `Dev` branch protection.
+All required checks must pass on the current head. [CI and release promotion](ci-promotion.md#not-set-up-yet) lists which of these gates exist today; issue #26 adds the rest along with `Dev` branch protection.
 
 While the project has one developer, feature PRs into `Dev` have no review gate: they merge once their checks pass, so the checks carry the review. The release PR from `Release-x.x.x` into `Prod` is the human checkpoint. Before merging it, the developer reviews the release diff for scope, tests, migrations, security, and documentation, and confirms that all checks pass on the release branch, the migrations apply cleanly to an empty database and to the previous release's schema, and the critical browser and API flows pass against the local full stack built from the release branch. Security, database, identity, and fuel-ledger changes carry explicit risk notes into that review.
 
@@ -99,7 +99,7 @@ When a second qualified contributor joins, branch protection requires at least o
 ## 7. Supply-chain controls
 
 - Dependabot or an equivalent bot proposes Maven, npm, GitHub Action, and pinned service-image updates. Lockfiles and wrappers are committed; floating `latest` dependencies, actions, and images are prohibited.
-- Third-party CI actions are pinned to commit SHAs. Workflows default to read-only contents and grant job-specific permissions. Fork PRs receive no secrets. Workflows that write use a short-lived [GitHub App token](../ci-cd.md#github-app), not a personal access token.
+- Third-party CI actions are pinned to commit SHAs. Workflows default to read-only contents and grant job-specific permissions. Fork PRs receive no secrets. Workflows that write use a short-lived [GitHub App token](ci-promotion.md#github-app), not a personal access token.
 - A maintained secret scanner, Java/JavaScript dependency vulnerability scanner, and static security analysis run in CI. A release has no unresolved critical vulnerability, and no known-exploited or high vulnerability without a time-bound, owner-approved exception and compensating control.
 - License checks allow approved permissive licenses and fail on unknown or denied/copyleft obligations pending review. A package's source, provenance, and license are reviewed before it is added.
 - Secrets are never printed; protected output is masked and log redaction is tested. A committed secret is revoked or rotated even if the commit is later removed.
@@ -118,7 +118,7 @@ A code PR updates the architecture documentation in the same change when it alte
 - telemetry/audit separation or data-access policy; or
 - required test/review/security gate, branch or release flow, or the forward-only migration rule.
 
-Update the relevant guide, the ADR's status/consequences or a superseding ADR, the [architecture summary](../architecture.md), Mermaid sources, and the [ADR index](decisions/README.md) as applicable. A change that stays within an accepted decision needs no new ADR. CI link and Mermaid checks catch stale references; the developer checks semantic consistency.
+Update the relevant guide, the ADR's status/consequences or a superseding ADR, the [architecture summary](architecture.md), Mermaid sources, and the [ADR index](decisions/README.md) as applicable. A change that stays within an accepted decision needs no new ADR. CI link and Mermaid checks catch stale references; the developer checks semantic consistency.
 
 ## 9. Intentional MVP compromises
 

@@ -1,4 +1,4 @@
-# API Contracts and Operational Data Flows
+# API contract
 
 ## 1. Purpose and scope
 

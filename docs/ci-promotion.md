@@ -1,11 +1,11 @@
-# CI and releases
+# CI and release promotion
 
 Code moves `feature -> Dev -> Release-x.x.x -> Prod`. Feature PRs merge into
 `Dev` automatically once checks pass, and every change on `Dev` then flows into
 the current release branch automatically, as in hockey-analytics. `Prod` is
 always merged by a person. Nothing deploys: a merge into `Prod` only produces a
 tag and a GitHub Release. The decision is recorded in
-[ADR 0009](architecture/decisions/0009-release-branches-without-deployment.md).
+[ADR 0009](decisions/0009-release-branches-without-deployment.md).
 
 The current release branch is the highest `Release-x.x.x` that has no `vX.X.X`
 tag yet. Its PR into `Prod` always shows what the next release contains.
