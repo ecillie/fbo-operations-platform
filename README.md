@@ -75,7 +75,6 @@ and setup.
 | `backend/src/test/` | Unit, HTTP and PostgreSQL integration tests |
 | `frontend/` | Frontend architecture notes; the app is not built yet |
 | `docs/` | Guides listed below |
-| `docs/decisions/` | Architecture decision records |
 | `.github/workflows/` | CI and release automation |
 
 Further references: [architecture](docs/architecture.md),

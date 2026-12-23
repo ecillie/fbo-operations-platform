@@ -1,12 +1,13 @@
 # Architecture
 
-This is the entry point for the FBO Manager MVP architecture. Accepted decisions are in the [ADR index](decisions/README.md). Details live in these guides:
+This is the entry point for the FBO Manager MVP architecture. Details live in these guides:
 
 - [API contracts and operational data flows](api-contract.md)
 - [Security architecture and threat model](security.md)
 - [testing](testing.md) and [CI and release promotion](ci-promotion.md)
 - [Database design](database.md)
-- [Backend module boundaries](../backend/README.md#module-boundaries)
+- [Backend module boundaries](../backend/README.md#module-boundaries) and [design rules](../backend/README.md#design-rules)
+- [Frontend design](../frontend/README.md)
 
 ## 1. Purpose and scope
 
@@ -24,7 +25,7 @@ It covers:
 - airport-wide and aircraft-related tasks with worker and vehicle assignment; and
 - current-state views for the ramp board.
 
-Out of scope: deployment and hosted environments ([ADR 0009](decisions/0009-release-branches-without-deployment.md)); more than one airport; billing, invoicing, payments, and accounting exports; flight tracking, weather, NOTAM, and fuel-vendor integrations; customer portals; native mobile clients and offline operation; analytics, forecasting, and data warehouses; multi-zone high availability and point-in-time recovery; and automated parking or dispatch decisions that an authorized user cannot review or override. A future native client would reuse the backend API and needs its own architecture decision.
+Out of scope: deployment of any kind (hosted environments, infrastructure code, container images, managed services, backups, DNS/TLS); more than one airport; billing, invoicing, payments, and accounting exports; flight tracking, weather, NOTAM, and fuel-vendor integrations; customer portals; native mobile clients and offline operation; analytics, forecasting, and data warehouses; high availability and point-in-time recovery; push updates beyond polling; a legal retention schedule; and automated parking or dispatch decisions that an authorized user cannot review or override.
 
 ## 2. Drivers
 
@@ -104,7 +105,7 @@ The system may be used at any hour. There are no offline writes. The airport tim
 | Idempotency | A retried fuel write has one inventory effect and returns the original result or a clear conflict. | API and ledger-history test |
 | Read latency | p95 below 500 ms at 25 concurrent users. | Repeatable load test, representative data |
 | Write latency | p95 below 1 s at 25 concurrent users, without lock contention. | Repeatable load test |
-| Dashboard freshness | Committed state visible within 15 s (10 s polling, [ADR 0003](decisions/0003-api-contracts-and-operational-data-flows.md)). | End-to-end refresh test |
+| Dashboard freshness | Committed state visible within 15 s (10 s polling). | End-to-end refresh test |
 | Graceful failure | PostgreSQL down during a write: safe failure, traceable error, no partial state. | Dependency-failure test |
 | Authentication | Unauthenticated or expired call gets 401 and no data. | API security test |
 | Authorization | Missing capability gets 403; sensitive attempts are traceable. | Capability-matrix test |
@@ -115,7 +116,7 @@ The system may be used at any hour. There are no offline writes. The airport tim
 | Reproducibility | Pinned dependencies and ordered migrations build a working system from documented commands. | Clean-environment CI job |
 | Accessibility | Core browser workflows meet WCAG 2.2 AA expectations. | Automated checks plus keyboard/screen-reader review |
 
-Availability (99.5%), RPO (24 hours), and RTO (four hours) are deferred with deployment. A target may change after pilot measurement if the change records the evidence, the operational impact, the affected issues, and the approving decision. Unmeasured claims are risks, not met requirements.
+A target may change only if the change records the evidence, the operational impact, and the affected issues. Unmeasured claims are risks, not met requirements.
 
 ## 7. System context and containers
 
@@ -131,17 +132,17 @@ The browser, like any future native client, is untrusted. The backend repeats ev
 
 ## 8. Application structure
 
-**Frontend.** A React 19.2 and TypeScript 6 SPA built with Vite 8.1, organized by capability over shared shell, design-system, API-client, and test-support layers. TanStack Query owns server state, React Hook Form owns form state, and the URL owns navigation and filter state. The browser never owns roles, availability, balances, or workflow state. `frontend/` currently holds only its README. See [ADR 0001](decisions/0001-frontend-application-architecture.md).
+**Frontend.** A React 19.2 and TypeScript 6 SPA built with Vite 8.1, organized by capability over shared shell, design-system, API-client, and test-support layers. TanStack Query owns server state, React Hook Form owns form state, and the URL owns navigation and filter state. The browser never owns roles, availability, balances, or workflow state. `frontend/` currently holds only its README, which is the [frontend design](../frontend/README.md).
 
-**Backend.** A synchronous Java 25 and Spring Boot 4.1 modular monolith verified by Spring Modulith. Shared modules are `shared`, `persistence`, and `web`; capability modules are `administration`, `aircraft`, `fleet`, `fuel`, `operations`, `parking`, `services`, `tasks`, `visits`, and `workforce`. A module's public API is its root package and everything under `internal/` is private, repositories included. Application services own use-case orchestration, transactions, and domain errors. The module list, allowed dependencies, and cross-module access types are in [backend/README.md](../backend/README.md#module-boundaries); the decision is [ADR 0002](decisions/0002-backend-application-architecture.md).
+**Backend.** A synchronous Java 25 and Spring Boot 4.1 modular monolith verified by Spring Modulith. Shared modules are `shared`, `persistence`, and `web`; capability modules are `administration`, `aircraft`, `fleet`, `fuel`, `operations`, `parking`, `services`, `tasks`, `visits`, and `workforce`. A module's public API is its root package and everything under `internal/` is private, repositories included. Application services own use-case orchestration, transactions, and domain errors. The module list, allowed dependencies, and cross-module access types are in [backend/README.md](../backend/README.md#module-boundaries), with the [design rules](../backend/README.md#design-rules) every module follows.
 
 ## 9. Identity and security
 
-Login is delegated to an OIDC provider ([ADR 0004](decisions/0004-delegated-identity-and-capability-authorization.md)). The backend links an exact issuer and subject to an active worker, discards provider tokens, and issues a revocable opaque session in an `HttpOnly` cookie; unsafe methods also need CSRF validation. Every endpoint except health probes is authenticated, and capabilities and active-worker state are checked server-side on each request. Sensitive actions write append-only audit events separate from logs. Roles, sessions, rate limits, secrets, the administrator bootstrap, and the threat model are in [security](security.md).
+Login is delegated to an OIDC provider. The backend links an exact issuer and subject to an active worker, discards provider tokens, and issues a revocable opaque session in an `HttpOnly` cookie; unsafe methods also need CSRF validation. Every endpoint except health probes is authenticated, and capabilities and active-worker state are checked server-side on each request. Sensitive actions write append-only audit events separate from logs. Roles, sessions, rate limits, secrets, the administrator bootstrap, and the threat model are in [security](security.md).
 
 ## 10. API conventions
 
-The API is versioned under `/api/v1` and documented in OpenAPI, with shared success and error envelopes and bounded, paginated collections. Writes that could duplicate an operational or inventory effect require an `Idempotency-Key`, and the outcome commits in the same transaction as the effect. The ramp board reads one dashboard projection composed from authoritative tables in a single snapshot. Details are in [API contracts and operational data flows](api-contract.md) and [ADR 0003](decisions/0003-api-contracts-and-operational-data-flows.md).
+The API is versioned under `/api/v1` and documented in OpenAPI, with shared success and error envelopes and bounded, paginated collections. Writes that could duplicate an operational or inventory effect require an `Idempotency-Key`, and the outcome commits in the same transaction as the effect. The ramp board reads one dashboard projection composed from authoritative tables in a single snapshot. Details are in the [API contract](api-contract.md).
 
 ## 11. Data
 
@@ -149,13 +150,11 @@ PostgreSQL 18 holds all operational state. The schema is owned by ordered Flyway
 
 ## 12. Testing and releases
 
-Verification is layered: unit tests, module-boundary tests, PostgreSQL migration and repository tests, API/security/OpenAPI tests, real-database concurrency tests, and, once the frontend exists, component, accessibility, and browser tests ([ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md)). Code moves `feature -> Dev -> Release-x.x.x -> Prod`; a person merges into `Prod`, which tags the release and deploys nothing ([ADR 0009](decisions/0009-release-branches-without-deployment.md)). See [testing and release](testing.md) and [CI and release promotion](ci-promotion.md). When a change alters an architectural rule, the docs change in the same PR ([rules](testing.md#8-documentation-change-rules)).
+Verification is layered: unit tests, module-boundary tests, PostgreSQL migration and repository tests, API/security/OpenAPI tests, real-database concurrency tests, and, once the frontend exists, component, accessibility, and browser tests. Code moves `feature -> Dev -> Release-x.x.x -> Prod`; a person merges into `Prod`, which tags the release and deploys nothing. See [testing and release](testing.md) and [CI and release promotion](ci-promotion.md). When a change alters an architectural rule, the docs change in the same PR ([rules](testing.md#8-documentation-change-rules)).
 
-## 13. Deferred
+## 13. Runtime rules
 
-[ADR 0009](decisions/0009-release-branches-without-deployment.md) defers hosted environments, infrastructure code, container images and registries, managed PostgreSQL, managed telemetry and alerting, backups and restore exercises, DNS/TLS, and go-live. ADR 0005 (hosting) and ADR 0006 (telemetry and recovery) recorded that design; they were removed and are in git history at `3b123ea`. Bringing deployment back needs a new ADR.
-
-These application rules still apply to the code now:
+These rules apply to the code now:
 
 - configuration comes from environment variables, and secrets are never committed;
 - a private management port serves liveness and readiness probes; readiness includes the database, liveness does not;
@@ -165,13 +164,10 @@ These application rules still apply to the code now:
 - logs are structured JSON with an allowlist and redaction; and
 - audit events are stored in PostgreSQL, separate from logs.
 
-Also deferred: push updates beyond polling, multi-zone availability and point-in-time recovery, native or offline clients, and a legal retention schedule.
-
 ## 14. Risks
 
 | Risk | Response |
 | --- | --- |
 | OIDC provider outage or a compromised account | Existing sessions do not call the provider and new logins fail safely. MFA, exact subject links, local revocation, and a 12-hour absolute session lifetime limit exposure. |
 | Concurrent writes or an unknown client outcome | Constraints, locks, and atomic transactions plus persisted idempotency: one result commits and a retry replays it. |
-| Nothing proves the system runs outside a developer machine and CI | Accepted for now. The rules in section 13 keep a later deployment possible. |
 | Initial capacity settings are wrong | Run the headroom profile locally and tune settings without weakening correctness or security targets. |

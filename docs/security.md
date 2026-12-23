@@ -2,7 +2,7 @@
 
 ## 1. Purpose and scope
 
-This document defines the MVP identity, session, authorization, data-protection, audit, and application-security requirements for GitHub issue [#33](https://github.com/ecillie/FBO_Manager/issues/33). The controlling decision is [ADR 0004](decisions/0004-delegated-identity-and-capability-authorization.md). Implementation belongs to backend security issue [#13](https://github.com/ecillie/FBO_Manager/issues/13), and automated security gates belong to CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26).
+This document defines the MVP identity, session, authorization, data-protection, audit, and application-security requirements for GitHub issue [#33](https://github.com/ecillie/FBO_Manager/issues/33). Implementation belongs to backend security issues [#13](https://github.com/ecillie/FBO_Manager/issues/13), [#85](https://github.com/ecillie/FBO_Manager/issues/85), and [#86](https://github.com/ecillie/FBO_Manager/issues/86), and automated security gates belong to CI issue [#87](https://github.com/ecillie/FBO_Manager/issues/87).
 
 The design assumes one FBO, one public application origin, an OpenID Connect (OIDC) identity provider operated by the FBO or its approved vendor, and staff using modern browsers. FBO Manager remains responsible for linking an authenticated subject to an active `workers` row and for every authorization decision.
 
@@ -104,11 +104,10 @@ Sensitive application commands require both the capability and their normal doma
 
 | Control | Requirement |
 | --- | --- |
-| TLS | Public and service-to-service traffic uses TLS 1.2 or newer, preferring TLS 1.3. HTTP exists only on isolated local development; public port 80 redirects without serving application content. Certificates renew automatically. PostgreSQL connections in shared environments require certificate verification. |
-| CORS | The backend allowlists exact configured HTTPS origins. Credentialed requests are permitted only for those origins. Wildcards, reflected origins, and broad subdomain patterns are forbidden. The preferred deployment is same-origin and needs no production CORS allowance. |
+| CORS | The backend allowlists exact configured HTTPS origins. Credentialed requests are permitted only for those origins. Wildcards, reflected origins, and broad subdomain patterns are forbidden. |
 | CSRF | Unsafe cookie-authenticated methods require an unguessable CSRF value bound to the server session in a custom header and an allowlisted `Origin`. The bootstrap endpoint may return a readable CSRF value, but it is not authentication material. Safe methods must not mutate state. |
 | Input handling | Apply the parsing, body-size, unknown-property, DTO, domain, and persistence validation layers in the [API contract](api-contract.md). Use parameterized SQL/ORM bindings. Uploaded files and rich HTML are not MVP inputs. |
-| Rate limits | At the public edge and backend, limit login starts/callback failures to 10 per account-and-IP pair per 15 minutes and 60 per IP per 15 minutes. Apply a default authenticated API budget of 300 requests per worker per minute, with stricter endpoint-specific limits for expensive exports. Return `429` and `Retry-After`; never reveal whether an identity is linked. |
+| Rate limits | In the backend, limit login starts/callback failures to 10 per account-and-IP pair per 15 minutes and 60 per IP per 15 minutes. Apply a default authenticated API budget of 300 requests per worker per minute, with stricter endpoint-specific limits for expensive exports. Return `429` and `Retry-After`; never reveal whether an identity is linked. |
 | Security headers | Send HSTS after HTTPS is established, `Content-Security-Policy` with `default-src 'self'` and narrow explicit exceptions, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a restrictive `Permissions-Policy`. Do not depend on obsolete `X-XSS-Protection`. |
 | Caching | Authentication responses and protected representations containing worker, customer, operational, or inventory data use `Cache-Control: no-store`. Static hashed assets may be cached immutably. |
 | Error behavior | `401` means missing, invalid, expired, or revoked authentication; `403` means an authenticated worker lacks capability. Responses and logs do not expose provider tokens, session values, raw SQL, stack traces, or whether an unlinked subject exists. |
@@ -117,12 +116,12 @@ Rate limits are defense in depth, not authorization. Thresholds are initial valu
 
 ## 6. Credentials, secrets, personal data, and logs
 
-- OIDC client credentials or signing keys, database passwords, backup credentials, cookie/hash keys, and telemetry credentials are injected from the environment's secret manager as runtime-mounted files or equivalent protected references. They are never committed, included in images, placed in frontend build variables, or printed.
-- Secret access is limited to the workload or named operator that needs it. Rotation supports an overlap of current and next key where the protocol permits. A suspected disclosure triggers immediate rotation, session revocation when relevant, audit review, and incident handling.
-- Database accounts are separated into migration, application, backup, and human break-glass responsibilities; locally and in CI the migration and application roles are separated as described in the [backend guide](../backend/README.md#migrations-and-database-identities).
-- Customer contact data, aircraft ownership/operator relationships, worker contact data, schedules, attendance, and identity links are personal or sensitive operational data. Authorization, bounded exports, TLS, encrypted storage/backups, and environment isolation protect them.
+- OIDC client credentials, database passwords, and cookie/hash keys are supplied through environment variables, locally from an uncommitted `.env`. They are never committed, placed in frontend build variables, or printed.
+- Key rotation supports an overlap of current and next key where the protocol permits. A suspected disclosure triggers immediate rotation and, when relevant, session revocation.
+- Database accounts are separated into migration and application roles, as described in the [backend guide](../backend/README.md#migrations-and-database-identities).
+- Customer contact data, aircraft ownership/operator relationships, worker contact data, schedules, attendance, and identity links are personal or sensitive operational data. Authorization and bounded exports protect them.
 - Diagnostic logs use allowlisted structured fields ([backend guide](../backend/README.md#logging-and-correlation-ids)). They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
-- Non-production environments use synthetic data. Production data is not copied to local, CI, or Development. An approved, audited sanitization process is required before any production-derived troubleshooting dataset is used in NonProd.
+- Local development and CI use synthetic data only.
 
 ## 7. Security audit events
 
@@ -134,10 +133,10 @@ Required event families are:
 - authorization denials for protected actions and all uses of `DISPATCH_OVERRIDE`;
 - fuel receipts, paired transfers, dispenses, and especially adjustments, linked to immutable ledger identifiers;
 - role/capability changes, identity linking/unlinking, worker activation/deactivation, administrator bootstrap, and session revocation;
-- airport/reference configuration changes, backup/restore exercises, migration execution, and break-glass data access; and
+- airport/reference configuration changes and migration execution; and
 - audit searches/exports and changes to log, retention, or security configuration.
 
-Authentication failures without a worker mapping use a keyed one-way subject fingerprint so repeated attempts can be correlated without storing raw claims in ordinary logs. Audit writes participate in the business transaction when they describe a committed application change; a failed authorization attempt is recorded in its own bounded transaction. Failure to persist a required success audit event fails the sensitive command. Audit records are retained online for at least 365 days for the MVP; immutable domain history such as the fuel ledger follows its longer business retention. The eventual regulatory/business retention period is an explicit stakeholder decision before Release One.
+Authentication failures without a worker mapping use a keyed one-way subject fingerprint so repeated attempts can be correlated without storing raw claims in ordinary logs. Audit writes participate in the business transaction when they describe a committed application change; a failed authorization attempt is recorded in its own bounded transaction. Failure to persist a required success audit event fails the sensitive command. Audit records are retained online for at least 365 days for the MVP; immutable domain history such as the fuel ledger follows its longer business retention.
 
 ## 8. Threat model
 
@@ -145,29 +144,28 @@ Authentication failures without a worker mapping use a keyed one-way subject fin
 | --- | --- | --- | --- |
 | Identity spoofing at browser–IdP–backend boundary | Stolen code, forged token, login CSRF, or mutable email used as identity | TLS, code flow with PKCE, state/nonce, exact issuer/audience/signature validation, single-use callback state, stable `sub`, short callback lifetime | Compromised IdP account can authenticate; provider MFA and local session revocation are operational requirements. |
 | Session theft or fixation | XSS reads a bearer token or attacker fixes a session ID | Opaque HttpOnly Secure host cookie, no browser token storage, rotation after login/privilege events, CSP, no-store responses, server-side revocation | A compromised device can act until revocation/expiry; user and admin session-revocation controls are required. |
-| CSRF and cross-origin abuse | Malicious site submits a fuel adjustment using ambient cookies | SameSite cookie, exact-origin validation, CSRF header bound to session, narrow CORS, unsafe methods only for writes | Browser/provider defects remain; monitoring alerts on unusual denied attempts. |
+| CSRF and cross-origin abuse | Malicious site submits a fuel adjustment using ambient cookies | SameSite cookie, exact-origin validation, CSRF header bound to session, narrow CORS, unsafe methods only for writes | Browser/provider defects remain; denied attempts are audited. |
 | Privilege escalation | Client supplies actor ID/role, stale role persists, or an admin grants excessive access | Server-derived actor, live active-worker/capability lookup, capability checks in application services, audited admin changes, least-privilege seed matrix | Legitimate administrator misuse is possible; audit review and two-administrator practice reduce risk. |
 | Injection or malformed input | Crafted filters, JSON, identifiers, or text reach SQL/logs | Bounded DTOs, allowlisted sort/filter fields, parameterized access, output encoding, log-safe structured fields, body limits | New parsers/dependencies can introduce flaws; CI scanning and security review apply. |
 | Transaction tampering or replay | Replayed dispense, split transfer, conflicting dispatch | Opaque session actor, idempotency contract, atomic transactions, row locks, database constraints, append-only ledger, audit link | Physical fuel movement may precede failed recording; reconcile with a reasoned compensating entry. |
-| Information disclosure | Logs, errors, backups, or lower environments expose PII/secrets | Redaction allowlists, generic errors, encrypted transport/storage/backups, secret manager, synthetic lower-environment data, access reviews | Authorized insiders retain necessary access; access and export events are audited. |
-| Denial of service | Login flood, unbounded query, slow request exhausts DB pool | Edge/backend limits, bounded pages/exports, timeouts, body limits, small connection pool, health isolation, alerts | One-instance MVP still has a single-application failure domain; Release One adds resilience. |
+| Information disclosure | Logs, errors, or test data expose PII/secrets | Redaction allowlists, generic errors, uncommitted secrets, synthetic test data | Authorized insiders retain necessary access; access and export events are audited. |
+| Denial of service | Login flood, unbounded query, slow request exhausts DB pool | Backend rate limits, bounded pages/exports, timeouts, body limits, small connection pool, health isolation | One instance is one failure domain; resilience is out of MVP scope. |
 | Repudiation | User denies an override, role change, or inventory adjustment | Trusted session actor, request IDs, append-only audit event, required reason, ledger linkage, UTC timestamp | Shared provider accounts destroy accountability and are prohibited. |
-| Supply-chain or deployment compromise | Malicious dependency/image or leaked CI token | Lockfiles, least-privilege CI, dependency/license/secret/image scanning, signed immutable artifacts, protected environments | Zero-day risk remains; incident response can halt promotion and rotate credentials. |
-| Database or backup compromise | Direct modification, exfiltration, or destructive operator error | Private network, TLS verification, least-privilege DB roles, encryption at rest, append restrictions, independent backups, restore tests, audited break-glass access | MVP lacks multi-zone HA/PITR; accepted limits are the documented RPO/RTO. |
+| Supply-chain compromise | Malicious dependency or leaked CI token | Lockfiles, least-privilege CI, dependency/license/secret scanning, protected branches, short-lived GitHub App tokens | Zero-day risk remains; leave the release PR unmerged and rotate credentials. |
 
 ## 9. Secure administrator bootstrap
 
-Normal login cannot auto-provision the first administrator. An operator with deployment and identity-provider administration authority performs this one-time sequence:
+Normal login cannot auto-provision the first administrator. An operator with identity-provider administration authority performs this one-time sequence:
 
 1. Create a named, MFA-protected individual account in the approved OIDC provider and obtain its exact issuer and `sub` through a provider-admin view or a one-time authenticated bootstrap inspection command. Do not use a shared account.
-2. Run the backend's non-HTTP `admin-bootstrap` command inside the protected application environment. Supply issuer, subject, worker name, and contact fields through interactive input or protected runtime files; no credential is committed or passed in a shell history.
+2. Run the backend's non-HTTP `admin-bootstrap` command on the host running the backend. Supply issuer, subject, worker name, and contact fields through interactive input or protected runtime files; no credential is committed or passed in a shell history.
 3. The command acquires a database advisory lock and succeeds only when no enabled worker identity and no `ADMINISTRATOR` assignment exist. In one transaction it creates the active worker, exact identity link, administrator role assignment, and bootstrap audit event.
-4. The operator signs in normally, creates and verifies a second administrator, then the platform owner disables bootstrap execution through environment configuration. Subsequent administration uses audited application workflows.
+4. The operator signs in normally, creates and verifies a second administrator, then disables bootstrap execution through configuration. Subsequent administration uses audited application workflows.
 
-Re-running bootstrap after an administrator exists fails closed. Recovery from loss of every administrator requires a documented break-glass runbook, two authorized people, a backup, direct environment access, and an audit record; it is not the normal bootstrap path.
+Re-running bootstrap after an administrator exists fails closed.
 
 ## 10. Verification and ownership
 
-Issue #13 must test token validation, state/nonce/PKCE failure, unlinked and inactive workers, session expiry/rotation/revocation, logout, CSRF, `401`/`403` separation, every seeded role boundary, live role changes, rate limits, first-admin exclusivity, and required audit events. Issue #26 must enforce secret, dependency, source, and artifact scanning plus least-privilege workflow permissions.
+Issue #13 tests token validation, state/nonce/PKCE failure, unlinked and inactive workers, session expiry/rotation/revocation, logout, CSRF, `401`, and first-admin exclusivity. Issue #85 tests `403`, every seeded role boundary, and live role changes; #86 tests rate limits. Each feature issue tests its required audit events. Issue #87 enforces secret, dependency, and source scanning, and `checks.yml` keeps least-privilege workflow permissions.
 
-The security owner approves provider configuration, exact production origins, session/hash key handling, role-matrix changes, bootstrap/recovery, and incident-driven revocation. The application owner implements controls; the platform owner manages TLS, secret injection, network boundaries, backups, and log access. Changes to identity placement, browser token exposure, session storage, bootstrap, or capability semantics require a superseding ADR and threat-model review.
+A change to identity placement, browser token exposure, session storage, bootstrap, or capability semantics updates this document and its threat model in the same pull request.
