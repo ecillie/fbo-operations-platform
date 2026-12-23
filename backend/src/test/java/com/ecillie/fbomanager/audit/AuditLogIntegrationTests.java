@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import com.ecillie.fbomanager.audit.internal.JdbcAuditLog;
+import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
 import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.web.internal.RequestCorrelationFilter;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -34,6 +38,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -77,6 +82,9 @@ class AuditLogIntegrationTests {
 
 	@Autowired
 	private DataSource dataSource;
+
+	@Autowired
+	private PersistenceExceptionMapper failures;
 
 	@DynamicPropertySource
 	static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -237,7 +245,27 @@ class AuditLogIntegrationTests {
 	}
 
 	@Test
-	void concurrentDenialsFillingTheConnectionPoolAreAllRefused(CapturedOutput output) throws Exception {
+	void aDenialForAnUnresponsiveDatabaseIsAbandonedAfterTheTimeout(CapturedOutput output) throws IOException {
+		String id = UUID.randomUUID().toString();
+
+		// Accepts the TCP connection through its backlog and never answers.
+		try (ServerSocket silent = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+			DataSourceProperties unresponsive = new DataSourceProperties();
+			unresponsive.setUrl("jdbc:postgresql://localhost:" + silent.getLocalPort() + "/fbo_manager_test");
+			unresponsive.setUsername(POSTGRES.getUsername());
+			unresponsive.setPassword(POSTGRES.getPassword());
+
+			try (JdbcAuditLog unreachable = new JdbcAuditLog(this.jdbc, this.failures, unresponsive)) {
+				assertTimeoutPreemptively(Duration.ofSeconds(10), () -> unreachable.recordDenial(ACTOR, denial(id)));
+			}
+		}
+
+		assertThat(output.getAll()).contains("A denial audit event was not confirmed as stored")
+				.doesNotContain("INSERT INTO", id);
+	}
+
+	@Test
+	void denialsFromCommandsHoldingEveryApplicationConnectionAreAllStored(CapturedOutput output) throws Exception {
 		String id = UUID.randomUUID().toString();
 		int callers = this.dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
 		CyclicBarrier everyConnectionHeld = new CyclicBarrier(callers);
@@ -263,7 +291,7 @@ class AuditLogIntegrationTests {
 
 		assertThat(customers(id)).isZero();
 		assertThat(output.getAll()).doesNotContain("INSERT INTO", id);
-		System.out.println("Denials stored with a saturated pool: " + events(id).size() + " of " + callers);
+		assertThat(events(id)).hasSize(callers);
 	}
 
 	private static void await(CyclicBarrier barrier) {
