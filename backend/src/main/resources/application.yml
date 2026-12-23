@@ -73,7 +73,7 @@ logging:
     root: ${FBO_LOG_LEVEL:INFO}
   structured:
     format:
-      console: logstash
+      console: com.ecillie.fbomanager.shared.internal.AllowlistingLogFormatter
     json:
       add:
         service: ${spring.application.name}
