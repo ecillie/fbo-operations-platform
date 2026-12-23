@@ -101,8 +101,8 @@ class MigrationAuditCallback implements Callback {
 			insert(connection, targetId, AuditOutcome.FAILURE, FAILED);
 			connection.commit();
 		} catch (SQLException failure) {
-			LOG.error("The audit event for failed migration {} could not be stored (SQLSTATE {})", targetId,
-					failure.getSQLState());
+			LOG.atError().addKeyValue("migration", targetId).addKeyValue("sqlState", failure.getSQLState())
+					.log("The audit event for a failed migration could not be stored");
 		}
 	}
 

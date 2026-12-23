@@ -98,8 +98,9 @@ class MigrationAuditIntegrationTests {
 						.hasStackTraceContaining("synthetic failure"));
 
 		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5");
-		assertThat(output.getAll())
-				.contains("The audit event for failed migration 902 could not be stored (SQLSTATE 55P03)");
+		assertThat(output.getAll().lines()).anySatisfy(
+				line -> assertThat(line).contains("The audit event for a failed migration could not be stored",
+						"\"migration\":\"902\"", "\"sqlState\":\"55P03\""));
 	}
 
 	private static void migrate(String url, String... testLocations) {

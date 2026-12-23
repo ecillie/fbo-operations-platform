@@ -134,7 +134,8 @@ public class JdbcAuditLog implements AuditLog, AutoCloseable {
 
 	// The exception itself is left out: its message can carry SQL and event values.
 	private static void logUnstoredDenial(Throwable cause) {
-		LOG.error("A denial audit event was not confirmed as stored ({})", cause.getClass().getSimpleName());
+		LOG.atError().addKeyValue("exceptionType", cause.getClass().getSimpleName())
+				.log("A denial audit event was not confirmed as stored");
 	}
 
 	private void insert(JdbcClient client, ActorContext actor, AuditEvent event, String requestId) {

@@ -229,7 +229,12 @@ Runtime business timestamps use the injected UTC `Clock`; local display and oper
 
 ## Logging and correlation IDs
 
-Console output is one JSON object per event. Platform logs use allowlisted structured fields and do not emit request bodies, headers, query strings, database URLs, credentials, or exception messages from readiness failures.
+Console output is one JSON object per event, written by `AllowlistingLogFormatter`, which drops whatever it does not allow. Every line has `@timestamp`, `@version`, `logger_name`, `thread_name`, `level`, `level_value`, `service`, `environment`, `version`, and `instanceId`.
+
+- **Platform lines** (loggers in a module package under `com.ecillie.fbomanager`) add `message`, the text as written in the code: `{}` placeholders stay unfilled. Write the message as a literal and pass values as key-values with `addKeyValue`. Only these key-value and logging-context names are written, and only with text, number, or boolean values: `requestId`, `event`, `httpMethod`, `route`, `status`, `durationMs`, `outcome`, `code`, `exceptionType`, `airportTimezone`, `apiPort`, `managementPort`, `timeoutMs`, `dependency`, `operation`, `deleted`, `migration`, and `sqlState`. A throwable passed to the logger is not written. Add a name to `ALLOWED_FIELDS` only when its values are safe to keep.
+- **Framework and library lines**, including Spring Boot's startup lines under the `FboManagerApplication` logger, have no `message` and no key-values. They keep `requestId` and, when an exception was logged, `stack_trace`: the class names and stack frames of the exception, its causes, and its suppressed exceptions.
+
+Message arguments, exception messages, markers, and all other fields are dropped, so logs carry no request bodies, headers, query strings, database URLs, credentials, or SQL values. This includes the text that would explain a startup failure: diagnose it from the logger, the exception classes, and the frames.
 
 Every request receives an `X-Request-Id` response header. A caller-supplied ID is accepted only when it contains 1–128 ASCII letters, digits, dots, underscores, colons, or hyphens; otherwise the application replaces it with a UUID. The ID is present in the logging context for the request and removed afterward.
 
@@ -294,6 +299,8 @@ Services lock contested rows before deciding on them. Rows of one kind are locke
 **Configuration.** Configuration is typed, immutable, and validated at startup from the environment. Feature code never calls `System.getenv` or scatters `@Value`. The application provides one UTC `Clock` and the airport `ZoneId`. Filters set request context but never query repositories or make authorization decisions.
 
 ## Common failures
+
+The application log omits error message text ([Logging](#logging-and-correlation-ids)), so an error quoted below may not appear there. Match on the logger and exception classes instead; PostgreSQL's own messages, such as a failed password, are in `docker compose --env-file .env logs postgres`.
 
 - **`release version 25 not supported` or Maven reports Java 21:** activate JDK 25 with `export JAVA_HOME=$(/usr/libexec/java_home -v 25)` and rerun `./mvnw --version`.
 - **Startup says `fbo.database.password` must not be blank:** copy `.env.example`, replace the password placeholder, and export `.env` before starting Maven or the JAR.

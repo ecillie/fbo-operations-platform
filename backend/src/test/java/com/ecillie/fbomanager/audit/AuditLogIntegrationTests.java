@@ -221,8 +221,8 @@ class AuditLogIntegrationTests {
 		this.auditLog.recordDenial(unstorable, denial(id));
 
 		assertThat(events(id)).isEmpty();
-		assertThat(output.getAll()).contains("A denial audit event was not confirmed as stored (PersistenceFailure)")
-				.doesNotContain("INSERT INTO", "padded", id);
+		assertUnstoredDenialLogged(output, "PersistenceFailure");
+		assertThat(output.getAll()).doesNotContain("INSERT INTO", "padded", id);
 	}
 
 	@Test
@@ -240,8 +240,8 @@ class AuditLogIntegrationTests {
 		}
 
 		assertThat(events(id)).isEmpty();
-		assertThat(output.getAll()).contains("A denial audit event was not confirmed as stored (TimeoutException)")
-				.doesNotContain("INSERT INTO", id);
+		assertUnstoredDenialLogged(output, "TimeoutException");
+		assertThat(output.getAll()).doesNotContain("INSERT INTO", id);
 	}
 
 	@Test
@@ -292,6 +292,12 @@ class AuditLogIntegrationTests {
 		assertThat(customers(id)).isZero();
 		assertThat(output.getAll()).doesNotContain("INSERT INTO", id);
 		assertThat(events(id)).hasSize(callers);
+	}
+
+	private static void assertUnstoredDenialLogged(CapturedOutput output, String exceptionType) {
+		assertThat(output.getAll().lines())
+				.anySatisfy(line -> assertThat(line).contains("A denial audit event was not confirmed as stored\"",
+						"\"exceptionType\":\"" + exceptionType + "\""));
 	}
 
 	private static void await(CyclicBarrier barrier) {
