@@ -2,7 +2,7 @@
 
 The backend is one synchronous Spring MVC application under `com.ecillie.fbomanager`. It is a capability-oriented modular monolith: one deployable JAR with closed module boundaries enforced by Spring Modulith.
 
-The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/api-contract.md), [security architecture](../docs/security.md), [database design](../docs/database.md), and [testing strategy](../docs/testing.md).
+The [design rules](#design-rules) below apply to every module. See also the [API contracts and data flows](../docs/api-contract.md), [security architecture](../docs/security.md), [database design](../docs/database.md), and [testing strategy](../docs/testing.md).
 
 ## Pinned foundation
 
@@ -97,9 +97,9 @@ The only runtime schema source is [`src/main/resources/db/migration`](src/main/r
 | `V4__idempotency_expiry_required.sql` | Requires `expires_at` on ordinary (non-inventory) idempotency records; the V2 check let a `NULL` through. |
 | `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs. Airport-specific data is never seeded. |
 
-A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no production down migrations. Roll back the application only when the migrated schema remains backward compatible; otherwise deploy a new forward fix. Database restore is a disaster-recovery decision, not an ordinary release rollback.
+A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no down migrations; a mistake is fixed with a new forward migration.
 
-Shared environments create the migration and application login roles outside Flyway and inject separate credentials. The migration role owns/changes the schema and Flyway history and is used only with `SPRING_PROFILES_ACTIVE=migrate`. The application role runs the API and cannot alter schema or migration history. Run the migration profile from the exact candidate JAR/image before replacing the API:
+The migration role owns and changes the schema and Flyway history and is used only with `SPRING_PROFILES_ACTIVE=migrate`. The application role runs the API and cannot alter schema or migration history. Run the migration profile before starting the application:
 
 ```bash
 SPRING_PROFILES_ACTIVE=migrate java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
@@ -110,7 +110,7 @@ The historical `db/init/001_schema.sql` survives only as the test fixture `src/t
 
 Derived views: `fuel_tank_balances` and `fuel_truck_balances` return estimated current inventory (values may be negative or exceed nominal capacity, for reconciliation); `service_vehicle_current_status` and `worker_current_status` derive availability and the current task.
 
-The local Compose container intentionally compromises by using `fbo_app` as both database owner/migration identity and application identity. This keeps bootstrap reproducible without storing a second local superuser secret; the PostgreSQL 18 integration suite proves the separated shared-environment grants with distinct roles.
+The local Compose container intentionally compromises by using `fbo_app` as both database owner/migration identity and application identity. This keeps bootstrap reproducible without storing a second local superuser secret; the PostgreSQL 18 integration suite proves the separated grants with distinct roles.
 
 ## Developer commands
 
@@ -163,7 +163,7 @@ Both return only `{"status":"UP"}` when healthy. Liveness measures process state
 
 Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The `shared` and `web` modules supply decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
 
-API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored by default. A shared deployment may enable them only when the backend is private to the known edge network and that edge replaces client-supplied `Forwarded` and `X-Forwarded-*` values. Authentication, sessions, CSRF, and capability enforcement remain owned by issue #13.
+API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored. Authentication, sessions, and CSRF are owned by issue #13, and capability enforcement by #85.
 
 The conventions are exercised by `ApiConventionHttpIntegrationTests` through a test-only reference controller in `src/test/java/com/ecillie/fbomanager/conventionfixture/`. It is not part of the application; the fixture sits outside every module package so Spring Modulith does not treat it as module code.
 
@@ -183,7 +183,7 @@ The conventions are exercised by `ApiConventionHttpIntegrationTests` through a t
 | `FBO_DATABASE_MAXIMUM_POOL_SIZE` / `FBO_DATABASE_MINIMUM_IDLE` | `10` / `2` | Per-instance Hikari pool bounds |
 | `FBO_DATABASE_CONNECTION_TIMEOUT` | `30000` | Hikari acquisition timeout in milliseconds |
 | `FBO_MIGRATION_DATABASE_URL` | local application URL | Credential-free JDBC URL used only by the migration profile |
-| `FBO_MIGRATION_DATABASE_USERNAME` / `FBO_MIGRATION_DATABASE_PASSWORD` | local application credential | Separate schema-owner credential in shared environments |
+| `FBO_MIGRATION_DATABASE_USERNAME` / `FBO_MIGRATION_DATABASE_PASSWORD` | local application credential | Separate schema-owner credential when the migration and application roles are split |
 | `FBO_APPLICATION_DATABASE_ROLE` | `fbo_app` | Existing PostgreSQL role that receives application grants |
 | `FBO_MIGRATIONS_ENABLED` | `false` | Emergency/test override; ordinary API startup never runs migrations |
 | `FBO_AIRPORT_TIMEZONE` | `America/New_York` | IANA airport timezone exposed as a `ZoneId` bean |
@@ -236,6 +236,31 @@ Repositories are internal. Another module reads through a published `XResourceAc
 
 Spring Modulith's module-entry tracing cannot render a public module method whose parameter is a bare type variable (for example `<T> ApiResponse<T> response(T data)`); calls fail with a `NullPointerException` in `FormattableType.of`. Keep such helpers internal to their module, as `web.internal.ApiResponseFactory` is.
 
+## Design rules
+
+These rules apply to every module.
+
+**Style.** The backend is synchronous Spring MVC on embedded Tomcat, with no WebFlux or reactive return types. Critical cross-module workflows are direct synchronous calls that may share one local PostgreSQL transaction. There is no message broker, no distributed transaction, and no event choreography for critical state. Versions come from the Spring Boot and Spring Modulith BOMs; overriding a managed version needs a recorded reason.
+
+**Layers.**
+
+1. Controllers bind and validate HTTP input, call one application service, and map the result to a response DTO. They never touch repositories, `EntityManager`, or `JdbcClient`, and never open transactions.
+2. Application services orchestrate the use case, check capabilities on the trusted `ActorContext`, own the transaction, choose locks, and return immutable records, never `ResponseEntity`, entities, or Spring Data `Page`.
+3. Domain types are free of Spring MVC, JPA, configuration, and global clock or actor lookups; those values arrive as parameters.
+4. Repositories return domain or application types. JPA records, Spring Data interfaces, and JDBC rows never leave `internal/`.
+5. The module that owns the business outcome orchestrates it: `visits` coordinates parking, `tasks` coordinates worker and vehicle claims through `workforce` and `fleet`, and `fuel` coordinates a dispense with `services`. `operations` only reads.
+6. A helper used by one module stays in that module. `shared`, `persistence`, and `web` stay small and business-neutral.
+
+**Persistence.** Open EntityManager in View is disabled and Hibernate runs with `ddl-auto=validate`; Flyway migrations are the only schema source. Quantities map to `BigDecimal`, never binary floating point. Instants are `Instant`, interpreted in the airport `ZoneId` only at explicit boundaries. Natural keys are normalized in value objects. Every list query is bounded with explicit filters and sorts; no operational table gets an unbounded `findAll`.
+
+**Transactions and locking.** A public application-service method is the unit of work: `@Transactional` with `REQUIRED` propagation, one commit on success, rollback on any exception. Repository write and lock methods use `MANDATORY` propagation and never commit. Core workflows do not use `REQUIRES_NEW`, nested transactions, or self-invocation, and no network call happens while a transaction is open.
+
+Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking spots, then visits, for arrival or reassignment; the worker and shift for shift start; workers, then vehicles, then tasks for task start; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
+
+**Errors.** Request DTOs use Bean Validation for structure, and services repeat business and authorization checks. Expected failures use the sealed `DomainException` hierarchy in `shared`; each carries a stable code and safe details, never SQL, credentials, or stack traces. The one global handler in `web` maps every failure to the API error envelope. `Optional` is used only for normal lookups; a required missing resource is a not-found error.
+
+**Configuration.** Configuration is typed, immutable, and validated at startup from the environment. Feature code never calls `System.getenv` or scatters `@Value`. The application provides one UTC `Clock` and the airport `ZoneId`. Filters set request context but never query repositories or make authorization decisions.
+
 ## Common failures
 
 - **`release version 25 not supported` or Maven reports Java 21:** activate JDK 25 with `export JAVA_HOME=$(/usr/libexec/java_home -v 25)` and rerun `./mvnw --version`.
@@ -244,9 +269,9 @@ Spring Modulith's module-entry tracing cannot render a public module method whos
 - **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct.
 - **Docker cannot connect to the daemon:** start Docker Desktop/Engine, then rerun the Compose command.
 - **Liveness is up but readiness is down:** inspect `docker compose --env-file .env ps`, verify PostgreSQL is healthy, and confirm the JDBC URL, user, password, and mapped port agree.
-- **Startup reports a missing table or Hibernate validation error:** run `SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run` with migration credentials, then restart the ordinary application. Do not enable Flyway on a shared API instance.
-- **Flyway says the application role does not exist:** create the shared-environment application login through the platform's secret/identity process and set `FBO_APPLICATION_DATABASE_ROLE` to that simple lowercase PostgreSQL identifier.
+- **Startup reports a missing table or Hibernate validation error:** run `SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run` with migration credentials, then restart the ordinary application.
+- **Flyway says the application role does not exist:** create the application login role and set `FBO_APPLICATION_DATABASE_ROLE` to that simple lowercase PostgreSQL identifier.
 - **`spotless:check` fails:** run `./mvnw spotless:apply`, review the formatting changes, and rerun `./mvnw verify`.
-- **The management endpoint is unreachable from another host:** loopback-only is the safe local default. Production deployment must explicitly set a private management address and protect it at the network boundary.
+- **The management endpoint is unreachable from another host:** loopback-only is the safe default.
 
 CI uses the same committed wrapper, JDK 25, pinned PostgreSQL image, `clean verify`, the one-shot migration profile, and live liveness/readiness smoke checks.

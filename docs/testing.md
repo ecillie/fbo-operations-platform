@@ -2,7 +2,7 @@
 
 ## 1. Purpose and scope
 
-This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, and concurrency, and which checks a pull request must pass (GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36)). [ADR 0007](decisions/0007-layered-verification-and-immutable-promotion.md) controls the verification layers. Backend test issue [#25](https://github.com/ecillie/FBO_Manager/issues/25) and CI issue [#26](https://github.com/ecillie/FBO_Manager/issues/26) implement the requirements. Branches, release workflows, versions, and issue closing are covered in [CI and release promotion](ci-promotion.md) and [ADR 0009](decisions/0009-release-branches-without-deployment.md).
+This document defines how FBO Manager verifies architecture, business rules, contracts, security, migrations, and concurrency, and which checks a pull request must pass (GitHub issue [#36](https://github.com/ecillie/FBO_Manager/issues/36)). Each feature issue ships the tests it needs, and CI issues [#26](https://github.com/ecillie/FBO_Manager/issues/26) and [#87](https://github.com/ecillie/FBO_Manager/issues/87) add the remaining gates. Branches, release workflows, versions, and issue closing are covered in [CI and release promotion](ci-promotion.md).
 
 Testing follows risk, not a target number of tests. Fast unit and component tests cover most behavior. PostgreSQL 18 integration and concurrency tests prove rules that depend on transactions, locks, indexes, constraints, triggers, and views. A small end-to-end suite proves the assembled frontend, backend, and database work together.
 
@@ -11,7 +11,7 @@ Testing follows risk, not a target number of tests. Fast unit and component test
 | Layer | Scope and tools | Required coverage / execution |
 | --- | --- | --- |
 | Backend unit | Pure domain objects, policies, normalization, state machines, application orchestration with ports faked; JUnit 5 and assertion/test-double libraries supplied by Spring Boot | Every PR; no Spring context or database. Branch cases include valid, invalid, boundary, and compensating behavior. |
-| Architecture/module | Spring Modulith `ApplicationModules.verify()` plus ArchUnit dependency/layer rules from [ADR 0002](decisions/0002-backend-application-architecture.md) | Every PR; fails cycles, internal-package access, controller-to-repository coupling, domain framework leakage, or forbidden module dependency. |
+| Architecture/module | Spring Modulith `ApplicationModules.verify()` plus ArchUnit dependency/layer rules from the [backend design rules](../backend/README.md#design-rules) | Every PR; fails cycles, internal-package access, controller-to-repository coupling, domain framework leakage, or forbidden module dependency. |
 | PostgreSQL integration | Repository adapters, migrations, constraints, indexes, triggers, views, transactions, query shape; Testcontainers with pinned PostgreSQL 18 | Every backend PR. No H2/SQLite substitute for accepted database behavior. |
 | API/security/contract | Full HTTP serialization, envelopes, validation, auth/CSRF/capabilities, idempotency, status/error mapping, OpenAPI conformance; Spring Boot test server and real PostgreSQL | Every API/backend PR; compare implementation and `contracts/openapi/v1.yaml`. |
 | Concurrency | Two or more real database connections/HTTP clients synchronized at contested decision points | Every backend PR for core race cases; repeat enough to detect nondeterminism, with deterministic barriers rather than sleeps. |
@@ -73,7 +73,7 @@ Coverage is a backstop, not proof of correctness. CI enforces:
 - at least 90% line and 85% branch coverage for backend domain and application packages combined;
 - at least 80% line and 75% branch coverage for backend code overall, excluding generated code, records with no behavior, and configuration explicitly excluded in the build;
 - at least 80% line and 75% branch coverage for frontend source containing behavior, excluding generated OpenAPI types and static entry wiring; and
-- an enumerated test for every accepted state-transition edge, seeded role/capability row, required audit family, and explicit concurrency case in issue #25.
+- an enumerated test for every accepted state-transition edge, seeded role/capability row, required audit family, and explicit concurrency case named in the feature issues.
 
 The thresholds apply to repository totals once the baseline implementation lands and may ratchet upward. New or changed critical code meets the critical threshold even while the repository baseline is lower. Exclusions are committed, narrow, and reviewed; no pull request lowers a threshold to pass.
 
@@ -90,7 +90,7 @@ Flaky tests are defects. CI retries infrastructure setup only when the test itse
 | Security/supply chain | Secret scan over history and diff, dependency vulnerability review, static security analysis, license allowlist, and least-privilege workflow check. |
 | Build | Frontend and backend production packages build from the reviewed commit. CI never runs with secrets in an untrusted fork context. |
 
-All required checks must pass on the current head. [CI and release promotion](ci-promotion.md#not-set-up-yet) lists which of these gates exist today; issue #26 adds the rest along with `Dev` branch protection.
+All required checks must pass on the current head. [CI and release promotion](ci-promotion.md#not-set-up-yet) lists which of these gates exist today; issues #26 (with `Dev` branch protection) and #87 add the rest.
 
 While the project has one developer, feature PRs into `Dev` have no review gate: they merge once their checks pass, so the checks carry the review. The release PR from `Release-x.x.x` into `Prod` is the human checkpoint. Before merging it, the developer reviews the release diff for scope, tests, migrations, security, and documentation, and confirms that all checks pass on the release branch, the migrations apply cleanly to an empty database and to the previous release's schema, and the critical browser and API flows pass against the local full stack built from the release branch. Security, database, identity, and fuel-ledger changes carry explicit risk notes into that review.
 
@@ -104,7 +104,7 @@ When a second qualified contributor joins, branch protection requires at least o
 - License checks allow approved permissive licenses and fail on unknown or denied/copyleft obligations pending review. A package's source, provenance, and license are reviewed before it is added.
 - Secrets are never printed; protected output is masked and log redaction is tested. A committed secret is revoked or rotated even if the commit is later removed.
 
-Tools may change as long as the control and its failure behavior stay equivalent. Issue #26 records the exact workflow names, status-check identifiers, scanner versions, severity policy, and exception owners.
+Tools may change as long as the control and its failure behavior stay equivalent. Issues #26 and #87 record the exact workflow names, status-check identifiers, scanner versions, severity policy, and exception owners.
 
 ## 8. Documentation change rules
 
@@ -115,16 +115,16 @@ A code PR updates the architecture documentation in the same change when it alte
 - API major conventions, data representation, idempotency, error model, transaction boundary, lock order, or current-state freshness;
 - database source-of-truth rule, schema invariant, state machine, authoritative/derived field, migration ownership, or retention;
 - runtime/PostgreSQL major, configuration or secret boundary, port, or resource/health contract;
-- telemetry/audit separation or data-access policy; or
+- log/audit separation or data-access policy; or
 - required test/review/security gate, branch or release flow, or the forward-only migration rule.
 
-Update the relevant guide, the ADR's status/consequences or a superseding ADR, the [architecture summary](architecture.md), Mermaid sources, and the [ADR index](decisions/README.md) as applicable. A change that stays within an accepted decision needs no new ADR. CI link and Mermaid checks catch stale references; the developer checks semantic consistency.
+Update the relevant guide, the [architecture summary](architecture.md), and Mermaid sources as applicable. CI link and Mermaid checks catch stale references; the developer checks semantic consistency.
 
 ## 9. Intentional MVP compromises
 
-- The system runs only in CI and on the local full stack. Nothing is deployed, so the availability, recovery-point, recovery-time, backup, and alerting targets in the deferred ADRs are not verified.
+- The system runs only in CI and on the local full stack; nothing is deployed.
 - Critical browser smoke runs on every PR; the broader E2E, performance, and fault suites run on a schedule and on `Release-x.x.x` branches, according to risk, because they are slower.
 - Feature PRs merge into `Dev` without human review while the project has one developer; the release PR into `Prod` is the review point.
 - Coverage thresholds target behavior-bearing code and enumerated critical cases rather than 100% of generated or configuration code.
 
-These compromises hold only while the MVP scale and quality targets remain valid. Evidence of a missed target opens a new issue and, when a major choice changes, a superseding ADR.
+These compromises hold only while the MVP scale and quality targets remain valid. Evidence of a missed target opens a new issue and, when a major choice changes, an update to the affected guide.

@@ -2,11 +2,11 @@
 
 ## 1. Purpose and scope
 
-This document defines the stable HTTP and JSON boundary between FBO Manager clients and the backend and shows how the most important operational commands cross frontend, application-module, and PostgreSQL boundaries. It implements the architecture decision recorded in [ADR 0003](decisions/0003-api-contracts-and-operational-data-flows.md) for GitHub issue [#32](https://github.com/ecillie/FBO_Manager/issues/32).
+This document defines the stable HTTP and JSON boundary between FBO Manager clients and the backend and shows how the most important operational commands cross frontend, application-module, and PostgreSQL boundaries. It was written for GitHub issue [#32](https://github.com/ecillie/FBO_Manager/issues/32).
 
 The conventions are requirements for [issue #12](https://github.com/ecillie/FBO_Manager/issues/12), which implements the shared backend HTTP layer, and [issue #24](https://github.com/ecillie/FBO_Manager/issues/24), which publishes and validates the machine-readable OpenAPI contract. This document defines behavior and examples; the canonical route and schema inventory will be `contracts/openapi/v1.yaml` when issue #24 is implemented.
 
-Identity and capability details are defined by [ADR 0004](decisions/0004-delegated-identity-and-capability-authorization.md) and the [security architecture](security.md). Every route described here is authenticated through the backend-owned session unless the security architecture explicitly marks it as a health or authentication endpoint.
+Identity and capability details are defined by the [security architecture](security.md). Every route described here is authenticated through the backend-owned session unless the security architecture explicitly marks it as a health or authentication endpoint.
 
 ## 2. HTTP API style and versioning
 
@@ -425,6 +425,6 @@ This satisfies the requirement that committed dashboard state appear within 15 s
 | [#11: Migrations and data access](https://github.com/ecillie/FBO_Manager/issues/11) | Preserve current-state views and add transactional idempotency persistence and required indexes through Flyway. |
 | [#12: API conventions, validation, pagination, and errors](https://github.com/ecillie/FBO_Manager/issues/12) | Implement `/api/v1`, JSON mapping, request IDs, DTO validation, envelopes, status/code mapping, pagination/filter/sort parsing, idempotency headers, body limits, and safe centralized error handling. |
 | [#24: OpenAPI contract](https://github.com/ecillie/FBO_Manager/issues/24) | Encode every convention and command example in `contracts/openapi/v1.yaml`, mark required idempotency headers, document closed enums/errors/security, lint for breaking changes, and provide the frontend generation artifact. |
-| [#25: Automated backend tests](https://github.com/ecillie/FBO_Manager/issues/25) | Cover validation, envelopes, idempotent replay, one-winner concurrency, complete rollback, dashboard snapshot composition, and PostgreSQL-specific behavior. |
+| Feature issues #14–#23 | Cover validation, envelopes, idempotent replay, one-winner concurrency, complete rollback, dashboard snapshot composition, and PostgreSQL-specific behavior. |
 
-Issue #12 must not invent transport behavior that contradicts this decision, and issue #24 must not document behavior the running backend does not implement. Any necessary deviation updates this document and supersedes ADR 0003 before implementation and contract drift apart.
+Issue #12 must not invent transport behavior that contradicts this decision, and issue #24 must not document behavior the running backend does not implement. Any necessary deviation updates this document first, so implementation and contract do not drift apart.
