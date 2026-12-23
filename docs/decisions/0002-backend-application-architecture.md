@@ -10,7 +10,7 @@
 
 ## Context
 
-FBO Manager needs one backend for the single-airport MVP. It serves the browser API, enforces authorization and business workflows, preserves operational history, and coordinates concurrency-sensitive PostgreSQL writes. The [MVP architecture](../../architecture.md), the [database design](../../database.md), and the [Flyway baseline](../../../backend/src/main/resources/db/migration/V1__baseline_schema.sql) set the constraints:
+FBO Manager needs one backend for the single-airport MVP. It serves the browser API, enforces authorization and business workflows, preserves operational history, and coordinates concurrency-sensitive PostgreSQL writes. The [MVP architecture](../architecture.md), the [database design](../database.md), and the [Flyway baseline](../../backend/src/main/resources/db/migration/V1__baseline_schema.sql) set the constraints:
 
 - PostgreSQL is authoritative, and one backend application with one database is preferred.
 - Parking assignment, visit transitions, worker and vehicle dispatch, and fuel movements are transactional. Competing writes produce an explicit conflict and never partial state.
@@ -42,7 +42,7 @@ Versions come from the Boot and Modulith BOMs, and overriding a managed version 
 
 ### Module layout
 
-Every package directly under `com.ecillie.fbomanager` is a closed Spring Modulith module. A module's public API is the set of types in its root package. Everything under `internal/` is private to the module. The current layout and allowed-dependency table are in the [backend README](../../../backend/README.md#module-boundaries).
+Every package directly under `com.ecillie.fbomanager` is a closed Spring Modulith module. A module's public API is the set of types in its root package. Everything under `internal/` is private to the module. The current layout and allowed-dependency table are in the [backend README](../../backend/README.md#module-boundaries).
 
 - `shared` holds value types, domain errors, paging, `ActorContext`/`Capability`, `AirportTime`, and configuration properties. It depends on nothing.
 - `persistence` holds database-failure mapping, `DomainFailures`, the idempotent command executor, and `JdbcRows`. `web` holds HTTP envelopes, `ApiException`, paging and idempotency annotations, and request validators. `persistence` depends only on `shared`; `web` depends on `shared` and, for its error handler only, on `persistence`. None of the three contains business rules.

@@ -8,7 +8,7 @@
 
 > **Amendment (2026-12-22):** [ADR 0009](0009-release-branches-without-deployment.md) removes deployment. The verification pyramid, PostgreSQL 18 parity, pull-request checks, supply-chain scanning of dependencies, and forward-safe migrations below remain accepted. Image builds, signing, SBOM/provenance retention, NonProd, and exact-digest promotion are not built; a release is a `vX.X.X` tag and GitHub Release on `Prod`, and branches follow ADR 0009.
 >
-> **Earlier amendment:** [ADR 0008](0008-environment-aligned-branch-promotion.md), now superseded, replaced this record's `main`-branch assumptions, independent-approval requirement for the current solo-developer phase, artifact source, and named promotion branches. The verification, supply-chain, migration, build-once, and exact-digest requirements below remain accepted.
+> **Earlier amendment:** ADR 0008, now superseded and removed (git history at `3b123ea`), replaced this record's `main`-branch assumptions, independent-approval requirement for the current solo-developer phase, artifact source, and named promotion branches. The verification, supply-chain, migration, build-once, and exact-digest requirements below remain accepted.
 
 ## Context
 
@@ -26,7 +26,7 @@ Protect the integration, active release, and production-record branches with pul
 
 Build the API image, web image, OpenAPI/client artifacts, SBOMs, provenance, and release manifest once from the accepted `Release-<version>` candidate commit. Sign them with short-lived CI identity and promote exact digests to NonProd, then manually approved production after the release tree merges to `FBOProd`. Apply migrations once with the API digest's migration command before replacement. Use expand/migrate/contract; roll back only to a schema-compatible application and otherwise forward-fix. Verify health, auth, dashboard/critical workflows, telemetry, and audit during a minimum 30-minute ordinary-release observation window.
 
-The normative test map, fixtures/isolation, migration checks, branch controls, supply-chain controls, promotion sequence, architecture-update triggers, and intentional compromises are in [Testing, CI/CD, and release strategy](../testing-and-release.md).
+The normative test map, fixtures/isolation, migration checks, branch controls, supply-chain controls, promotion sequence, architecture-update triggers, and intentional compromises are in [testing](../testing.md).
 
 ## Consequences
 

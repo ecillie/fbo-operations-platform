@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-22
 - **Decision owner:** FBO Manager project owner
-- **Supersedes:** [ADR 0008](0008-environment-aligned-branch-promotion.md)
-- **Defers:** [ADR 0005](0005-portable-single-region-container-deployment.md) and [ADR 0006](0006-managed-telemetry-and-tested-backup-recovery.md); amends the artifact and promotion portions of [ADR 0007](0007-layered-verification-and-immutable-promotion.md)
+- **Supersedes:** ADR 0008 (removed; in git history at `3b123ea`)
+- **Defers:** ADR 0005 and ADR 0006 (removed; in git history at `3b123ea`); amends the artifact and promotion portions of [ADR 0007](0007-layered-verification-and-immutable-promotion.md)
 
 > **Amended 2026-12-22:** the owner chose the hockey-analytics cascade after all. Every change on `Dev` now flows automatically into the current `Release-x.x.x` branch, instead of a release branch being a frozen snapshot that is recut to pick up fixes. The rest of the decision is unchanged.
 
@@ -33,7 +33,7 @@ Application-level contracts that make a later deployment possible stay in force 
 - Merging a release or hotfix PR into `Prod` tags `vX.X.X` and publishes a GitHub Release with generated notes. The MVP release is `1.0.0`.
 - Hotfixes are merged back into `Dev` automatically; a conflict opens a `Prod` into `Dev` PR. Releases are not back-merged.
 
-This repository names release branches `Release-x.x.x` (the style hockey-analytics uses) rather than `release/x.x.x`; the first is `Release-0.0.1`. `FBODev` and `FBOProd` were renamed to `Dev` and `Prod`. The operating details are in [CI and releases](../../ci-cd.md).
+This repository names release branches `Release-x.x.x` (the style hockey-analytics uses) rather than `release/x.x.x`; the first is `Release-0.0.1`. `FBODev` and `FBOProd` were renamed to `Dev` and `Prod`. The operating details are in [CI and release promotion](../ci-promotion.md).
 
 ### Review with one developer
 
@@ -70,4 +70,4 @@ There is no review gate on `Dev`: required checks are the gate, and a passing PR
 
 `.github/workflows/` holds `checks.yml`, `merge-to-dev.yml`, `promote-dev.yml`, `merge-to-release.yml`, `release.yml`, `open-hotfix-pr.yml`, `publish-release.yml`, and `hotfix-backmerge.yml`. Issue #26 adds the remaining CI gates and branch protection.
 
-Bringing back hosted environments, infrastructure code, or deployment requires a new ADR that supersedes this one and reopens or replaces the closed platform issues. ADRs 0005 and 0006 are the starting point for that work.
+Bringing back hosted environments, infrastructure code, or deployment requires a new ADR that supersedes this one and reopens or replaces the closed platform issues. ADRs 0005 and 0006, in git history at `3b123ea`, are the starting point for that work.
