@@ -17,8 +17,10 @@ From `backend/`:
 cp .env.example .env
 ```
 
-Replace the password placeholder in `.env` with a local-only password, then
-start PostgreSQL, run the one-shot migration and start the API:
+Replace both password placeholders in `.env` with local-only passwords: one for
+the database owner, which runs migrations, and one for the `fbo_runtime` role the
+application runs as. Then start PostgreSQL, run the one-shot migration and start
+the API:
 
 ```bash
 docker compose --env-file .env up --detach --wait postgres
