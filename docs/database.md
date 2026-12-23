@@ -1,4 +1,4 @@
-# FBO Manager database
+# Database
 
 FBO Manager stores everything in one PostgreSQL 18 database for one FBO at one airport. The schema is defined by the Flyway migrations in [`backend/src/main/resources/db/migration`](../backend/src/main/resources/db/migration). This document explains the design intent and the business rules behind that schema. For column names, types, and lengths, read the SQL.
 
@@ -175,7 +175,7 @@ Each rule below is enforced in the database by a constraint, a partial unique in
 Every write command runs in one PostgreSQL transaction. That transaction covers the business change, its idempotency record, and any ledger entries.
 
 - The validation triggers lock the rows they read with `FOR UPDATE`: the target spot when a visit goes `ON_RAMP`, the vehicle when a task goes `IN_PROGRESS`, and the tank or truck when a ledger entry is inserted. Concurrent writes against the same spot, vehicle, or fuel holder therefore run one after another.
-- The backend repositories lock the rows a command will change before validating its current state. The fuel service locks the tank, the truck (and its vehicle row), the service request, and the recording worker before writing ledger entries. Lock order for each workflow is defined in [API contracts and data flows](architecture/api-contracts-and-data-flows.md).
+- The backend repositories lock the rows a command will change before validating its current state. The fuel service locks the tank, the truck (and its vehicle row), the service request, and the recording worker before writing ledger entries. Lock order for each workflow is defined in [API contracts and data flows](api-contract.md).
 - The partial unique indexes are the final backstop. If two dispatchers race for the same spot, worker, or vehicle, the second transaction fails and rolls back without a partial effect. A lock timeout or deadlock also rolls back the whole command and is reported as a retryable conflict.
 
 ## Idempotency records

@@ -2,7 +2,7 @@
 
 The backend is one synchronous Spring MVC application under `com.ecillie.fbomanager`. It is a capability-oriented modular monolith: one deployable JAR with closed module boundaries enforced by Spring Modulith.
 
-The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/architecture/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/architecture/api-contracts-and-data-flows.md), [security architecture](../docs/architecture/security.md), [database design](../docs/database.md), and [testing strategy](../docs/architecture/testing-and-release.md).
+The controlling design is [ADR 0002: Backend application architecture and dependency boundaries](../docs/decisions/0002-backend-application-architecture.md). See also the [API contracts and data flows](../docs/api-contract.md), [security architecture](../docs/security.md), [database design](../docs/database.md), and [testing strategy](../docs/testing.md).
 
 ## Pinned foundation
 
