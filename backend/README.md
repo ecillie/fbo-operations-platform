@@ -213,6 +213,7 @@ com.ecillie.fbomanager
 ├── shared/        value types, domain errors, paging, ActorContext/Capability, AirportTime, FboManagerProperties
 ├── persistence/   PersistenceFailure mapping, DomainFailures, idempotent command executor, JdbcRows
 ├── web/           HTTP envelopes, ApiException, paging/idempotency annotations, request validators
+├── audit/         AuditEvent and its category, action, and outcome vocabulary
 └── <capability>/  XService, XModels, XResourceAccess / XQueries
     └── internal/  XRepository, DefaultXService, JdbcXRepository
 ```
@@ -224,6 +225,7 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `shared` | none |
 | `persistence` | `shared` |
 | `web` | `persistence`, `shared` |
+| `audit` | `shared` |
 | `administration`, `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
 | `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
