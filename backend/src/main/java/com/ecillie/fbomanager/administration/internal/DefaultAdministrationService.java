@@ -55,6 +55,7 @@ public class DefaultAdministrationService implements AdministrationService {
 	public AirportSettings saveAirportSettings(AirportSettings settings, String reason, ActorContext actor) {
 		requireSettingsWrite(actor);
 		String statedReason = requireReason(reason);
+		this.repository.lockAirportSettings();
 		AirportSettings previous = this.repository.findAirportSettings().orElse(null);
 		return DomainFailures.translate("ADMINISTRATION_CONFLICT", () -> {
 			AirportSettings saved = this.repository.saveAirportSettings(settings);

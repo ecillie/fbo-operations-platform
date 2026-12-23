@@ -8,11 +8,18 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +30,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -47,6 +56,9 @@ class AirportSettingsAuditIntegrationTests {
 
 	@Autowired
 	private JdbcClient jdbc;
+
+	@Autowired
+	private PlatformTransactionManager transactions;
 
 	// Audit events cannot be deleted, so each test finds its own by subject.
 	private final String subject = "subject-" + UUID.randomUUID();
@@ -145,6 +157,74 @@ class AirportSettingsAuditIntegrationTests {
 
 		assertThat(storedName()).isEqualTo("Synthetic Field");
 		assertThat(events(padded)).isEmpty();
+	}
+
+	@Test
+	void concurrentFirstSavesEachRecordTheValuesTheyReplaced() throws Exception {
+		saveConcurrently();
+
+		assertThat(events("second-" + this.subject)).singleElement()
+				.satisfies(event -> assertThat(event).containsEntry("changed", "name")
+						.containsEntry("before_text", "{\"name\": \"First Field\"}")
+						.containsEntry("after_text", "{\"name\": \"Second Field\"}"));
+	}
+
+	@Test
+	void concurrentChangesEachRecordTheValuesTheyReplaced() throws Exception {
+		saveOriginal();
+
+		saveConcurrently();
+
+		assertThat(events("second-" + this.subject)).singleElement()
+				.satisfies(event -> assertThat(event).containsEntry("changed", "name")
+						.containsEntry("before_text", "{\"name\": \"First Field\"}")
+						.containsEntry("after_text", "{\"name\": \"Second Field\"}"));
+	}
+
+	// Holds the first save uncommitted until the second is waiting on it.
+	private void saveConcurrently() throws Exception {
+		CountDownLatch firstSaved = new CountDownLatch(1);
+		CountDownLatch commitFirst = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> first = executor
+					.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
+						this.administration.saveAirportSettings(settings("First Field", "SYN", "America/New_York"),
+								"first", writer("first-" + this.subject));
+						firstSaved.countDown();
+						await(commitFirst);
+					}));
+			await(firstSaved);
+			Future<?> second = executor.submit(() -> this.administration.saveAirportSettings(
+					settings("Second Field", "SYN", "America/New_York"), "second", writer("second-" + this.subject)));
+			awaitBlockedSession(second);
+			commitFirst.countDown();
+			first.get(10, TimeUnit.SECONDS);
+			second.get(10, TimeUnit.SECONDS);
+		} finally {
+			commitFirst.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
+	private void awaitBlockedSession(Future<?> save) {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
+				.single() == 0) {
+			assertThat(save.isDone()).as("second save finished without waiting").isFalse();
+			assertThat(Instant.now()).as("second save never waited on a lock").isBefore(deadline);
+			Thread.onSpinWait();
+		}
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(interrupted);
+		}
 	}
 
 	private void assertRejected(String reason) {
