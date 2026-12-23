@@ -48,7 +48,7 @@ From `backend/`:
 cp .env.example .env
 ```
 
-Replace `replace-with-local-password` in `.env` with a local-only password. Never commit `.env` or a real credential.
+In `.env`, replace `replace-with-local-password` (the application's password) and `replace-with-local-owner-password` (the database owner's password) with local-only passwords. Never commit `.env` or a real credential. If you already have a local database volume from before the application had its own role, follow [Upgrading an existing local volume](#upgrading-an-existing-local-volume) instead of the steps below.
 
 Start the pinned database and wait for its health check:
 
@@ -85,6 +85,33 @@ SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run
 
 `down --volumes` permanently deletes only this Compose project's named `postgres-data` volume. It does not target another PostgreSQL database or Docker volume. The following two commands recreate the project database and apply the authoritative Flyway path.
 
+### Upgrading an existing local volume
+
+A local volume created before the `fbo_runtime` role existed has to be reset, which **permanently deletes the local database**. The init script that creates the role runs only on an empty data directory, and the already applied `V3` migration does not grant anything to a new role.
+
+1. Change these values in `.env`:
+
+   ```bash
+   FBO_DATABASE_USERNAME=fbo_runtime
+   FBO_DATABASE_PASSWORD=<a new local password for the application>
+   FBO_MIGRATION_DATABASE_USERNAME=fbo_app
+   FBO_MIGRATION_DATABASE_PASSWORD=<a local password for the database owner>
+   FBO_APPLICATION_DATABASE_ROLE=fbo_runtime
+   ```
+
+2. Export the new values, because variables already exported in your shell override `.env`, then recreate the database and start the application:
+
+   ```bash
+   set -a
+   source .env
+   set +a
+
+   docker compose --env-file .env down --volumes
+   docker compose --env-file .env up --detach --wait postgres
+   SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run
+   ./mvnw spring-boot:run
+   ```
+
 ## Migrations and database identities
 
 The only runtime schema source is [`src/main/resources/db/migration`](src/main/resources/db/migration):
@@ -112,7 +139,7 @@ The historical `db/init/001_schema.sql` survives only as the test fixture `src/t
 
 Derived views: `fuel_tank_balances` and `fuel_truck_balances` return estimated current inventory (values may be negative or exceed nominal capacity, for reconciliation); `service_vehicle_current_status` and `worker_current_status` derive availability and the current task.
 
-The local Compose container intentionally compromises by using `fbo_app` as both database owner/migration identity and application identity. This keeps bootstrap reproducible without storing a second local superuser secret; the PostgreSQL 18 integration suite proves the separated grants with distinct roles.
+The local Compose database has both identities. `fbo_app` (`FBO_MIGRATION_DATABASE_*`) is the database owner and runs migrations. `fbo_runtime` (`FBO_DATABASE_*`) runs the application: it is not a superuser, owns no tables, and cannot `UPDATE`, `DELETE`, or `TRUNCATE` `audit_events`. [`postgres-init/01-create-runtime-role.sh`](postgres-init/01-create-runtime-role.sh) creates it when the volume is first initialized, and `FBO_APPLICATION_DATABASE_ROLE` names it so that migrations grant it access.
 
 ## Developer commands
 
@@ -179,14 +206,14 @@ The conventions are exercised by `ApiConventionHttpIntegrationTests` through a t
 | `FBO_DATABASE_NAME` | `fbo_manager` | Compose-only PostgreSQL database name |
 | `FBO_DATABASE_PORT` | `5432` | Compose-only loopback host port |
 | `FBO_DATABASE_URL` | `jdbc:postgresql://localhost:5432/fbo_manager` | Credential-free PostgreSQL JDBC URL |
-| `FBO_DATABASE_USERNAME` | `fbo_app` | Application and local container database user |
+| `FBO_DATABASE_USERNAME` | `fbo_runtime` in `.env.example`; `fbo_app` if unset | Application database user; Compose creates it as the unprivileged runtime role |
 | `FBO_DATABASE_PASSWORD` | no safe default | Required secret; the application refuses to start when blank |
 | `FBO_DATABASE_READINESS_TIMEOUT` | `3s` | Database probe timeout; greater than zero and at most five seconds |
 | `FBO_DATABASE_MAXIMUM_POOL_SIZE` / `FBO_DATABASE_MINIMUM_IDLE` | `10` / `2` | Per-instance Hikari pool bounds |
 | `FBO_DATABASE_CONNECTION_TIMEOUT` | `30000` | Hikari acquisition timeout in milliseconds |
 | `FBO_MIGRATION_DATABASE_URL` | local application URL | Credential-free JDBC URL used only by the migration profile |
-| `FBO_MIGRATION_DATABASE_USERNAME` / `FBO_MIGRATION_DATABASE_PASSWORD` | local application credential | Separate schema-owner credential when the migration and application roles are split |
-| `FBO_APPLICATION_DATABASE_ROLE` | `fbo_app` | Existing PostgreSQL role that receives application grants |
+| `FBO_MIGRATION_DATABASE_USERNAME` / `FBO_MIGRATION_DATABASE_PASSWORD` | `fbo_app` / no safe default in `.env.example`; application credential if unset | Schema-owner credential for migrations; also the Compose container's owner account |
+| `FBO_APPLICATION_DATABASE_ROLE` | `fbo_runtime` in `.env.example`; `FBO_DATABASE_USERNAME` if unset | Existing PostgreSQL role that receives application grants |
 | `FBO_MIGRATIONS_ENABLED` | `false` | Emergency/test override; ordinary API startup never runs migrations |
 | `FBO_AIRPORT_TIMEZONE` | `America/New_York` | IANA airport timezone exposed as a `ZoneId` bean |
 | `FBO_LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARN`, or `ERROR` |
@@ -270,7 +297,9 @@ Services lock contested rows before deciding on them. Rows of one kind are locke
 
 - **`release version 25 not supported` or Maven reports Java 21:** activate JDK 25 with `export JAVA_HOME=$(/usr/libexec/java_home -v 25)` and rerun `./mvnw --version`.
 - **Startup says `fbo.database.password` must not be blank:** copy `.env.example`, replace the password placeholder, and export `.env` before starting Maven or the JAR.
-- **Compose reports that `FBO_DATABASE_PASSWORD` is required:** pass `--env-file .env` and ensure the password has a value.
+- **Compose reports that `FBO_DATABASE_PASSWORD` or `FBO_MIGRATION_DATABASE_PASSWORD` is required:** pass `--env-file .env` and ensure both passwords have a value.
+- **The database container exits with `FBO_DATABASE_USERNAME must differ from the database owner`:** `.env` still has the old values. The half-initialized volume will not run the init script again, so follow [Upgrading an existing local volume](#upgrading-an-existing-local-volume).
+- **`password authentication failed for user "fbo_runtime"`, or `role "fbo_runtime" does not exist`:** the local volume predates the runtime role; see [Upgrading an existing local volume](#upgrading-an-existing-local-volume).
 - **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct.
 - **Docker cannot connect to the daemon:** start Docker Desktop/Engine, then rerun the Compose command.
 - **Liveness is up but readiness is down:** inspect `docker compose --env-file .env ps`, verify PostgreSQL is healthy, and confirm the JDBC URL, user, password, and mapped port agree.

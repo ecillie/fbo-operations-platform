@@ -208,7 +208,7 @@ Retention:
 
 ## Application privileges
 
-V3 grants the running application only what it needs. The application role is created outside the migrations and is passed to Flyway as the `applicationRole` placeholder, so its password never appears in source control or in Flyway history. The application reads the placeholder from `FBO_APPLICATION_DATABASE_ROLE`, or else from `FBO_DATABASE_USERNAME`, and uses `fbo_app` if neither is set.
+V3 grants the running application only what it needs. The application role is created outside the migrations and is passed to Flyway as the `applicationRole` placeholder, so its password never appears in source control or in Flyway history. The application reads the placeholder from `FBO_APPLICATION_DATABASE_ROLE`, or else from `FBO_DATABASE_USERNAME`, and uses `fbo_app` if neither is set. In the local Compose database, [an init script](../backend/postgres-init/01-create-runtime-role.sh) creates the role as `fbo_runtime`, separate from the owner `fbo_app` that runs migrations.
 
 The application role can:
 
