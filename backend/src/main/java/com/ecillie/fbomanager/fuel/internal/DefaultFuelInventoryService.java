@@ -135,7 +135,7 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 	@Override
 	@Transactional
 	public IdempotentResult<FuelLedgerEntry> adjust(Adjustment command, ActorContext actor, IdempotencyKey key) {
-		actor.require(Capability.FUEL_WRITE);
+		actor.require(Capability.FUEL_ADJUST);
 		if ((command.tankName() == null) == (command.truckIdentifier() == null) || command.quantityDelta() == null
 				|| command.quantityDelta().toBigDecimal().signum() == 0 || command.notes() == null
 				|| command.notes().isBlank()) {
