@@ -88,6 +88,11 @@ jobs:
         env:
           FBO_DATABASE_USERNAME: fbo_runtime
           FBO_DATABASE_PASSWORD: ci-only-runtime-password
+          FBO_OIDC_ISSUER: http://localhost:8180/realms/fbo-ci
+          FBO_OIDC_CLIENT_ID: ci-only-client
+          FBO_OIDC_CLIENT_SECRET: ci-only-client-secret
+          FBO_OIDC_REDIRECT_URI: http://localhost:8080/login/oauth2/code/fbo
+          FBO_SESSION_KEY: c3ludGhldGljLWR1bW15LXNlc3Npb24ta2V5LTAwMDA=
         run: |
           set -euo pipefail
 
