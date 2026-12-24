@@ -255,6 +255,29 @@ docker run --rm --network none -v "$(git rev-parse --show-toplevel):/spec:ro" \
   lint contracts/openapi/v1.yaml
 ```
 
+CI also fails a pull request whose contract breaks the one on its base commit, for example by removing or renaming a route or a response field. [oasdiff](https://github.com/oasdiff/oasdiff) decides what breaks, and its warnings fail too. Some of its severities are changed: removing an optional response field fails, so does removing a route or field that was first marked `deprecated`, and adding an optional response field passes. There is no override. To compare your working copy with `Dev`, which needs Docker and no installed oasdiff:
+
+```bash
+specs="$(mktemp -d)"
+git fetch origin Dev
+git show origin/Dev:contracts/openapi/v1.yaml >"$specs/base.yaml"
+cp "$(git rev-parse --show-toplevel)/contracts/openapi/v1.yaml" "$specs/revision.yaml"
+printf '%s\n' \
+  'api-path-removed-with-deprecation err' \
+  'api-removed-with-deprecation err' \
+  'request-parameter-removed-with-deprecation err' \
+  'request-property-removed-with-deprecation err' \
+  'response-required-property-removed-with-deprecation err' \
+  'response-optional-property-removed err' \
+  'response-optional-property-added info' >"$specs/severity-levels.txt"
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$specs:/specs:ro" \
+  tufin/oasdiff:v1.46.0@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf \
+  breaking --fail-on WARN --severity-levels /specs/severity-levels.txt \
+  /specs/base.yaml /specs/revision.yaml
+```
+
+If `git show` reports that the path does not exist, the base has no contract yet and CI passes without comparing.
+
 ## Ports and health
 
 All default bindings are loopback-only for local development.
