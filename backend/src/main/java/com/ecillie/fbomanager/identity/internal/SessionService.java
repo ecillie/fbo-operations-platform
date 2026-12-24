@@ -11,6 +11,7 @@ import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -91,7 +92,7 @@ public class SessionService {
 			List<Long> live = this.repository.liveSessions(workerId, now, now.minus(IDLE_TIMEOUT));
 			live.stream().limit(Math.max(0, live.size() - MAXIMUM_LIVE_SESSIONS + 1))
 					.forEach(oldest -> revokeAndRecord(oldest, now, "session limit", sourceNetworkClass));
-			// The column is required. No caller holds this CSRF value, so none matches it.
+			// The column is required but unused: csrfToken derives the token instead.
 			long sessionId = this.repository.insertSession(workerId, hash("session", value, this.currentKey),
 					hash("csrf", newValue(), this.currentKey), now, now.plus(ABSOLUTE_LIFETIME));
 			record(AuditAction.SESSION_CREATE, workerId, sessionId, now, null, sourceNetworkClass);
@@ -140,18 +141,52 @@ public class SessionService {
 
 	/**
 	 * Revokes a session at its worker's request. Takes the ID, not the value, which
-	 * may have been rotated earlier in the same request. Does nothing when the
-	 * session is already revoked.
+	 * may have been rotated earlier in the same request.
+	 *
+	 * @return false when the session was already revoked
 	 */
 	@Transactional
-	public void revoke(long sessionId, String sourceNetworkClass) {
-		this.repository.findSessionWorker(sessionId).ifPresent(workerId -> {
+	public boolean revoke(long sessionId, String sourceNetworkClass) {
+		return this.repository.findSessionWorker(sessionId).map(workerId -> {
 			this.workers.lockWorkerIfPresent(workerId);
+			return DomainFailures.translate(CONFLICT,
+					() -> revokeAndRecord(sessionId, now(), "logout", sourceNetworkClass));
+		}).orElse(false);
+	}
+
+	/**
+	 * Revokes the session its worker is using, and records the sign-out. Records
+	 * nothing when the session was already revoked.
+	 */
+	@Transactional
+	public void signOut(long sessionId, long workerId, String sourceNetworkClass) {
+		if (revoke(sessionId, sourceNetworkClass)) {
 			DomainFailures.translate(CONFLICT, () -> {
-				revokeAndRecord(sessionId, now(), "logout", sourceNetworkClass);
+				record(AuditAction.SIGN_OUT, workerId, sessionId, now(), null, sourceNetworkClass);
 				return null;
 			});
-		});
+		}
+	}
+
+	/**
+	 * The CSRF token of a session value. It is derived, so it needs no storage and
+	 * is the same in every tab until the value or the current key changes.
+	 */
+	public String csrfToken(String value) {
+		return hash("csrf", value, this.currentKey);
+	}
+
+	/**
+	 * Whether the token belongs to the session value, under the current or the
+	 * previous key.
+	 */
+	boolean acceptsCsrfToken(String value, String token) {
+		if (value == null || token == null) {
+			return false;
+		}
+		byte[] presented = token.getBytes(StandardCharsets.UTF_8);
+		return this.acceptedKeys.stream().anyMatch(
+				key -> MessageDigest.isEqual(hash("csrf", value, key).getBytes(StandardCharsets.UTF_8), presented));
 	}
 
 	/**
@@ -163,9 +198,11 @@ public class SessionService {
 		return hash("subject", issuer + "\n" + subject, this.currentKey);
 	}
 
-	private void revokeAndRecord(long sessionId, Instant at, String reason, String sourceNetworkClass) {
-		this.repository.revokeSession(sessionId, at).ifPresent(
+	private boolean revokeAndRecord(long sessionId, Instant at, String reason, String sourceNetworkClass) {
+		Optional<Long> worker = this.repository.revokeSession(sessionId, at);
+		worker.ifPresent(
 				workerId -> record(AuditAction.SESSION_REVOKE, workerId, sessionId, at, reason, sourceNetworkClass));
+		return worker.isPresent();
 	}
 
 	private void record(AuditAction action, long workerId, long sessionId, Instant at, String reason,

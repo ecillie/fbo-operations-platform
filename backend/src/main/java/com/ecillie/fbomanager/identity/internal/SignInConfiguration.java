@@ -1,6 +1,7 @@
 package com.ecillie.fbomanager.identity.internal;
 
 import com.ecillie.fbomanager.shared.AuthenticationProperties;
+import com.ecillie.fbomanager.shared.FboManagerProperties;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +40,7 @@ import org.springframework.security.oauth2.core.http.converter.OAuth2AccessToken
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -47,10 +49,10 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Requires a session for every request, and signs workers in at the OIDC
- * provider with the authorization code flow and PKCE. Spring Security runs the
- * protocol; the session is this module's own, so nothing here uses an HTTP
- * session or keeps a provider token.
+ * Requires a session for every request, signs workers out, and signs them in at
+ * the OIDC provider with the authorization code flow and PKCE. Spring Security
+ * runs the protocol; the session is this module's own, so nothing here uses an
+ * HTTP session or keeps a provider token.
  *
  * <p>
  * Its collaborators are not beans: Spring Boot would register the filters for
@@ -61,6 +63,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 class SignInConfiguration {
 
 	private static final String LOGIN_PATH = "/auth/login";
+	private static final String LOGOUT_PATH = "/auth/logout";
 	private static final String HEALTH_PATHS = "/actuator/health/**";
 	private static final String REGISTRATION_ID = "fbo";
 
@@ -69,11 +72,12 @@ class SignInConfiguration {
 
 	@Bean
 	SecurityFilterChain signInFilterChain(HttpSecurity http, AuthenticationProperties authentication,
-			SignInService signIns, SessionService sessions, Clock clock,
+			FboManagerProperties properties, SignInService signIns, SessionService sessions, Clock clock,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
 		String callbackPath = authentication.oidc().redirectUri().getPath();
-		RequestMatcher login = get(LOGIN_PATH);
-		RequestMatcher callback = get(callbackPath);
+		RequestMatcher login = matcher(HttpMethod.GET, LOGIN_PATH);
+		RequestMatcher callback = matcher(HttpMethod.GET, callbackPath);
+		RequestMatcher logout = matcher(HttpMethod.POST, LOGOUT_PATH);
 		// The chain also serves the management port, the only one that has these paths.
 		RequestMatcher health = PathPatternRequestMatcher.withDefaults().matcher(HEALTH_PATHS);
 		ClientRegistrationRepository registrations = registrations(authentication.oidc());
@@ -86,6 +90,7 @@ class SignInConfiguration {
 				.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(health).permitAll().anyRequest().authenticated())
 				.exceptionHandling(failures -> failures.authenticationEntryPoint(sessionAuthentication::refuse))
+				// CsrfFilter and LogoutFilter of this module take their place.
 				.csrf(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable)
 				// ApiSecurityHeadersFilter sets them on every response.
 				.headers(AbstractHttpConfigurer::disable)
@@ -112,11 +117,15 @@ class SignInConfiguration {
 						}))
 				.addFilterBefore(rejectOnError, OAuth2LoginAuthenticationFilter.class)
 				// After the sign-in filters, so that a sign-in ignores an earlier session.
-				.addFilterBefore(sessionAuthentication, AnonymousAuthenticationFilter.class).build();
+				.addFilterBefore(sessionAuthentication, AnonymousAuthenticationFilter.class)
+				// After authorization, so that a request without a session gets 401.
+				.addFilterAfter(new CsrfFilter(sessions, properties.web().allowedOrigin(), exceptionResolver),
+						AuthorizationFilter.class)
+				.addFilterAfter(new LogoutFilter(sessions, logout, exceptionResolver), CsrfFilter.class).build();
 	}
 
-	private static RequestMatcher get(String path) {
-		return PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, path);
+	private static RequestMatcher matcher(HttpMethod method, String path) {
+		return PathPatternRequestMatcher.withDefaults().matcher(method, path);
 	}
 
 	// Discovers the provider on the first sign-in and again after a failure, so

@@ -85,7 +85,7 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
 		if (session.get().newValue() != null) {
 			BrowserCookies.setSession(response, session.get().newValue());
 		}
-		authenticate(session.get(), request, response);
+		authenticate(session.get(), value, request, response);
 		String workerId = Long.toString(session.get().workerId());
 		request.setAttribute(ApiConstants.WORKER_ID_ATTRIBUTE, workerId);
 		MDC.put(WORKER_ID_MDC_KEY, workerId);
@@ -102,11 +102,16 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
 				new ApiException(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication is required."));
 	}
 
-	private void authenticate(ActiveSession session, HttpServletRequest request, HttpServletResponse response) {
+	private void authenticate(ActiveSession session, String presentedValue, HttpServletRequest request,
+			HttpServletResponse response) {
 		ActorContext actor = new ActorContext("worker:" + session.workerId(), capabilities(session.roleName()),
 				session.workerId());
+		String value = session.newValue() == null ? presentedValue : session.newValue();
+		var authentication = new PreAuthenticatedAuthenticationToken(actor, null, List.of());
+		authentication.setDetails(
+				new SignedInSession(session.sessionId(), session.roleName(), this.sessions.csrfToken(value)));
 		SecurityContext context = SecurityContextHolder.createEmptyContext();
-		context.setAuthentication(new PreAuthenticatedAuthenticationToken(actor, null, List.of()));
+		context.setAuthentication(authentication);
 		SecurityContextHolder.setContext(context);
 		this.contexts.saveContext(context, request, response);
 	}

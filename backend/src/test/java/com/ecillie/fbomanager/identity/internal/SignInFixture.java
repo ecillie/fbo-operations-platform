@@ -21,6 +21,9 @@ import org.testcontainers.utility.DockerImageName;
  */
 public final class SignInFixture {
 
+	/** The default of fbo.web.allowed-origin. */
+	public static final String ORIGIN = "http://localhost:5173";
+
 	static final String CALLBACK_PATH = "/login/oauth2/code/fbo";
 
 	private static final DockerImageName POSTGRES_IMAGE = DockerImageName
@@ -59,9 +62,11 @@ public final class SignInFixture {
 				""").param("role", role).param("email", UUID.randomUUID() + "@example.test").query(Long.class).single();
 	}
 
-	/** The Cookie header of a new worker's new session. */
-	public static String sessionCookie(JdbcClient jdbc, SessionService sessions) {
-		return BrowserCookies.SESSION + "=" + sessions.create(worker(jdbc), null).value();
+	/** The headers a browser sends with an unsafe request in a new session. */
+	public static Map<String, String> sessionHeaders(JdbcClient jdbc, SessionService sessions) {
+		String value = sessions.create(worker(jdbc), null).value();
+		return Map.of("Cookie", BrowserCookies.SESSION + "=" + value, "Origin", ORIGIN, CsrfFilter.TOKEN_HEADER,
+				sessions.csrfToken(value));
 	}
 
 	static void link(JdbcClient jdbc, String issuer, String subject, long workerId) {
@@ -102,7 +107,13 @@ public final class SignInFixture {
 		}
 
 		HttpResponse<String> get(String pathAndQuery) throws Exception {
-			var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port + pathAndQuery));
+			return send("GET", pathAndQuery, Map.of());
+		}
+
+		HttpResponse<String> send(String method, String pathAndQuery, Map<String, String> headers) throws Exception {
+			var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port + pathAndQuery))
+					.method(method, HttpRequest.BodyPublishers.noBody());
+			headers.forEach(request::header);
 			if (!this.cookies.isEmpty()) {
 				request.header("Cookie", this.cookies.entrySet().stream()
 						.map(cookie -> cookie.getKey() + "=" + cookie.getValue()).collect(Collectors.joining("; ")));

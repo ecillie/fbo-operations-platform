@@ -78,7 +78,7 @@ class ApiConventionHttpIntegrationTests {
 	@org.springframework.beans.factory.annotation.Autowired
 	private SessionService sessions;
 
-	private String sessionCookie;
+	private Map<String, String> sessionHeaders;
 
 	@DynamicPropertySource
 	static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -87,7 +87,7 @@ class ApiConventionHttpIntegrationTests {
 
 	@BeforeEach
 	void signIn() {
-		this.sessionCookie = SignInFixture.sessionCookie(this.jdbc, this.sessions);
+		this.sessionHeaders = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
 	}
 
 	@Test
@@ -296,7 +296,7 @@ class ApiConventionHttpIntegrationTests {
 		headers.forEach(request::header);
 		// A browser sends no cookie with a preflight.
 		if (!"OPTIONS".equals(method)) {
-			request.header("Cookie", this.sessionCookie);
+			this.sessionHeaders.forEach(request::header);
 		}
 		request.method(method,
 				body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
