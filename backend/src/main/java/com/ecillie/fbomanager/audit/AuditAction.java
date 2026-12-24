@@ -16,7 +16,8 @@ public enum AuditAction {
 																	AuditCategory.SECURITY), WORKER_DEACTIVATE(
 																			AuditCategory.SECURITY), ROLE_CREATE(
 																					AuditCategory.SECURITY), ROLE_CHANGE(
-																							AuditCategory.SECURITY);
+																							AuditCategory.SECURITY), CAPABILITY_CHECK(
+																									AuditCategory.SECURITY);
 
 	private final AuditCategory category;
 
