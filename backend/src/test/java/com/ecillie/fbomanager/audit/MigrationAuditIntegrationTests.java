@@ -51,7 +51,8 @@ class MigrationAuditIntegrationTests {
 		migrate(url);
 		migrate(url);
 
-		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5", "6", "reference data");
+		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5", "6", "7",
+				"reference data");
 		assertThat(events(url)).allSatisfy(row -> assertThat(row).containsEntry("category", "MIGRATION")
 				.containsEntry("action", "MIGRATION_APPLY").containsEntry("outcome", "success")
 				.containsEntry("actor_subject", "migration:" + POSTGRES.getUsername())
@@ -66,7 +67,7 @@ class MigrationAuditIntegrationTests {
 
 		assertThat(events(url))
 				.extracting(row -> row.get("target_id"), row -> row.get("outcome"), row -> row.get("error_code"))
-				.containsExactly(tuple("5", "success", null), tuple("6", "success", null),
+				.containsExactly(tuple("5", "success", null), tuple("6", "success", null), tuple("7", "success", null),
 						tuple("900", "failure", "MIGRATION_FAILED"));
 		assertThat(events(url).toString()).doesNotContain("synthetic-secret-value", "INSERT INTO", "division");
 		assertThat(count(url, "SELECT count(*) FROM customers")).isZero();
@@ -79,7 +80,7 @@ class MigrationAuditIntegrationTests {
 		assertThatThrownBy(() -> migrate(url, "unrecordable"))
 				.hasStackTraceContaining("The audit event for migration 901 could not be stored (SQLSTATE 23514)");
 
-		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5", "6");
+		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5", "6", "7");
 		assertThat(count(url, "SELECT count(*) FROM flyway_schema_history WHERE version = '901'")).isZero();
 		assertThat(count(url, "SELECT count(*) FROM pg_tables WHERE tablename = 'synthetic_probe'")).isZero();
 	}
@@ -98,7 +99,7 @@ class MigrationAuditIntegrationTests {
 				() -> assertThatThrownBy(() -> application.run(arguments(url)))
 						.hasStackTraceContaining("synthetic failure"));
 
-		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5", "6");
+		assertThat(events(url)).extracting(row -> row.get("target_id")).containsExactly("5", "6", "7");
 		assertThat(output.getAll().lines()).anySatisfy(
 				line -> assertThat(line).contains("The audit event for a failed migration could not be stored",
 						"\"migration\":\"902\"", "\"sqlState\":\"55P03\""));

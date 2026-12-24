@@ -79,3 +79,32 @@ VALUES
 ON CONFLICT (name) DO UPDATE
 SET description = EXCLUDED.description
 WHERE roles.description IS DISTINCT FROM EXCLUDED.description;
+
+-- Every seeded role holds the general reads and its own additions. A grant that
+-- is no longer listed is removed from a seeded role; other roles are left alone.
+WITH seeded (role_name, additions) AS (
+    VALUES
+        ('ADMINISTRATOR', ARRAY['ADMINISTRATION_READ', 'ADMINISTRATION_WRITE', 'AIRCRAFT_WRITE', 'PARKING_WRITE',
+            'VISITS_WRITE', 'SERVICES_WRITE', 'FLEET_WRITE', 'FUEL_WRITE', 'WORKFORCE_READ', 'WORKFORCE_WRITE',
+            'TASKS_WRITE', 'SECURITY_WRITE', 'FUEL_ADJUST', 'TASKS_EXECUTE']),
+        ('DISPATCHER', ARRAY['AIRCRAFT_WRITE', 'PARKING_WRITE', 'VISITS_WRITE', 'SERVICES_WRITE', 'TASKS_WRITE',
+            'TASKS_EXECUTE']),
+        ('FUEL_MANAGER', ARRAY['FUEL_WRITE', 'FUEL_ADJUST', 'TASKS_EXECUTE']),
+        ('WORKFORCE_MANAGER', ARRAY['WORKFORCE_READ', 'WORKFORCE_WRITE', 'TASKS_WRITE', 'TASKS_EXECUTE']),
+        ('OPERATOR', ARRAY['FUEL_WRITE', 'TASKS_EXECUTE']),
+        ('VIEWER', ARRAY[]::TEXT[])
+),
+grants AS (
+    SELECT role_name, unnest(ARRAY['AIRCRAFT_READ', 'PARKING_READ', 'VISITS_READ', 'SERVICES_READ', 'FLEET_READ',
+        'FUEL_READ', 'TASKS_READ', 'OPERATIONS_READ'] || additions) AS capability
+    FROM seeded
+),
+removed AS (
+    DELETE FROM role_capabilities AS held
+    USING seeded
+    WHERE held.role_name = seeded.role_name
+        AND (held.role_name, held.capability) NOT IN (SELECT role_name, capability FROM grants)
+)
+INSERT INTO role_capabilities (role_name, capability)
+SELECT role_name, capability FROM grants
+ON CONFLICT (role_name, capability) DO NOTHING;
