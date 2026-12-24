@@ -1,8 +1,10 @@
 package com.ecillie.fbomanager.workforce;
 
+import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Transaction-aware worker access used by other modules' workflows. */
 public interface WorkforceResourceAccess {
@@ -23,4 +25,7 @@ public interface WorkforceResourceAccess {
 	 * worker first.
 	 */
 	List<Long> lockActiveAdministrators();
+
+	/** The capabilities recorded for the role, empty when none are. */
+	Set<Capability> roleCapabilities(String roleName);
 }

@@ -2,7 +2,6 @@ package com.ecillie.fbomanager.identity.internal;
 
 import com.ecillie.fbomanager.identity.internal.SessionService.ActiveSession;
 import com.ecillie.fbomanager.shared.ActorContext;
-import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
 import jakarta.servlet.FilterChain;
@@ -10,11 +9,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -104,7 +101,7 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
 
 	private void authenticate(ActiveSession session, String presentedValue, HttpServletRequest request,
 			HttpServletResponse response) {
-		ActorContext actor = new ActorContext("worker:" + session.workerId(), capabilities(session.roleName()),
+		ActorContext actor = new ActorContext("worker:" + session.workerId(), session.capabilities(),
 				session.workerId());
 		String value = session.newValue() == null ? presentedValue : session.newValue();
 		var authentication = new PreAuthenticatedAuthenticationToken(actor, null, List.of());
@@ -114,10 +111,5 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
 		context.setAuthentication(authentication);
 		SecurityContextHolder.setContext(context);
 		this.contexts.saveContext(context, request, response);
-	}
-
-	// Every other role gets its capabilities with issue #85.
-	private static Set<Capability> capabilities(String roleName) {
-		return AdministratorBootstrapService.ROLE.equals(roleName) ? EnumSet.allOf(Capability.class) : Set.of();
 	}
 }

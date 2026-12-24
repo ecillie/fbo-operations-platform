@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -257,6 +258,12 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 	@Transactional(propagation = Propagation.MANDATORY)
 	public List<Long> lockActiveAdministrators() {
 		return this.repository.lockActiveAdministrators(ADMINISTRATOR_ROLE);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Set<Capability> roleCapabilities(String roleName) {
+		return this.repository.findRoleCapabilities(roleName);
 	}
 
 	private static boolean removesAdministrator(Worker before, Worker after) {

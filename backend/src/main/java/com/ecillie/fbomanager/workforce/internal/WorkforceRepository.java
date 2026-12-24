@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.workforce.internal;
 
+import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Role;
@@ -11,6 +12,7 @@ import com.ecillie.fbomanager.workforce.WorkforceQueries;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface WorkforceRepository extends WorkforceQueries {
 
@@ -41,6 +43,8 @@ public interface WorkforceRepository extends WorkforceQueries {
 	 * of its active workers.
 	 */
 	List<Long> lockActiveAdministrators(String roleName);
+
+	Set<Capability> findRoleCapabilities(String roleName);
 
 	Optional<WorkerStatus> findCurrentStatus(long workerId);
 

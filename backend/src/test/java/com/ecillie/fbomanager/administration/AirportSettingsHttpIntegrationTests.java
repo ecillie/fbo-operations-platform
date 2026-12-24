@@ -92,6 +92,14 @@ class AirportSettingsHttpIntegrationTests {
 		assertRefused(get(SignInFixture.sessionHeaders(this.jdbc, this.sessions)), 403, "CAPABILITY_REQUIRED");
 	}
 
+	@Test
+	void aViewerIsRefused() throws Exception {
+		Map<String, String> headers = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
+		this.jdbc.sql("UPDATE workers SET role_name = 'VIEWER'").update();
+
+		assertRefused(get(headers), 403, "CAPABILITY_REQUIRED");
+	}
+
 	// The fixture signs in a worker without capabilities; the role is read on each
 	// request.
 	private Map<String, String> administratorHeaders() {

@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.workforce.internal;
 
 import com.ecillie.fbomanager.persistence.JdbcRows;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Role;
@@ -20,6 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -174,6 +177,13 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 				.sql("SELECT " + WORKER_COLUMNS + " FROM workers WHERE worker_id = :id"
 						+ (lock ? " FOR NO KEY UPDATE" : ""))
 				.param("id", workerId).query(JdbcWorkforceRepository::worker).optional();
+	}
+
+	@Override
+	public Set<Capability> findRoleCapabilities(String roleName) {
+		return this.failures.translate(() -> this.jdbc
+				.sql("SELECT capability FROM role_capabilities WHERE role_name = :role").param("role", roleName)
+				.query(String.class).list().stream().map(Capability::valueOf).collect(Collectors.toUnmodifiableSet()));
 	}
 
 	@Override
