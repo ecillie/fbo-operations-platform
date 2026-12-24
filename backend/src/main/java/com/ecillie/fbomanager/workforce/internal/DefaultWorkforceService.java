@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DefaultWorkforceService implements WorkforceService, WorkforceResourceAccess {
 
 	private static final Duration RETENTION = Duration.ofHours(24);
+	private static final int MAXIMUM_REASON_LENGTH = 500;
 	private final WorkforceRepository repository;
 	private final IdempotentCommandExecutor idempotency;
 
@@ -48,20 +49,24 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 
 	@Override
 	@Transactional
-	public Role saveRole(Role role, ActorContext actor) {
+	public Role saveRole(Role role, String reason, ActorContext actor) {
 		actor.require(Capability.WORKFORCE_WRITE);
+		requireSecurityChange(reason, actor);
 		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> this.repository.saveRole(role));
 	}
 
 	@Override
 	@Transactional
-	public Worker saveWorker(Worker worker, ActorContext actor) {
+	public Worker saveWorker(Worker worker, String reason, ActorContext actor) {
 		actor.require(Capability.WORKFORCE_WRITE);
 		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> {
 			// Locked before the update, so that the comparison is with what it replaces.
 			Optional<Worker> previous = worker.workerId() == null
 					? Optional.empty()
 					: this.repository.lockWorker(worker.workerId());
+			if (worker.workerId() == null || previous.filter(before -> accessDiffers(before, worker)).isPresent()) {
+				requireSecurityChange(reason, actor);
+			}
 			Worker saved = this.repository.saveWorker(worker);
 			previous.ifPresent(before -> publishAccessChange(before, saved, actor));
 			return saved;
@@ -207,6 +212,20 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Optional<Worker> lockWorkerIfPresent(long workerId) {
 		return this.repository.lockWorker(workerId);
+	}
+
+	private static boolean accessDiffers(Worker before, Worker after) {
+		return !before.roleName().equals(after.roleName()) || before.active() != after.active();
+	}
+
+	private static void requireSecurityChange(String reason, ActorContext actor) {
+		actor.require(Capability.SECURITY_WRITE);
+		String stripped = reason == null ? "" : reason.strip();
+		if (stripped.isEmpty() || stripped.codePointCount(0, stripped.length()) > MAXIMUM_REASON_LENGTH
+				|| stripped.indexOf('\0') >= 0) {
+			throw new DomainValidationException("CHANGE_REASON_INVALID",
+					"A reason of at most 500 characters is required for this change.");
+		}
 	}
 
 	private void publishAccessChange(Worker before, Worker after, ActorContext actor) {

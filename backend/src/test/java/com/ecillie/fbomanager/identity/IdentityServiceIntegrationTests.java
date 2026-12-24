@@ -179,8 +179,9 @@ class IdentityServiceIntegrationTests {
 	@Test
 	void anActorWithoutTheWriteCapabilityIsRecordedAsDenied() {
 		long linkId = link().workerIdentityId();
-		String reader = "reader-" + this.admin;
-		ActorContext actor = new ActorContext(reader, Set.of(Capability.ADMINISTRATION_READ));
+		String unprivileged = "unprivileged-" + this.admin;
+		ActorContext actor = new ActorContext(unprivileged,
+				Set.of(Capability.ADMINISTRATION_WRITE, Capability.WORKFORCE_WRITE));
 
 		assertThatThrownBy(() -> this.identities.link(ISSUER, "other-" + this.subject, this.workerId, "x", actor))
 				.isInstanceOf(DomainAuthorizationException.class);
@@ -189,14 +190,14 @@ class IdentityServiceIntegrationTests {
 
 		assertThat(this.identities.resolve(ISSUER, "other-" + this.subject)).isEmpty();
 		assertThat(this.identities.resolve(ISSUER, this.subject)).isPresent();
-		assertThat(events(reader)).extracting(event -> event.get("action"), event -> event.get("outcome"))
+		assertThat(events(unprivileged)).extracting(event -> event.get("action"), event -> event.get("outcome"))
 				.containsExactlyInAnyOrder(tuple("IDENTITY_LINK", "denied"), tuple("IDENTITY_DISABLE", "denied"));
 	}
 
 	@Test
 	void aChangeWhoseAuditRowCannotBeStoredChangesNothing() {
 		// ActorContext accepts surrounding space; the audit_events table does not.
-		ActorContext padded = new ActorContext(" " + this.admin + " ", Set.of(Capability.ADMINISTRATION_WRITE));
+		ActorContext padded = new ActorContext(" " + this.admin + " ", Set.of(Capability.SECURITY_WRITE));
 		assertThatThrownBy(() -> this.identities.link(ISSUER, this.subject, this.workerId, "x", padded))
 				.isInstanceOf(DomainValidationException.class);
 		assertThat(this.identities.resolve(ISSUER, this.subject)).isEmpty();
@@ -263,7 +264,7 @@ class IdentityServiceIntegrationTests {
 	}
 
 	private ActorContext writer() {
-		return new ActorContext(this.admin, Set.of(Capability.ADMINISTRATION_WRITE));
+		return new ActorContext(this.admin, Set.of(Capability.SECURITY_WRITE));
 	}
 
 	private long session(boolean revoked) {

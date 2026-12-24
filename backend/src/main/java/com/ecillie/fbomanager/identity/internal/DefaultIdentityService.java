@@ -137,7 +137,7 @@ public class DefaultIdentityService implements IdentityService {
 	// A denial omits the requested link: the caller may not write it.
 	private void requireWrite(ActorContext actor, AuditAction action) {
 		try {
-			actor.require(Capability.ADMINISTRATION_WRITE);
+			actor.require(Capability.SECURITY_WRITE);
 		} catch (DomainAuthorizationException refusal) {
 			this.auditLog.recordDenial(actor, new AuditEvent(action, AuditOutcome.DENIED, this.clock.instant(), null,
 					null, null, IDENTITY_TARGET, null, null, List.of(), Map.of(), Map.of(), null, refusal.code()));
