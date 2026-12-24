@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.workforce.internal;
 
 import com.ecillie.fbomanager.persistence.JdbcRows;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Role;
@@ -20,6 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -50,9 +53,26 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 				INSERT INTO roles (name, description) VALUES (:name, :description)
 				ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description
 				RETURNING name, description, created_at, updated_at
-				""").param("name", role.name()).param("description", role.description()).query(
-				(row, ignored) -> new Role(row.getString("name"), row.getString("description"), JdbcRows.audit(row)))
-				.single());
+					""").param("name", role.name()).param("description", role.description())
+				.query(JdbcWorkforceRepository::role).single());
+	}
+
+	@Override
+	public Optional<Role> insertRole(Role role) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				INSERT INTO roles (name, description) VALUES (:name, :description)
+				ON CONFLICT (name) DO NOTHING
+				RETURNING name, description, created_at, updated_at
+				""").param("name", role.name()).param("description", role.description())
+				.query(JdbcWorkforceRepository::role).optional());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<Role> lockRole(String name) {
+		return this.failures.translate(() -> this.jdbc
+				.sql("SELECT name, description, created_at, updated_at FROM roles WHERE name = :name FOR UPDATE")
+				.param("name", name).query(JdbcWorkforceRepository::role).optional());
 	}
 
 	@Override
@@ -138,10 +158,32 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 		return this.failures.translate(() -> workerQuery(workerId, true));
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<Long> lockActiveAdministrators(String roleName) {
+		return this.failures.translate(() -> {
+			this.jdbc.sql("SELECT name FROM roles WHERE name = :role FOR NO KEY UPDATE").param("role", roleName)
+					.query(String.class).optional();
+			// A separate statement, so that it sees what the previous holder committed.
+			return this.jdbc.sql("SELECT worker_id FROM workers WHERE role_name = :role AND is_active")
+					.param("role", roleName).query(Long.class).list();
+		});
+	}
+
 	private Optional<Worker> workerQuery(long workerId, boolean lock) {
+		// NO KEY, so that a change which only names a locked worker as its actor does
+		// not wait: two administrators removing each other would deadlock.
 		return this.jdbc
-				.sql("SELECT " + WORKER_COLUMNS + " FROM workers WHERE worker_id = :id" + (lock ? " FOR UPDATE" : ""))
+				.sql("SELECT " + WORKER_COLUMNS + " FROM workers WHERE worker_id = :id"
+						+ (lock ? " FOR NO KEY UPDATE" : ""))
 				.param("id", workerId).query(JdbcWorkforceRepository::worker).optional();
+	}
+
+	@Override
+	public Set<Capability> findRoleCapabilities(String roleName) {
+		return this.failures.translate(() -> this.jdbc
+				.sql("SELECT capability FROM role_capabilities WHERE role_name = :role").param("role", roleName)
+				.query(String.class).list().stream().map(Capability::valueOf).collect(Collectors.toUnmodifiableSet()));
 	}
 
 	@Override
@@ -235,6 +277,10 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 			params.put("name", "%" + filter.nameContains() + "%");
 		}
 		return new QueryParts(predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates), params);
+	}
+
+	private static Role role(ResultSet row, int ignored) throws SQLException {
+		return new Role(row.getString("name"), row.getString("description"), JdbcRows.audit(row));
 	}
 
 	private static Worker worker(ResultSet row, int ignored) throws SQLException {

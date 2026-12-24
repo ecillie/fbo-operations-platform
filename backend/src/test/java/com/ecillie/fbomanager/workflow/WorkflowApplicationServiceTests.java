@@ -194,8 +194,8 @@ class WorkflowApplicationServiceTests {
 		});
 
 		var result = service
-				.transfer(new Transfer("Main Tank", "TRUCK_1", quantity("25.000"), "US_GALLON", 40L, NOW, "Load truck"),
-						actor(Capability.FUEL_WRITE), KEY)
+				.transfer(new Transfer("Main Tank", "TRUCK_1", quantity("25.000"), "US_GALLON", NOW, "Load truck"),
+						new ActorContext("workflow-unit-actor", Set.of(Capability.FUEL_WRITE), 40L), KEY)
 				.value();
 
 		assertThat(result.tankEntry().quantityDelta()).isEqualTo(quantity("-25.000"));
@@ -209,7 +209,8 @@ class WorkflowApplicationServiceTests {
 	void shiftTransitionsRejectAnInvalidSourceState() {
 		WorkforceRepository repository = mock(WorkforceRepository.class);
 		var service = new DefaultWorkforceService(repository, this.idempotency,
-				mock(org.springframework.context.ApplicationEventPublisher.class));
+				mock(org.springframework.context.ApplicationEventPublisher.class),
+				mock(com.ecillie.fbomanager.audit.AuditLog.class), java.time.Clock.systemUTC());
 		WorkerShift scheduled = new WorkerShift(50L, 40L, NOW.minusSeconds(3600), NOW.plusSeconds(3600), null, null,
 				WorkerShiftStatus.SCHEDULED, null, null);
 		when(repository.lockShift(50L)).thenReturn(Optional.of(scheduled));

@@ -41,7 +41,7 @@ When qualities conflict the order is: operational correctness, then security and
 
 ## 3. Actors
 
-These are responsibilities, not roles. A configured role may combine them; the seeded roles and capabilities are in [security](security.md#4-roles-and-capabilities). Authorization uses explicit capabilities, never a job title sent by the client.
+These are responsibilities, not roles. A seeded role may combine them; the seeded roles and capabilities are in [security](security.md#4-roles-and-capabilities). Authorization uses explicit capabilities, never a job title sent by the client.
 
 | Actor | Responsibilities |
 | --- | --- |
@@ -56,7 +56,7 @@ These are responsibilities, not roles. A configured role may combine them; the s
 
 Uniqueness, state-machine, and ledger rules are in the [database design](database.md). Transaction boundaries, lock order, and conflict responses are in [API contracts §7](api-contract.md#7-critical-operational-sequences). The rules below are the ones not stated there.
 
-**Aircraft turnaround.** The dispatcher identifies or creates the customer, model, and aircraft, then schedules an `EXPECTED` visit with estimated times and adds any service requests. The visit becomes `INBOUND` on approach. The system recommends compatible available parking from category preferences, and the dispatcher selects or overrides. Arrival records the actual time and moves the visit to `ON_RAMP` together with the parking assignment. Departure records the actual time, moves the visit to `DEPARTED`, and releases the spot.
+**Aircraft turnaround.** The dispatcher identifies the customer and identifies or creates the model and aircraft (creating a customer needs `ADMINISTRATION_WRITE`, which only an administrator holds), then schedules an `EXPECTED` visit with estimated times and adds any service requests. The visit becomes `INBOUND` on approach. The system recommends compatible available parking from category preferences, and the dispatcher selects or overrides. Arrival records the actual time and moves the visit to `ON_RAMP` together with the parking assignment. Departure records the actual time, moves the visit to `DEPARTED`, and releases the spot.
 
 - An out-of-service or occupied spot cannot be assigned.
 - Estimated and actual departure times cannot precede their arrival times. `ON_RAMP` requires an actual arrival and a spot; `DEPARTED` requires actual arrival and departure.
@@ -138,7 +138,7 @@ The browser, like any future native client, is untrusted. The backend repeats ev
 
 ## 9. Identity and security
 
-Login is delegated to an OIDC provider. The backend links an exact issuer and subject to an active worker, discards provider tokens, and issues a revocable opaque session in an `HttpOnly` cookie; unsafe methods also need CSRF validation. Every endpoint except health probes is authenticated, and capabilities and active-worker state are checked server-side on each request. Sensitive actions write append-only audit events separate from logs. Roles, sessions, rate limits, secrets, the administrator bootstrap, and the threat model are in [security](security.md).
+Login is delegated to an OIDC provider. The backend links an exact issuer and subject to an active worker, discards provider tokens, and issues a revocable opaque session in an `HttpOnly` cookie; unsafe methods also need CSRF validation. Every endpoint except health probes is authenticated, and capabilities and active-worker state are checked server-side on each request. A role's capabilities are migration-seeded database records, and every capability refusal is audited. Sensitive actions write append-only audit events separate from logs. Roles, sessions, rate limits, secrets, the administrator bootstrap, and the threat model are in [security](security.md).
 
 ## 10. API conventions
 

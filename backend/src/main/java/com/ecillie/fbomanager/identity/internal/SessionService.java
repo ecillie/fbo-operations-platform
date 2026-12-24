@@ -7,6 +7,7 @@ import com.ecillie.fbomanager.audit.AuditOutcome;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.AuthenticationProperties;
+import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import java.nio.charset.StandardCharsets;
@@ -134,8 +135,9 @@ public class SessionService {
 						record(AuditAction.SESSION_ROTATE, session.workerId(), session.sessionId(), now, null,
 								sourceNetworkClass);
 					}
-					return new ActiveSession(session.sessionId(), session.workerId(), worker.get().roleName(),
-							replacement);
+					String role = worker.get().roleName();
+					return new ActiveSession(session.sessionId(), session.workerId(), role,
+							this.workers.roleCapabilities(role), replacement);
 				}));
 	}
 
@@ -248,7 +250,8 @@ public class SessionService {
 	}
 
 	/** An accepted session. {@code newValue} is null unless it was just rotated. */
-	public record ActiveSession(long sessionId, long workerId, String roleName, String newValue) {
+	public record ActiveSession(long sessionId, long workerId, String roleName, Set<Capability> capabilities,
+			String newValue) {
 
 		@Override
 		public String toString() {

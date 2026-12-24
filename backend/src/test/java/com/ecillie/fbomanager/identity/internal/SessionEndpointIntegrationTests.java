@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.ecillie.fbomanager.identity.internal.SessionService.CreatedSession;
 import com.ecillie.fbomanager.identity.internal.SignInFixture.Browser;
 import com.ecillie.fbomanager.shared.AuthenticationProperties;
-import com.ecillie.fbomanager.shared.Capability;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
 import java.util.Arrays;
@@ -95,7 +94,10 @@ class SessionEndpointIntegrationTests {
 
 		signIn("ADMINISTRATOR");
 		assertThat(JsonPath.<List<String>>read(this.browser.get(SESSION_PATH).body(), "$.data.capabilities"))
-				.containsExactlyElementsOf(Arrays.stream(Capability.values()).map(Enum::name).toList());
+				.containsExactly("ADMINISTRATION_READ", "ADMINISTRATION_WRITE", "AIRCRAFT_READ", "AIRCRAFT_WRITE",
+						"PARKING_READ", "PARKING_WRITE", "VISITS_READ", "VISITS_WRITE", "SERVICES_READ",
+						"SERVICES_WRITE", "FLEET_READ", "FLEET_WRITE", "FUEL_READ", "FUEL_WRITE", "WORKFORCE_READ",
+						"WORKFORCE_WRITE", "TASKS_READ", "TASKS_WRITE", "OPERATIONS_READ");
 	}
 
 	@Test

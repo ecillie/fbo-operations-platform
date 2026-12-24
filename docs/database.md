@@ -10,6 +10,7 @@ FBO Manager stores everything in one PostgreSQL 18 database for one FBO at one a
 | [`V4__idempotency_expiry_required.sql`](../backend/src/main/resources/db/migration/V4__idempotency_expiry_required.sql) | Requires `expires_at` on ordinary idempotency records. |
 | [`V5__audit_events.sql`](../backend/src/main/resources/db/migration/V5__audit_events.sql) | The append-only `audit_events` table. |
 | [`V6__identity_and_sessions.sql`](../backend/src/main/resources/db/migration/V6__identity_and_sessions.sql) | The `worker_identities` and `application_sessions` tables. |
+| [`V7__role_capabilities.sql`](../backend/src/main/resources/db/migration/V7__role_capabilities.sql) | The `role_capabilities` table. |
 | [`R__reference_data.sql`](../backend/src/main/resources/db/migration/R__reference_data.sql) | Generic reference catalogs (repeatable migration). |
 
 When the SQL and this document disagree, the SQL is correct and this document should be fixed.
@@ -237,7 +238,8 @@ The application role cannot:
 - create objects in `public` (`CREATE` on the schema is also revoked from `PUBLIC`);
 - access `flyway_schema_history`;
 - `UPDATE` or `DELETE` rows in `fuel_inventory_transactions`;
-- `UPDATE`, `DELETE`, or `TRUNCATE` `audit_events`.
+- `UPDATE`, `DELETE`, or `TRUNCATE` `audit_events`;
+- `INSERT`, `UPDATE`, `DELETE`, or `TRUNCATE` `role_capabilities`.
 
 ## Reference data and airport data
 
@@ -251,8 +253,9 @@ The application role cannot:
 | `service_types` | `FUEL` (the only fuel service, `US_GALLON`), `GPU`, `LAVATORY`, `PASSENGER_PICKUP`, `PASSENGER_DROPOFF`, `CATERING_PICKUP`, `CATERING_DROPOFF`, `MISCELLANEOUS` |
 | `service_vehicle_types` | `FUEL_TRUCK` (the only fuel-truck type), `GPU`, `TUG`, `TOW_VEHICLE`, `LAVATORY`, `OTHER` |
 | `roles` | `ADMINISTRATOR`, `DISPATCHER`, `FUEL_MANAGER`, `WORKFORCE_MANAGER`, `OPERATOR`, `VIEWER` |
+| `role_capabilities` | Each seeded role's capabilities (see security.md section 4) |
 
-The seed is an upsert. It inserts missing rows and updates the seeded columns only when they differ. It never deletes, so codes an airport adds survive. Flyway reruns the file whenever its checksum changes, and a rerun resets any local edits to the seeded rows' names, descriptions, units, or flags.
+The seed is an upsert. It inserts missing rows and updates the seeded columns only when they differ. It deletes only a seeded role's capability grants that it no longer lists; codes an airport adds survive. Flyway reruns the file whenever its checksum changes, and a rerun resets any local edits to the seeded rows' names, descriptions, units, or flags.
 
 Airport-specific data is never seeded: airport settings, parking areas and spots, preferences, customers, aircraft manufacturers, models and aircraft, vehicles, fuel tanks, workers, and shifts. An administrator enters these for each airport.
 

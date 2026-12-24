@@ -1,5 +1,9 @@
 package com.ecillie.fbomanager.workforce.internal;
 
+import com.ecillie.fbomanager.audit.AuditAction;
+import com.ecillie.fbomanager.audit.AuditEvent;
+import com.ecillie.fbomanager.audit.AuditLog;
+import com.ecillie.fbomanager.audit.AuditOutcome;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.persistence.IdempotentCommandExecutor;
 import com.ecillie.fbomanager.persistence.IdempotentResult;
@@ -20,10 +24,15 @@ import com.ecillie.fbomanager.workforce.WorkforceModels.WorkerShiftStatus;
 import com.ecillie.fbomanager.workforce.WorkforceModels.WorkerStatus;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import com.ecillie.fbomanager.workforce.WorkforceService;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -34,36 +43,72 @@ import org.springframework.transaction.annotation.Transactional;
 public class DefaultWorkforceService implements WorkforceService, WorkforceResourceAccess {
 
 	private static final Duration RETENTION = Duration.ofHours(24);
+	private static final int MAXIMUM_REASON_LENGTH = 500;
+	private static final String ADMINISTRATOR_ROLE = "ADMINISTRATOR";
 	private final WorkforceRepository repository;
 	private final IdempotentCommandExecutor idempotency;
 
 	private final ApplicationEventPublisher events;
+	private final AuditLog auditLog;
+	private final Clock clock;
 
 	public DefaultWorkforceService(WorkforceRepository repository, IdempotentCommandExecutor idempotency,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, AuditLog auditLog, Clock clock) {
 		this.repository = repository;
 		this.idempotency = idempotency;
 		this.events = events;
+		this.auditLog = auditLog;
+		this.clock = clock;
 	}
 
 	@Override
 	@Transactional
-	public Role saveRole(Role role, ActorContext actor) {
+	public Role saveRole(Role role, String reason, ActorContext actor) {
 		actor.require(Capability.WORKFORCE_WRITE);
-		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> this.repository.saveRole(role));
+		String statedReason = requireSecurityChange(reason, actor);
+		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> {
+			// Inserted first, so that only one of two concurrent saves records a creation.
+			Optional<Role> created = this.repository.insertRole(role);
+			if (created.isPresent()) {
+				record(actor, AuditAction.ROLE_CREATE, "ROLE", role.name(), Map.of(), roleValues(created.get()),
+						statedReason);
+				return created.get();
+			}
+			Role previous = this.repository.lockRole(role.name()).orElseThrow();
+			Role saved = this.repository.saveRole(role);
+			record(actor, AuditAction.ROLE_CHANGE, "ROLE", saved.name(), roleValues(previous), roleValues(saved),
+					statedReason);
+			return saved;
+		});
 	}
 
 	@Override
 	@Transactional
-	public Worker saveWorker(Worker worker, ActorContext actor) {
+	public Worker saveWorker(Worker worker, String reason, ActorContext actor) {
 		actor.require(Capability.WORKFORCE_WRITE);
 		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> {
 			// Locked before the update, so that the comparison is with what it replaces.
 			Optional<Worker> previous = worker.workerId() == null
 					? Optional.empty()
 					: this.repository.lockWorker(worker.workerId());
+			String statedReason = worker.workerId() == null
+					|| previous.filter(before -> accessDiffers(before, worker)).isPresent()
+							? requireSecurityChange(reason, actor)
+							: null;
+			boolean administratorRemoved = previous.filter(before -> removesAdministrator(before, worker)).isPresent();
+			if (administratorRemoved
+					&& lockActiveAdministrators().stream().allMatch(id -> id.equals(worker.workerId()))) {
+				throw new DomainConflictException("LAST_ADMINISTRATOR", "The last administrator cannot be removed.");
+			}
 			Worker saved = this.repository.saveWorker(worker);
-			previous.ifPresent(before -> publishAccessChange(before, saved, actor));
+			if (worker.workerId() == null) {
+				recordWorker(actor, AuditAction.WORKER_CREATE, saved, Map.of(),
+						values("roleName", saved.roleName(), "active", Boolean.toString(saved.active())), statedReason);
+			}
+			previous.ifPresent(before -> {
+				publishAccessChange(before, saved, administratorRemoved, actor);
+				recordAccessChange(before, saved, statedReason, actor);
+			});
 			return saved;
 		});
 	}
@@ -209,11 +254,83 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 		return this.repository.lockWorker(workerId);
 	}
 
-	private void publishAccessChange(Worker before, Worker after, ActorContext actor) {
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<Long> lockActiveAdministrators() {
+		return this.repository.lockActiveAdministrators(ADMINISTRATOR_ROLE);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Set<Capability> roleCapabilities(String roleName) {
+		return this.repository.findRoleCapabilities(roleName);
+	}
+
+	private static boolean removesAdministrator(Worker before, Worker after) {
+		return before.active() && before.roleName().equals(ADMINISTRATOR_ROLE)
+				&& !(after.active() && after.roleName().equals(ADMINISTRATOR_ROLE));
+	}
+
+	private static boolean accessDiffers(Worker before, Worker after) {
+		return !before.roleName().equals(after.roleName()) || before.active() != after.active();
+	}
+
+	private static String requireSecurityChange(String reason, ActorContext actor) {
+		actor.require(Capability.SECURITY_WRITE);
+		String stripped = reason == null ? "" : reason.strip();
+		if (stripped.isEmpty() || stripped.codePointCount(0, stripped.length()) > MAXIMUM_REASON_LENGTH
+				|| stripped.indexOf('\0') >= 0) {
+			throw new DomainValidationException("CHANGE_REASON_INVALID",
+					"A reason of at most 500 characters is required for this change.");
+		}
+		return stripped;
+	}
+
+	private void publishAccessChange(Worker before, Worker after, boolean administratorRemoved, ActorContext actor) {
 		boolean roleChanged = !before.roleName().equals(after.roleName());
 		if (roleChanged || before.active() != after.active()) {
-			this.events.publishEvent(new WorkerAccessChanged(after.workerId(), after.active(), roleChanged, actor));
+			this.events.publishEvent(new WorkerAccessChanged(after.workerId(), after.active(), roleChanged,
+					administratorRemoved, actor));
 		}
+	}
+
+	private void recordAccessChange(Worker before, Worker after, String reason, ActorContext actor) {
+		if (!before.roleName().equals(after.roleName())) {
+			recordWorker(actor, AuditAction.WORKER_ROLE_CHANGE, after, values("roleName", before.roleName()),
+					values("roleName", after.roleName()), reason);
+		}
+		if (before.active() != after.active()) {
+			recordWorker(actor, after.active() ? AuditAction.WORKER_ACTIVATE : AuditAction.WORKER_DEACTIVATE, after,
+					values("active", Boolean.toString(before.active())),
+					values("active", Boolean.toString(after.active())), reason);
+		}
+	}
+
+	private void recordWorker(ActorContext actor, AuditAction action, Worker worker, Map<String, String> before,
+			Map<String, String> after, String reason) {
+		record(actor, action, "WORKER", Long.toString(worker.workerId()), before, after, reason);
+	}
+
+	private void record(ActorContext actor, AuditAction action, String targetType, String targetId,
+			Map<String, String> before, Map<String, String> after, String reason) {
+		List<String> changed = after.keySet().stream()
+				.filter(field -> !Objects.equals(before.get(field), after.get(field))).toList();
+		this.auditLog.record(actor, new AuditEvent(action, AuditOutcome.SUCCESS, this.clock.instant(), null, null, null,
+				targetType, targetId, null, changed, before, after, reason, null));
+	}
+
+	// Allowlist of the role values an audit event may store.
+	private static Map<String, String> roleValues(Role role) {
+		return values("roleName", role.name(), "description", role.description());
+	}
+
+	// Ordered, and unlike Map.of it keeps an unset value.
+	private static Map<String, String> values(String... pairs) {
+		Map<String, String> values = new LinkedHashMap<>();
+		for (int index = 0; index < pairs.length; index += 2) {
+			values.put(pairs[index], pairs[index + 1]);
+		}
+		return values;
 	}
 
 	private IdempotentResult<WorkerShift> execute(String operation, Object command, ActorContext actor,

@@ -16,20 +16,20 @@ import java.time.Instant;
 
 public interface FuelInventoryService {
 
-	record Receipt(String tankName, FixedPrecisionQuantity quantity, String quantityUnit, long recordedByWorkerId,
-			Instant occurredAt, String notes) {
+	record Receipt(String tankName, FixedPrecisionQuantity quantity, String quantityUnit, Instant occurredAt,
+			String notes) {
 	}
 
 	record Transfer(String tankName, String truckIdentifier, FixedPrecisionQuantity quantity, String quantityUnit,
-			long recordedByWorkerId, Instant occurredAt, String notes) {
+			Instant occurredAt, String notes) {
 	}
 
 	record Dispense(String truckIdentifier, long serviceRequestId, FixedPrecisionQuantity quantity, String quantityUnit,
-			long recordedByWorkerId, Instant occurredAt, String notes) {
+			Instant occurredAt, String notes) {
 	}
 
 	record Adjustment(String tankName, String truckIdentifier, FixedPrecisionQuantity quantityDelta,
-			String quantityUnit, long recordedByWorkerId, Instant occurredAt, String notes) {
+			String quantityUnit, Instant occurredAt, String notes) {
 	}
 
 	record TransferResult(FuelLedgerEntry tankEntry, FuelLedgerEntry truckEntry, TankBalance tankBalance,

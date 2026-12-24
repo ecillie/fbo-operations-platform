@@ -15,14 +15,15 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -120,15 +121,31 @@ class SessionAuthenticationIntegrationTests {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"ADMINISTRATOR, true", "DISPATCHER, false"})
-	void onlyAnAdministratorHasCapabilities(String role, boolean every) throws Exception {
+	@ValueSource(strings = {"ADMINISTRATOR", "DISPATCHER", "FUEL_MANAGER", "WORKFORCE_MANAGER", "OPERATOR", "VIEWER"})
+	void aSeededRoleHasExactlyItsRecordedCapabilities(String role) throws Exception {
 		signIn(role);
+		Set<Capability> recorded = recordedCapabilities(role);
 
-		HttpResponse<String> response = this.browser.get(ACTOR_PATH);
+		assertThat(recorded).isNotEmpty();
+		assertActorHas(recorded);
+	}
 
-		assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(response.body()).isEqualTo("worker:" + workerId() + " " + workerId() + " "
-				+ (every ? new TreeSet<>(List.of(Capability.values())) : "[]"));
+	@Test
+	void theNextRequestReflectsAChangedRoleOrMapping() throws Exception {
+		signIn("DISPATCHER");
+		assertActorHas(recordedCapabilities("DISPATCHER"));
+
+		// A role of its own, so that no other test sees the mapping change.
+		this.jdbc.sql("INSERT INTO roles (name) VALUES ('Synthetic Grantee')").update();
+		this.jdbc.sql("UPDATE workers SET role_name = 'Synthetic Grantee' WHERE worker_id = :id")
+				.param("id", workerId()).update();
+		assertActorHas(Set.of());
+
+		this.jdbc.sql("INSERT INTO role_capabilities VALUES ('Synthetic Grantee', 'FUEL_READ')").update();
+		assertActorHas(Set.of(Capability.FUEL_READ));
+
+		this.jdbc.sql("DELETE FROM role_capabilities WHERE role_name = 'Synthetic Grantee'").update();
+		assertActorHas(Set.of());
 	}
 
 	@Test
@@ -143,6 +160,15 @@ class SessionAuthenticationIntegrationTests {
 
 	@Test
 	void anIdentityLinkRecordsTheWorkerWhoChangedIt() throws Exception {
+		// Another administrator can still sign in, so the link may be disabled.
+		this.jdbc.sql("""
+				WITH other AS (
+				    INSERT INTO workers (role_name, first_name, last_name)
+				    VALUES ('ADMINISTRATOR', 'Synthetic', 'Other') RETURNING worker_id)
+				INSERT INTO worker_identities (worker_id, issuer, subject)
+				SELECT worker_id, 'https://issuer.example.test', :subject FROM other
+				""").param("subject", UUID.randomUUID().toString()).update();
+		// Created last: the tests take the newest worker to be the signed-in one.
 		signIn("ADMINISTRATOR");
 
 		HttpResponse<String> linked = this.browser.get(ACTOR_PATH + "/link");
@@ -228,6 +254,19 @@ class SessionAuthenticationIntegrationTests {
 	/** Each test signs in the newest worker. */
 	private long workerId() {
 		return this.jdbc.sql("SELECT max(worker_id) FROM workers").query(Long.class).single();
+	}
+
+	private Set<Capability> recordedCapabilities(String role) {
+		return this.jdbc.sql("SELECT capability FROM role_capabilities WHERE role_name = :role").param("role", role)
+				.query(String.class).list().stream().map(Capability::valueOf).collect(Collectors.toSet());
+	}
+
+	private void assertActorHas(Set<Capability> capabilities) throws Exception {
+		HttpResponse<String> response = this.browser.get(ACTOR_PATH);
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.body())
+				.isEqualTo("worker:" + workerId() + " " + workerId() + " " + new TreeSet<>(capabilities));
 	}
 
 	private void assertChangedByTheWorker(HttpResponse<String> response, String action) {

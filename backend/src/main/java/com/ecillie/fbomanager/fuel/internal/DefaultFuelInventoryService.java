@@ -16,6 +16,7 @@ import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
+import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
@@ -71,14 +72,14 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 	@Transactional
 	public IdempotentResult<FuelLedgerEntry> receipt(Receipt command, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.FUEL_WRITE);
+		long worker = recordingWorker(actor);
 		requirePositive(command.quantity());
-		return inventory("recordFuelReceipt", key, command, actor, () -> {
+		return inventory("recordFuelReceipt", key, command, worker, actor, () -> {
 			TankBalance tank = lockTank(command.tankName());
-			this.workforce.lockActiveWorker(command.recordedByWorkerId());
+			this.workforce.lockActiveWorker(worker);
 			validateCompatibility(tank.fuelTypeCode(), tank.quantityUnit(), command.quantityUnit());
-			return append(tank.fuelTypeCode(), tank.name(), null, null, command.recordedByWorkerId(),
-					FuelTransactionType.RECEIPT, command.quantity(), command.quantityUnit(), null, command.occurredAt(),
-					command.notes());
+			return append(tank.fuelTypeCode(), tank.name(), null, null, worker, FuelTransactionType.RECEIPT,
+					command.quantity(), command.quantityUnit(), null, command.occurredAt(), command.notes());
 		});
 	}
 
@@ -86,26 +87,27 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 	@Transactional
 	public IdempotentResult<TransferResult> transfer(Transfer command, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.FUEL_WRITE);
+		long worker = recordingWorker(actor);
 		requirePositive(command.quantity());
-		return this.idempotency.executeInventory("transferFuelToTruck", key, command, actor, 201, TransferResult.class,
-				result -> result.tankEntry().fuelTransactionId(),
+		return this.idempotency.executeInventory("transferFuelToTruck", key, new Recorded(command, worker), actor, 201,
+				TransferResult.class, result -> result.tankEntry().fuelTransactionId(),
 				() -> DomainFailures.translate("FUEL_INVENTORY_CONFLICT", () -> {
 					TankBalance tank = lockTank(command.tankName());
 					TruckBalance truck = lockTruck(command.truckIdentifier());
 					this.fleet.lockActiveVehicle(command.truckIdentifier());
-					this.workforce.lockActiveWorker(command.recordedByWorkerId());
+					this.workforce.lockActiveWorker(worker);
 					validateCompatibility(tank.fuelTypeCode(), tank.quantityUnit(), command.quantityUnit());
 					validateCompatibility(truck.fuelTypeCode(), truck.quantityUnit(), command.quantityUnit());
 					if (!tank.fuelTypeCode().equals(truck.fuelTypeCode())) {
 						throw compatibility();
 					}
 					long group = this.repository.nextTransferGroupId();
-					FuelLedgerEntry tankEntry = append(tank.fuelTypeCode(), tank.name(), null, null,
-							command.recordedByWorkerId(), FuelTransactionType.TRANSFER, negative(command.quantity()),
-							command.quantityUnit(), group, command.occurredAt(), command.notes());
+					FuelLedgerEntry tankEntry = append(tank.fuelTypeCode(), tank.name(), null, null, worker,
+							FuelTransactionType.TRANSFER, negative(command.quantity()), command.quantityUnit(), group,
+							command.occurredAt(), command.notes());
 					FuelLedgerEntry truckEntry = append(truck.fuelTypeCode(), null, truck.serviceVehicleIdentifier(),
-							null, command.recordedByWorkerId(), FuelTransactionType.TRANSFER, command.quantity(),
-							command.quantityUnit(), group, command.occurredAt(), command.notes());
+							null, worker, FuelTransactionType.TRANSFER, command.quantity(), command.quantityUnit(),
+							group, command.occurredAt(), command.notes());
 					return new TransferResult(tankEntry, truckEntry, tankBalanceRequired(tank.name()),
 							truckBalanceRequired(truck.serviceVehicleIdentifier()));
 				}));
@@ -115,48 +117,49 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 	@Transactional
 	public IdempotentResult<FuelLedgerEntry> dispense(Dispense command, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.FUEL_WRITE);
+		long worker = recordingWorker(actor);
 		requirePositive(command.quantity());
-		return inventory("dispenseAircraftFuel", key, command, actor, () -> {
+		return inventory("dispenseAircraftFuel", key, command, worker, actor, () -> {
 			TruckBalance truck = lockTruck(command.truckIdentifier());
 			this.fleet.lockActiveVehicle(command.truckIdentifier());
 			ServiceRequest request = this.services.lockForWork(command.serviceRequestId());
-			this.workforce.lockActiveWorker(command.recordedByWorkerId());
+			this.workforce.lockActiveWorker(worker);
 			validateCompatibility(truck.fuelTypeCode(), truck.quantityUnit(), command.quantityUnit());
 			if (request.fuelTypeCode() == null || !request.fuelTypeCode().equals(truck.fuelTypeCode())
 					|| !request.quantityUnit().equals(command.quantityUnit())) {
 				throw compatibility();
 			}
 			return append(truck.fuelTypeCode(), null, truck.serviceVehicleIdentifier(), request.serviceRequestId(),
-					command.recordedByWorkerId(), FuelTransactionType.DISPENSE, negative(command.quantity()),
-					command.quantityUnit(), null, command.occurredAt(), command.notes());
+					worker, FuelTransactionType.DISPENSE, negative(command.quantity()), command.quantityUnit(), null,
+					command.occurredAt(), command.notes());
 		});
 	}
 
 	@Override
 	@Transactional
 	public IdempotentResult<FuelLedgerEntry> adjust(Adjustment command, ActorContext actor, IdempotencyKey key) {
-		actor.require(Capability.FUEL_WRITE);
+		actor.require(Capability.FUEL_ADJUST);
+		long worker = recordingWorker(actor);
 		if ((command.tankName() == null) == (command.truckIdentifier() == null) || command.quantityDelta() == null
 				|| command.quantityDelta().toBigDecimal().signum() == 0 || command.notes() == null
 				|| command.notes().isBlank()) {
 			throw new DomainValidationException("FUEL_ADJUSTMENT_INVALID",
 					"An adjustment requires one holder, a nonzero quantity, and explanatory notes.");
 		}
-		return inventory("adjustFuelInventory", key, command, actor, () -> {
-			this.workforce.lockActiveWorker(command.recordedByWorkerId());
+		return inventory("adjustFuelInventory", key, command, worker, actor, () -> {
+			this.workforce.lockActiveWorker(worker);
 			if (command.tankName() != null) {
 				TankBalance tank = lockTank(command.tankName());
 				validateCompatibility(tank.fuelTypeCode(), tank.quantityUnit(), command.quantityUnit());
-				return append(tank.fuelTypeCode(), tank.name(), null, null, command.recordedByWorkerId(),
-						FuelTransactionType.ADJUSTMENT, command.quantityDelta(), command.quantityUnit(), null,
-						command.occurredAt(), command.notes());
+				return append(tank.fuelTypeCode(), tank.name(), null, null, worker, FuelTransactionType.ADJUSTMENT,
+						command.quantityDelta(), command.quantityUnit(), null, command.occurredAt(), command.notes());
 			}
 			TruckBalance truck = lockTruck(command.truckIdentifier());
 			this.fleet.lockActiveVehicle(command.truckIdentifier());
 			validateCompatibility(truck.fuelTypeCode(), truck.quantityUnit(), command.quantityUnit());
-			return append(truck.fuelTypeCode(), null, truck.serviceVehicleIdentifier(), null,
-					command.recordedByWorkerId(), FuelTransactionType.ADJUSTMENT, command.quantityDelta(),
-					command.quantityUnit(), null, command.occurredAt(), command.notes());
+			return append(truck.fuelTypeCode(), null, truck.serviceVehicleIdentifier(), null, worker,
+					FuelTransactionType.ADJUSTMENT, command.quantityDelta(), command.quantityUnit(), null,
+					command.occurredAt(), command.notes());
 		});
 	}
 
@@ -182,9 +185,18 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 	}
 
 	private IdempotentResult<FuelLedgerEntry> inventory(String operation, IdempotencyKey key, Object command,
-			ActorContext actor, Supplier<FuelLedgerEntry> action) {
-		return this.idempotency.executeInventory(operation, key, command, actor, 201, FuelLedgerEntry.class,
-				FuelLedgerEntry::fuelTransactionId, () -> DomainFailures.translate("FUEL_INVENTORY_CONFLICT", action));
+			long worker, ActorContext actor, Supplier<FuelLedgerEntry> action) {
+		return this.idempotency.executeInventory(operation, key, new Recorded(command, worker), actor, 201,
+				FuelLedgerEntry.class, FuelLedgerEntry::fuelTransactionId,
+				() -> DomainFailures.translate("FUEL_INVENTORY_CONFLICT", action));
+	}
+
+	private static long recordingWorker(ActorContext actor) {
+		if (actor.workerId() == null) {
+			throw new DomainAuthorizationException("WORKER_IDENTITY_REQUIRED",
+					"Fuel movements can only be recorded by a signed-in worker.", Map.of());
+		}
+		return actor.workerId();
 	}
 
 	private TankBalance lockTank(String name) {
@@ -245,6 +257,12 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 
 	private static FixedPrecisionQuantity negative(FixedPrecisionQuantity quantity) {
 		return FixedPrecisionQuantity.from(quantity.toBigDecimal().negate());
+	}
+
+	/**
+	 * What identifies a replay: the command and the worker it is recorded against.
+	 */
+	private record Recorded(Object command, long recordedByWorkerId) {
 	}
 
 }

@@ -51,6 +51,8 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -449,7 +451,7 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(7);
+		assertThat(result.migrationsExecuted).isEqualTo(8);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(integer(owner, "SELECT current_setting('server_version_num')::integer / 10000")).isEqualTo(18);
@@ -484,6 +486,15 @@ class PostgreSqlDataAccessIntegrationTests {
 		}
 
 		try (Connection application = database.applicationConnection()) {
+			assertRoleCapabilities(application);
+			try (Statement statement = application.createStatement()) {
+				for (String mutation : List.of("INSERT INTO role_capabilities VALUES ('VIEWER', 'FUEL_WRITE')",
+						"UPDATE role_capabilities SET capability = 'FUEL_WRITE'", "DELETE FROM role_capabilities",
+						"TRUNCATE role_capabilities")) {
+					assertThatThrownBy(() -> statement.execute(mutation)).isInstanceOf(SQLException.class)
+							.hasMessageContaining("permission denied");
+				}
+			}
 			assertThat(bool(application, "SELECT has_schema_privilege(current_user, 'public', 'CREATE')")).isFalse();
 			assertThat(bool(application,
 					"SELECT has_table_privilege(current_user, 'public.customers', 'SELECT, INSERT, UPDATE, DELETE')"))
@@ -513,14 +524,14 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(6);
+		assertThat(result.migrationsExecuted).isEqualTo(7);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(names(owner,
 					"SELECT version FROM flyway_schema_history "
 							+ "WHERE success AND version IS NOT NULL ORDER BY installed_rank"))
-					.containsExactly("1", "2", "3", "4", "5", "6");
+					.containsExactly("1", "2", "3", "4", "5", "6", "7");
 			assertThat(bool(owner, "SELECT to_regclass('public.idempotency_records') IS NOT NULL")).isTrue();
 			assertThat(bool(owner, "SELECT to_regclass('public.audit_events') IS NOT NULL")).isTrue();
 			assertThat(bool(owner, "SELECT to_regclass('public.worker_identities') IS NOT NULL")).isTrue();
@@ -529,6 +540,25 @@ class PostgreSqlDataAccessIntegrationTests {
 			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
 			Map<String, String> after = referenceDataSnapshot(owner);
 			assertThat(after).isEqualTo(before);
+
+			try (Statement statement = owner.createStatement()) {
+				statement.execute("INSERT INTO roles (name) VALUES ('Line Technician')");
+				statement.execute("INSERT INTO role_capabilities (role_name, capability) "
+						+ "VALUES ('VIEWER', 'FUEL_WRITE'), ('Line Technician', 'FUEL_WRITE')");
+			}
+			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
+			assertThat(names(owner,
+					"SELECT role_name || ' ' || capability FROM role_capabilities "
+							+ "WHERE role_name IN ('VIEWER', 'Line Technician') AND capability = 'FUEL_WRITE'"))
+					.containsExactly("Line Technician FUEL_WRITE");
+
+			try (Statement statement = owner.createStatement()) {
+				assertThat(statement.executeUpdate("DELETE FROM role_capabilities WHERE role_name = 'Line Technician'"))
+						.isOne();
+			}
+		}
+		try (Connection application = database.applicationConnection()) {
+			assertRoleCapabilities(application);
 		}
 	}
 
@@ -552,7 +582,7 @@ class PostgreSqlDataAccessIntegrationTests {
 				"--spring.flyway.placeholders.applicationRole=" + POSTGRES.getUsername()});
 
 		assertThat(this.jdbcClient.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class)
-				.single()).isEqualTo(7);
+				.single()).isEqualTo(8);
 	}
 
 	@Test
@@ -677,6 +707,27 @@ class PostgreSqlDataAccessIntegrationTests {
 		assertThat(integer(connection, "SELECT count(*) FROM roles")).isEqualTo(6);
 	}
 
+	private static void assertRoleCapabilities(Connection connection) throws SQLException {
+		String reads = "AIRCRAFT_READ PARKING_READ VISITS_READ SERVICES_READ FLEET_READ FUEL_READ TASKS_READ "
+				+ "OPERATIONS_READ";
+		Map<String, String> additions = Map.of("DISPATCHER",
+				"AIRCRAFT_WRITE PARKING_WRITE VISITS_WRITE SERVICES_WRITE TASKS_WRITE TASKS_EXECUTE", "FUEL_MANAGER",
+				"FUEL_WRITE FUEL_ADJUST TASKS_EXECUTE", "WORKFORCE_MANAGER",
+				"WORKFORCE_READ WORKFORCE_WRITE TASKS_WRITE TASKS_EXECUTE", "OPERATOR", "FUEL_WRITE TASKS_EXECUTE",
+				"VIEWER", "");
+		Set<String> expected = new TreeSet<>();
+		for (Capability capability : Capability.values()) {
+			expected.add("ADMINISTRATOR " + capability);
+		}
+		additions.forEach((role, added) -> {
+			for (String capability : (reads + " " + added).trim().split(" ")) {
+				expected.add(role + " " + capability);
+			}
+		});
+		assertThat(names(connection, "SELECT role_name || ' ' || capability FROM role_capabilities"))
+				.containsExactlyInAnyOrderElementsOf(expected);
+	}
+
 	private static Map<String, String> referenceDataSnapshot(Connection connection) throws SQLException {
 		Map<String, String> snapshot = new LinkedHashMap<>();
 		snapshot.put("fuel_types", jsonRows(connection, "fuel_types", "code"));
@@ -685,6 +736,7 @@ class PostgreSqlDataAccessIntegrationTests {
 		snapshot.put("service_types", jsonRows(connection, "service_types", "code"));
 		snapshot.put("service_vehicle_types", jsonRows(connection, "service_vehicle_types", "code"));
 		snapshot.put("roles", jsonRows(connection, "roles", "name"));
+		snapshot.put("role_capabilities", jsonRows(connection, "role_capabilities", "role_name, capability"));
 		return snapshot;
 	}
 
