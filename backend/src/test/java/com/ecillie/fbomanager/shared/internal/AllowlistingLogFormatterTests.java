@@ -96,6 +96,8 @@ class AllowlistingLogFormatterTests {
 		failure.addSuppressed(new UnsupportedOperationException("secret-suppressed"));
 		try (ConfigurableApplicationContext application = start()) {
 			MDC.put("requestId", "request-1");
+			MDC.put("workerId", "7");
+			MDC.put("sessionId", "secret-session");
 			LoggerFactory.getLogger("org.example.framework").atError().addKeyValue("code", "secret-code")
 					.setCause(failure).log("secret-message {}", "secret-argument");
 		} finally {
@@ -105,8 +107,8 @@ class AllowlistingLogFormatterTests {
 		Map<String, Object> line = lineFrom(output, "org.example.framework");
 		assertThat(line)
 				.containsOnlyKeys(Stream.concat(BASE_FIELDS.stream().filter((name) -> !name.equals("message")),
-						Stream.of("requestId", "stack_trace")).toArray(String[]::new))
-				.containsEntry("level", "ERROR").containsEntry("requestId", "request-1");
+						Stream.of("requestId", "workerId", "stack_trace")).toArray(String[]::new))
+				.containsEntry("level", "ERROR").containsEntry("requestId", "request-1").containsEntry("workerId", "7");
 		assertThat((String) line.get("stack_trace")).startsWith("java.lang.IllegalStateException\n\tat ").contains(
 				"\n\tSuppressed: java.lang.UnsupportedOperationException\n",
 				"\nCaused by: java.lang.IllegalArgumentException\n",

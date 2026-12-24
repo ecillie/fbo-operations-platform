@@ -183,6 +183,51 @@ Application codes are uppercase snake case and remain stable within an API major
 
 The backend accepts a syntactically valid `X-Request-Id` or creates one, places the authoritative value in logging context, returns it in the response header, and includes it in the envelope. A client-provided identifier is correlation input, not trusted audit identity.
 
+### 5.4 Authentication, sessions, and CSRF
+
+The backend owns the session. The browser holds only the `__Host-fbo_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`) and sends it with every request. Every request needs a session except `GET /auth/login`, the callback, and the health probes; a request without one gets `401` on any path, including a path that does not exist.
+
+| Route | Success | Errors |
+| --- | --- | --- |
+| `GET /auth/login` | `302` to the provider, with a 10-minute `__Host-fbo_sign_in` cookie | `503 SIGN_IN_UNAVAILABLE` (retryable): the provider cannot be discovered |
+| `GET` on the path of `FBO_OIDC_REDIRECT_URI` (`/login/oauth2/code/fbo` locally), the callback | `302` to `/`, with the session cookie | `401 SIGN_IN_FAILED`; `503 SIGN_IN_UNAVAILABLE` (retryable): the session or its audit event cannot be stored |
+| `GET /api/v1/session` | `200` with the worker's session | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
+| `POST /auth/logout` | `204` with no body; the session is revoked and the cookie cleared | `401 AUTHENTICATION_REQUIRED`; `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
+
+`SIGN_IN_FAILED` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker. A pending sign-in is held in server memory, so a restart ends it.
+
+If a logout cannot be stored, the response is a `503` or `500` error envelope, and the session and cookie stay. Logout does not end the provider's own session.
+
+```json
+{
+  "data": {
+    "workerId": "1",
+    "role": "ADMINISTRATOR",
+    "capabilities": ["WORKFORCE_READ", "WORKFORCE_WRITE"],
+    "csrfToken": "<64 hexadecimal characters>"
+  },
+  "meta": {
+    "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+    "timestamp": "2026-08-09T14:18:02.511Z"
+  }
+}
+```
+
+`capabilities` comes in a fixed order and is shortened in this example. `ADMINISTRATOR` has every capability and other roles have none until issue [#85](https://github.com/ecillie/FBO_Manager/issues/85).
+
+**CSRF rule.** Every method other than `GET`, `HEAD`, `OPTIONS`, and `TRACE` needs both:
+
+- an `Origin` header equal to `FBO_ALLOWED_ORIGIN`, otherwise `403 CSRF_ORIGIN_DENIED`; and
+- an `X-CSRF-Token` header holding the `csrfToken` of the same session, otherwise `403 CSRF_TOKEN_INVALID`.
+
+The token is derived from the session value, so it is the same in every tab and changes when the session is rotated. The session is checked first, so a request without one gets `401`.
+
+On `/api/v1` paths, a foreign `Origin` is refused earlier with `403 CORS_ORIGIN_DENIED`, and an oversized body with `413 REQUEST_TOO_LARGE`, with or without a session. The `/auth` paths send no CORS headers, so a browser frontend calls `POST /auth/logout` through its own origin.
+
+**Rotation.** A response may set a new session cookie, including a `403`, because the session is checked before the request is. The old value stops working at once, so a parallel request still holding it gets `401`. After a rotation, fetch `GET /api/v1/session` again for the new token.
+
+A request with an HTTP method the framework does not know, or a path its firewall rejects (for example one containing `;`), gets `400` with the framework's own body instead of the error envelope.
+
 ## 6. Idempotency and explicit retries
 
 The browser does not automatically retry mutations. A user may explicitly retry an unknown outcome only when OpenAPI marks the operation idempotent, reusing the original `Idempotency-Key`. A new user intent always gets a new key.

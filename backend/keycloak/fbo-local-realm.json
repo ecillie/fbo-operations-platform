@@ -1,0 +1,40 @@
+{
+  "realm": "fbo-local",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "fbo-manager-local",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "replace-with-local-client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:8080/login/oauth2/code/fbo"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "fbo-test-user",
+      "enabled": true,
+      "firstName": "Synthetic",
+      "lastName": "Worker",
+      "email": "fbo-test-user@example.test",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "replace-with-local-test-password",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

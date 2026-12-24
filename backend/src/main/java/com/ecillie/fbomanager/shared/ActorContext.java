@@ -5,8 +5,11 @@ import java.util.Set;
 
 /**
  * Authenticated identity and capabilities resolved before a workflow begins.
+ *
+ * @param workerId
+ *            the signed-in worker, or null when the actor is not a worker
  */
-public record ActorContext(String subject, Set<Capability> capabilities) {
+public record ActorContext(String subject, Set<Capability> capabilities, Long workerId) {
 
 	public ActorContext {
 		Objects.requireNonNull(subject, "subject");
@@ -14,6 +17,14 @@ public record ActorContext(String subject, Set<Capability> capabilities) {
 			throw new IllegalArgumentException("subject must be a bounded nonblank value");
 		}
 		capabilities = Set.copyOf(Objects.requireNonNull(capabilities, "capabilities"));
+		if (workerId != null && workerId <= 0) {
+			throw new IllegalArgumentException("workerId must be positive");
+		}
+	}
+
+	/** An actor that is not a worker. */
+	public ActorContext(String subject, Set<Capability> capabilities) {
+		this(subject, capabilities, null);
 	}
 
 	public void require(Capability capability) {

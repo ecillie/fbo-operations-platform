@@ -54,9 +54,30 @@ class HealthEndpointIntegrationTests {
 		assertThat(response.statusCode()).isEqualTo(404);
 	}
 
-	private HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
-		HttpRequest request = HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + path))
-				.timeout(Duration.ofSeconds(5)).GET().build();
+	@Test
+	void answersWhateverSessionCookieTheProbeCarries() throws Exception {
+		HttpResponse<String> response = get(this.managementPort, "/actuator/health/liveness", "Cookie",
+				"__Host-fbo_session=" + "x".repeat(43));
+
+		assertThat(response.statusCode()).isEqualTo(200);
+	}
+
+	@Test
+	void requiresASessionForEverythingElseOnTheManagementServer() throws Exception {
+		HttpResponse<String> response = get(this.managementPort, "/actuator");
+
+		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.body()).contains("\"code\":\"AUTHENTICATION_REQUIRED\"");
+	}
+
+	private HttpResponse<String> get(int port, String path, String... headers)
+			throws IOException, InterruptedException {
+		HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + path))
+				.timeout(Duration.ofSeconds(5)).GET();
+		if (headers.length > 0) {
+			builder.headers(headers);
+		}
+		HttpRequest request = builder.build();
 
 		return this.httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 	}

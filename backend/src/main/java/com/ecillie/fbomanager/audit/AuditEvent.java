@@ -18,6 +18,9 @@ import java.util.regex.Pattern;
  * Only {@code action}, {@code outcome}, {@code occurredAt} and the three
  * collections are required. {@code beforeValues} and {@code afterValues} hold
  * allowlisted values only, and a null value records that the field was unset.
+ *
+ * @param actorWorkerId
+ *            used only when the actor the event is written for names no worker
  */
 public record AuditEvent(AuditAction action, AuditOutcome outcome, Instant occurredAt, Long actorWorkerId,
 		String providerIssuer, String providerSubjectHash, String targetType, String targetId,

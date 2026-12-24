@@ -104,3 +104,12 @@ fbo:
       port: ${FBO_MANAGEMENT_PORT:8081}
   shutdown:
     timeout: ${FBO_SHUTDOWN_TIMEOUT:30s}
+  auth:
+    oidc:
+      issuer: ${FBO_OIDC_ISSUER:}
+      client-id: ${FBO_OIDC_CLIENT_ID:}
+      client-secret: ${FBO_OIDC_CLIENT_SECRET:}
+      redirect-uri: ${FBO_OIDC_REDIRECT_URI:}
+    session:
+      current-key: ${FBO_SESSION_KEY:}
+      previous-key: ${FBO_SESSION_PREVIOUS_KEY:}

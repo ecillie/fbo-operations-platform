@@ -139,6 +139,7 @@ public class JdbcAuditLog implements AuditLog, AutoCloseable {
 	}
 
 	private void insert(JdbcClient client, ActorContext actor, AuditEvent event, String requestId) {
+		Long actorWorkerId = actor.workerId() != null ? actor.workerId() : event.actorWorkerId();
 		this.failures.translate(() -> client.sql("""
 				INSERT INTO audit_events (occurred_at, category, action, outcome, request_id, actor_subject,
 				    actor_worker_id, provider_issuer, provider_subject_hash, target_type, target_id,
@@ -150,7 +151,7 @@ public class JdbcAuditLog implements AuditLog, AutoCloseable {
 				""").param("occurredAt", event.occurredAt().atOffset(ZoneOffset.UTC))
 				.param("category", event.category().name()).param("action", event.action().name())
 				.param("outcome", event.outcome().code()).param("requestId", requestId)
-				.param("actorSubject", actor.subject()).param("actorWorkerId", event.actorWorkerId())
+				.param("actorSubject", actor.subject()).param("actorWorkerId", actorWorkerId)
 				.param("providerIssuer", event.providerIssuer())
 				.param("providerSubjectHash", event.providerSubjectHash()).param("targetType", event.targetType())
 				.param("targetId", event.targetId()).param("sourceNetworkClass", event.sourceNetworkClass())
