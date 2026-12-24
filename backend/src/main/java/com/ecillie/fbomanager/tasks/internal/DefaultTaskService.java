@@ -91,13 +91,20 @@ public class DefaultTaskService implements TaskService {
 	@Override
 	@Transactional
 	public IdempotentResult<AirportTask> complete(CompleteTask command, ActorContext actor, IdempotencyKey key) {
-		actor.require(Capability.TASKS_WRITE);
+		boolean completesAnyTask = actor.capabilities().contains(Capability.TASKS_WRITE);
+		if (!completesAnyTask) {
+			actor.require(Capability.TASKS_EXECUTE);
+		}
 		if (command.completedAt() == null) {
 			throw new DomainValidationException("TASK_COMPLETION_REQUIRED",
 					"An actual task completion time is required.");
 		}
 		return execute("completeTask", command, actor, key, () -> {
 			AirportTask task = lock(command.taskId());
+			// Before the state check, so another worker's task reveals nothing about it.
+			if (!completesAnyTask && !isAssignee(actor, task)) {
+				actor.require(Capability.TASKS_WRITE);
+			}
 			requireState(task, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED);
 			if (command.completedAt().isBefore(task.startedAt())) {
 				throw new DomainValidationException("TASK_TIME_ORDER_INVALID",
@@ -161,6 +168,10 @@ public class DefaultTaskService implements TaskService {
 		} catch (PersistenceFailure failure) {
 			throw DomainFailures.from(failure, "TASK_RESOURCE_CONFLICT");
 		}
+	}
+
+	private static boolean isAssignee(ActorContext actor, AirportTask task) {
+		return actor.workerId() != null && actor.workerId().equals(task.assignedWorkerId());
 	}
 
 	private static void requireState(AirportTask task, TaskStatus source, TaskStatus target) {

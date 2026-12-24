@@ -8,10 +8,10 @@ import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
 import com.ecillie.fbomanager.audit.AuditOutcome;
+import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
-import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.RepositoryPage;
@@ -51,9 +51,10 @@ public class DefaultAdministrationService implements AdministrationService {
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.CONFIGURATION_CHANGE, targetType = AIRPORT_SETTINGS_TARGET)
 	@Transactional
 	public AirportSettings saveAirportSettings(AirportSettings settings, String reason, ActorContext actor) {
-		requireSettingsWrite(actor);
+		actor.require(Capability.ADMINISTRATION_WRITE);
 		String statedReason = requireReason(reason);
 		this.repository.lockAirportSettings();
 		AirportSettings previous = this.repository.findAirportSettings().orElse(null);
@@ -85,19 +86,6 @@ public class DefaultAdministrationService implements AdministrationService {
 	public Customer saveCustomer(Customer customer, ActorContext actor) {
 		actor.require(Capability.ADMINISTRATION_WRITE);
 		return DomainFailures.translate("ADMINISTRATION_CONFLICT", () -> this.repository.saveCustomer(customer));
-	}
-
-	// A denial omits the requested settings: the caller may not write them.
-	private void requireSettingsWrite(ActorContext actor) {
-		try {
-			actor.require(Capability.ADMINISTRATION_WRITE);
-		} catch (DomainAuthorizationException refusal) {
-			this.auditLog.recordDenial(actor,
-					new AuditEvent(AuditAction.CONFIGURATION_CHANGE, AuditOutcome.DENIED, this.clock.instant(), null,
-							null, null, AIRPORT_SETTINGS_TARGET, null, null, List.of(), Map.of(), Map.of(), null,
-							refusal.code()));
-			throw refusal;
-		}
 	}
 
 	private static String requireReason(String reason) {

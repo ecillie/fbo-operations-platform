@@ -29,7 +29,7 @@ public class AdministratorBootstrapService {
 	private static final String REASON = "administrator bootstrap";
 
 	private static final ActorContext ACTOR = new ActorContext("system:admin-bootstrap",
-			Set.of(Capability.WORKFORCE_READ, Capability.WORKFORCE_WRITE, Capability.ADMINISTRATION_WRITE));
+			Set.of(Capability.WORKFORCE_READ, Capability.WORKFORCE_WRITE, Capability.SECURITY_WRITE));
 
 	private final IdentityRepository repository;
 	private final IdentityService identities;
@@ -67,7 +67,7 @@ public class AdministratorBootstrapService {
 					"An administrator worker already exists");
 		}
 		Worker worker = this.workforce.saveWorker(new Worker(null, ROLE, firstName, lastName, phone, email, true, null),
-				ACTOR);
+				REASON, ACTOR);
 		IdentityLink link = this.identities.link(issuer, subject, worker.workerId(), REASON, ACTOR);
 		Map<String, String> created = Map.of("roleName", ROLE, "workerIdentityId",
 				Long.toString(link.workerIdentityId()));

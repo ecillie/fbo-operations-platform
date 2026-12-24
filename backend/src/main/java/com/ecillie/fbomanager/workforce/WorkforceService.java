@@ -20,9 +20,16 @@ public interface WorkforceService {
 	record ShiftTransition(long shiftId, Instant occurredAt) {
 	}
 
-	Role saveRole(Role role, ActorContext actor);
+	/** Requires the security capability and a reason. */
+	Role saveRole(Role role, String reason, ActorContext actor);
 
-	Worker saveWorker(Worker worker, ActorContext actor);
+	/**
+	 * Creating a worker, or changing a worker's role or active state, requires the
+	 * security capability and a reason. The reason may be null for an edit that
+	 * leaves both unchanged. Demoting or deactivating the last active
+	 * administrator, or the last one with an enabled identity link, is refused.
+	 */
+	Worker saveWorker(Worker worker, String reason, ActorContext actor);
 
 	IdempotentResult<WorkerShift> createShift(CreateShift command, ActorContext actor, IdempotencyKey key);
 

@@ -4,13 +4,13 @@ import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
 import com.ecillie.fbomanager.audit.AuditOutcome;
+import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.identity.IdentityModels.IdentityLink;
 import com.ecillie.fbomanager.identity.IdentityModels.ResolvedIdentity;
 import com.ecillie.fbomanager.identity.IdentityService;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
-import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
@@ -52,9 +52,10 @@ public class DefaultIdentityService implements IdentityService {
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.IDENTITY_LINK, targetType = IDENTITY_TARGET)
 	@Transactional
 	public IdentityLink link(String issuer, String subject, long workerId, String reason, ActorContext actor) {
-		requireWrite(actor, AuditAction.IDENTITY_LINK);
+		actor.require(Capability.SECURITY_WRITE);
 		String statedReason = requireReason(reason);
 		if (!isKey(issuer, MAXIMUM_ISSUER_LENGTH) || !isKey(subject, MAXIMUM_SUBJECT_LENGTH)) {
 			throw new DomainValidationException("IDENTITY_INVALID",
@@ -70,9 +71,10 @@ public class DefaultIdentityService implements IdentityService {
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.IDENTITY_DISABLE, targetType = IDENTITY_TARGET)
 	@Transactional
 	public IdentityLink disable(long workerIdentityId, String reason, ActorContext actor) {
-		requireWrite(actor, AuditAction.IDENTITY_DISABLE);
+		actor.require(Capability.SECURITY_WRITE);
 		String statedReason = requireReason(reason);
 		long workerId = this.repository.find(workerIdentityId)
 				.orElseThrow(() -> new DomainNotFoundException("IDENTITY_NOT_FOUND", "The identity link was not found.",
@@ -80,11 +82,15 @@ public class DefaultIdentityService implements IdentityService {
 				.workerId();
 		// Waits for a sign-in that resolved this link, so its session is revoked too.
 		this.workers.lockWorkerIfPresent(workerId);
+		List<Long> administrators = this.workers.lockActiveAdministrators();
 		return DomainFailures.translate(CONFLICT, () -> {
 			Instant now = this.clock.instant();
 			IdentityLink link = this.repository.disable(workerIdentityId, now, actor.workerId())
 					.orElseThrow(() -> new DomainConflictException("IDENTITY_ALREADY_DISABLED",
 							"The identity link is already disabled."));
+			if (administrators.contains(workerId)) {
+				requireAdministratorSignIn(administrators);
+			}
 			this.auditLog.record(actor, identityChanged(AuditAction.IDENTITY_DISABLE, link, "disabledAt",
 					link.disabledAt().toString(), statedReason));
 			this.repository.revokeSessions(workerId, now)
@@ -123,6 +129,11 @@ public class DefaultIdentityService implements IdentityService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void applyWorkerAccessChange(WorkerAccessChanged event) {
 		DomainFailures.translate(CONFLICT, () -> {
+			// The saved worker is no longer among the administrators, so this refuses
+			// only the removal of the last one able to sign in.
+			if (event.administratorRemoved() && this.repository.hasEnabledLink(List.of(event.workerId()))) {
+				requireAdministratorSignIn(this.workers.lockActiveAdministrators());
+			}
 			if (!event.active()) {
 				Instant now = this.clock.instant();
 				this.repository.revokeSessions(event.workerId(), now).forEach(sessionId -> this.auditLog
@@ -134,14 +145,9 @@ public class DefaultIdentityService implements IdentityService {
 		});
 	}
 
-	// A denial omits the requested link: the caller may not write it.
-	private void requireWrite(ActorContext actor, AuditAction action) {
-		try {
-			actor.require(Capability.ADMINISTRATION_WRITE);
-		} catch (DomainAuthorizationException refusal) {
-			this.auditLog.recordDenial(actor, new AuditEvent(action, AuditOutcome.DENIED, this.clock.instant(), null,
-					null, null, IDENTITY_TARGET, null, null, List.of(), Map.of(), Map.of(), null, refusal.code()));
-			throw refusal;
+	private void requireAdministratorSignIn(List<Long> administrators) {
+		if (!this.repository.hasEnabledLink(administrators)) {
+			throw new DomainConflictException("LAST_ADMINISTRATOR", "The last administrator cannot be removed.");
 		}
 	}
 

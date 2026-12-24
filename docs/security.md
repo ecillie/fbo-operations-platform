@@ -64,41 +64,77 @@ Authorization uses the live active-worker and role/capability state on every req
 
 ## 4. Roles and capabilities
 
-Capabilities are stable uppercase names enforced in application services as well as at HTTP entry points. Roles are configurable bundles persisted through migration-seeded role/capability records. A browser may use server-issued capabilities to hide unavailable actions, but the backend is authoritative. Changes to roles, capability mappings, worker roles, worker active state, or identity links require `ADMINISTER_SECURITY` and an audit reason.
+Capabilities are stable uppercase names that application services check, whether the call arrives over HTTP or not. What a role may do is a set of `role_capabilities` records seeded by the repeatable reference-data migration. The backend reads the signed-in worker's role and that role's records on every request, so a change applies to the next request without a new sign-in. The application database account can read these records but not write them: capability mappings change only by migration. A role without records grants nothing. A browser may use server-issued capabilities to hide unavailable actions, but the backend is authoritative.
+
+Saving a role, creating a worker, changing a worker's role or active state, and linking or disabling an identity require `SECURITY_WRITE` and a reason of at most 500 characters. The role and worker changes also require `WORKFORCE_WRITE`; editing a worker's other profile fields needs only `WORKFORCE_WRITE`. The last active administrator cannot be demoted or deactivated, and no change may leave no administrator able to sign in: neither disabling an identity link nor demoting or deactivating a linked administrator.
 
 ### 4.1 Capability definitions
 
+Every role holds the general reads: `AIRCRAFT_READ`, `PARKING_READ`, `VISITS_READ`, `SERVICES_READ`, `FLEET_READ`, `FUEL_READ`, `TASKS_READ`, and `OPERATIONS_READ`.
+
 | Capability | Permitted activity |
 | --- | --- |
-| `OPERATIONS_READ` | Read authorized airport reference data, visits, services, tasks, workforce availability, non-sensitive inventory balances, and the dashboard. |
-| `VISIT_WRITE` | Create and transition aircraft visits and service requests. |
-| `PARKING_WRITE` | Assign or change parking within normal preference and availability rules. |
-| `TASK_DISPATCH` | Create, assign, reassign, cancel, or schedule operational tasks and resources. |
-| `TASK_EXECUTE` | Start and complete an assigned task or service within normal rules. |
-| `DISPATCH_OVERRIDE` | Override a documented parking or dispatch preference when an explicit reason is supplied; it never bypasses database safety constraints. |
-| `FUEL_MOVE` | Record receipts, paired transfers, and dispenses with the acting worker derived from the session. |
-| `FUEL_ADJUST` | Record a compensating inventory adjustment with a required reason; never update or delete ledger history. |
-| `WORKFORCE_WRITE` | Manage workers' non-security profile data, schedules, shifts, and attendance. |
-| `ADMINISTER_AIRPORT` | Manage airport settings, parking/reference catalogs, vehicles, tanks, and other configuration. |
-| `ADMINISTER_SECURITY` | Link identities, assign roles, change capability mappings, activate/deactivate workers, and revoke sessions. |
-| `AUDIT_READ` | Search and export audit events through a bounded, access-controlled interface. |
+| `AIRCRAFT_READ` | Read aircraft and aircraft models. |
+| `PARKING_READ` | Read parking areas and spots. |
+| `VISITS_READ` | Read aircraft visits. |
+| `SERVICES_READ` | Read service requests. |
+| `FLEET_READ` | Read service vehicles. |
+| `FUEL_READ` | Read fuel holder balances and the ledger. |
+| `TASKS_READ` | Read tasks. |
+| `OPERATIONS_READ` | Read the operations dashboard, which includes the current status of active workers. |
+| `ADMINISTRATION_READ` | Read airport settings and customers. |
+| `ADMINISTRATION_WRITE` | Change airport settings and customers. |
+| `AIRCRAFT_WRITE` | Manage aircraft, models, manufacturers, categories, and operation types. |
+| `PARKING_WRITE` | Manage parking areas, spots, spot status, and preferences. |
+| `VISITS_WRITE` | Create and transition aircraft visits, including parking assignment. |
+| `SERVICES_WRITE` | Manage service types, and create, start, complete, and cancel service requests. |
+| `FLEET_WRITE` | Manage vehicle types, service vehicles, and fuel trucks. |
+| `FUEL_WRITE` | Record receipts, paired transfers, and dispenses against the signed-in worker, and manage fuel types and tanks. |
+| `FUEL_ADJUST` | Record a compensating inventory adjustment with required notes; never update or delete ledger history. |
+| `WORKFORCE_READ` | Read workers and shifts. |
+| `WORKFORCE_WRITE` | Manage worker profiles, shifts, and attendance. |
+| `TASKS_WRITE` | Create, dispatch, and cancel tasks, and complete any task. |
+| `TASKS_EXECUTE` | Complete a task assigned to the signed-in worker. Dispatch is what starts a task. |
+| `SECURITY_WRITE` | Save roles, create workers, change a worker's role or active state, and link or disable identities. |
+| `DISPATCH_OVERRIDE` | Not delivered. Intended for overriding a documented parking or dispatch preference with a reason; it never bypasses database safety constraints. |
+| `AUDIT_READ` | Not delivered. Intended for bounded search and export of audit events. |
+
+`GET /api/v1/session` omits `SECURITY_WRITE`, `FUEL_ADJUST`, and `TASKS_EXECUTE`, because the published `v1` contract closes its capability list. The server still enforces them.
 
 ### 4.2 Initial role/capability matrix
 
-`✓` means the migration-seeded role has the capability. Administrators may create narrower site-specific roles, but no client may add capabilities to itself.
+`✓` means the migration-seeded role has the capability. No client may add capabilities to a role.
 
-| Role | Read | Visit | Parking | Dispatch | Execute | Override | Fuel move | Fuel adjust | Workforce | Airport admin | Security admin | Audit read |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `ADMINISTRATOR` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `DISPATCHER` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |  |  |  |
-| `FUEL_MANAGER` | ✓ |  |  |  | ✓ |  | ✓ | ✓ |  |  |  | ✓ |
-| `WORKFORCE_MANAGER` | ✓ |  |  | ✓ | ✓ |  |  |  | ✓ |  |  |  |
-| `OPERATOR` | ✓ |  |  |  | ✓ |  | ✓ |  |  |  |  |  |
-| `VIEWER` | ✓ |  |  |  |  |  |  |  |  |  |  |  |
+| Capability | `ADMINISTRATOR` | `DISPATCHER` | `FUEL_MANAGER` | `WORKFORCE_MANAGER` | `OPERATOR` | `VIEWER` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `AIRCRAFT_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `PARKING_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `VISITS_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `SERVICES_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `FLEET_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `FUEL_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `TASKS_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `OPERATIONS_READ` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `ADMINISTRATION_READ` | ✓ |  |  |  |  |  |
+| `ADMINISTRATION_WRITE` | ✓ |  |  |  |  |  |
+| `AIRCRAFT_WRITE` | ✓ | ✓ |  |  |  |  |
+| `PARKING_WRITE` | ✓ | ✓ |  |  |  |  |
+| `VISITS_WRITE` | ✓ | ✓ |  |  |  |  |
+| `SERVICES_WRITE` | ✓ | ✓ |  |  |  |  |
+| `FLEET_WRITE` | ✓ |  |  |  |  |  |
+| `FUEL_WRITE` | ✓ |  | ✓ |  | ✓ |  |
+| `FUEL_ADJUST` | ✓ |  | ✓ |  |  |  |
+| `WORKFORCE_READ` | ✓ |  |  | ✓ |  |  |
+| `WORKFORCE_WRITE` | ✓ |  |  | ✓ |  |  |
+| `TASKS_WRITE` | ✓ | ✓ |  | ✓ |  |  |
+| `TASKS_EXECUTE` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `SECURITY_WRITE` | ✓ |  |  |  |  |  |
+| `DISPATCH_OVERRIDE` (not delivered) |  |  |  |  |  |  |
+| `AUDIT_READ` (not delivered) |  |  |  |  |  |  |
 
-`OPERATOR` covers line-service and fueling work for the MVP; a site that must separate fuel duties creates a narrower role before onboarding users. `FUEL_MANAGER` audit access is restricted to inventory-related event categories by the query service even though the capability permits the interface. Only `ADMINISTRATOR` can grant security authority. At least two administrators are recommended after bootstrap so loss of one identity does not prevent recovery.
+`OPERATOR` covers line-service and fueling work for the MVP. Narrower site-specific roles, for example to separate fuel duties, need a migration that grants their capabilities. When `AUDIT_READ` is delivered, `ADMINISTRATOR` and `FUEL_MANAGER` are meant to hold it, with `FUEL_MANAGER` limited to inventory-related event categories. Only `ADMINISTRATOR` holds `SECURITY_WRITE`. At least two administrators are recommended after bootstrap so loss of one identity does not prevent recovery.
 
-Sensitive application commands require both the capability and their normal domain preconditions. For example, `TASK_EXECUTE` does not allow a worker to start another worker's assignment unless the endpoint explicitly permits it, and `FUEL_MOVE` cannot forge `recorded_by_worker_id`.
+Sensitive application commands require both the capability and their normal domain preconditions. A worker who holds `TASKS_EXECUTE` but not `TASKS_WRITE` completes only tasks assigned to them; completing a service-backed task completes its service request, which they cannot start or complete directly. A fuel movement records the signed-in worker, and the caller cannot name another.
 
 ## 5. Request and browser protections
 
@@ -127,7 +163,9 @@ Rate limits are defense in depth, not authorization. Thresholds are initial valu
 
 Audit events are structured application records persisted separately from diagnostic logs. They are append-only to the application account and include a unique event ID, UTC time, category/action, result, request ID, actor worker ID when known, provider issuer/subject hash for authentication events, target type/ID, source network classification, safe changed-field names, required reason, and safe error code. Before/after values are recorded only from an explicit allowlist and never include secrets or contact fields.
 
-Required event families are:
+Every capability refusal is recorded once as a `denied` event naming the missing capability, for HTTP and direct service calls alike. If that event cannot be stored, the failure is logged and the caller still receives the refusal.
+
+Required event families are (section 10.1 lists what is not delivered):
 
 - authentication success/failure, logout, session creation/rotation/revocation, and attempts by inactive or unlinked identities;
 - authorization denials for protected actions and all uses of `DISPATCH_OVERRIDE`;
@@ -166,7 +204,7 @@ Re-running bootstrap after an administrator exists fails closed.
 
 ## 10. Verification and ownership
 
-Issue #13 tests token validation, state/nonce/PKCE failure, unlinked and inactive workers, session expiry/rotation/revocation, logout, CSRF, `401`, and first-admin exclusivity. Issue #85 tests `403`, every seeded role boundary, and live role changes; #86 tests rate limits. Each feature issue tests its required audit events. Issue #87 enforces secret, dependency, and source scanning, and `checks.yml` keeps least-privilege workflow permissions.
+Issue #13 tests token validation, state/nonce/PKCE failure, unlinked and inactive workers, session expiry/rotation/revocation, logout, CSRF, `401`, and first-admin exclusivity. Issue #85 tests `403`, every seeded role boundary, live role changes, and inactive workers; #86 tests rate limits. Each feature issue tests its required audit events. Issue #87 enforces secret, dependency, and source scanning, and `checks.yml` keeps least-privilege workflow permissions.
 
 ### 10.1 Delivered and deferred
 
@@ -178,6 +216,16 @@ The sections above are the MVP requirements. Issue #13 delivers these:
 - audit events for sign-in success and failure, sign-out, session creation, rotation, and revocation, identity linking and disabling, and administrator bootstrap; and
 - the one-time `admin-bootstrap` command ([backend guide](../backend/README.md#create-the-first-administrator)).
 
+Issue #85 delivers these:
+
+- the seeded capability records of section 4, read on every request;
+- the `SECURITY_WRITE` and reason requirement for role, worker-role, active-state, and identity changes, and the last-administrator guard;
+- audit events for worker creation, role creation and change, worker role change, activation, and deactivation;
+- audit events for capability refusals; and
+- completion of only their own tasks by workers without `TASKS_WRITE`, and fuel movements recorded against the signed-in worker.
+
+The HTTP routes are unchanged: role, worker, and identity administration exist only as application services.
+
 These are not delivered:
 
 | Deferred | Current behavior |
@@ -185,9 +233,12 @@ These are not delivered:
 | A worker viewing and revoking their own sessions, and administrator "revoke sessions" | No endpoint. Sessions end through logout, deactivation, identity disablement, the limit, or expiry. |
 | Cleanup of expired and revoked session rows | The rows are refused but kept. |
 | Auditing of denied CSRF attempts | Refused with `403` and not recorded in `audit_events`. |
-| Capability mapping of section 4 (#85) | `ADMINISTRATOR` has every capability; other roles have none. |
+| `DISPATCH_OVERRIDE` and its audit events | No capability or override command exists. |
+| `AUDIT_READ`, audit search and export | No capability or interface exists. |
+| Changing capability mappings in the application | Grants change only by migration, which is recorded as `MIGRATION_APPLY`. A role saved by a service has no capabilities. |
+| Audit events for fuel movements, and for reference configuration other than airport settings | The changes are not recorded in `audit_events`. |
 | Rate limiting (#86) | No limits are applied. |
 | Provider logout link | Logout ends only the application session. |
-| Administration workflows for identity links and further administrators | No HTTP route creates them, so the second administrator of section 9 cannot yet be added through the application. |
+| Administration workflows for roles, workers, identity links, and further administrators | No HTTP route exists, so the second administrator of section 9 cannot yet be added through the application. |
 
 A change to identity placement, browser token exposure, session storage, bootstrap, or capability semantics updates this document and its threat model in the same pull request.

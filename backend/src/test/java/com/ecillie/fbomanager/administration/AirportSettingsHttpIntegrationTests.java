@@ -92,6 +92,36 @@ class AirportSettingsHttpIntegrationTests {
 		assertRefused(get(SignInFixture.sessionHeaders(this.jdbc, this.sessions)), 403, "CAPABILITY_REQUIRED");
 	}
 
+	@Test
+	void aViewerIsRefused() throws Exception {
+		Map<String, String> headers = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
+		this.jdbc.sql("UPDATE workers SET role_name = 'VIEWER'").update();
+
+		assertRefused(get(headers), 403, "CAPABILITY_REQUIRED");
+	}
+
+	@Test
+	void aRefusedRequestLeavesOneDeniedRecord() throws Exception {
+		Map<String, String> headers = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
+		long before = lastAuditEvent();
+
+		HttpResponse<String> response = get(headers);
+
+		assertRefused(response, 403, "CAPABILITY_REQUIRED");
+		assertThat(this.jdbc.sql("""
+				SELECT action, outcome, reason, error_code, request_id FROM audit_events
+				WHERE audit_event_id > :before AND outcome = 'denied'
+				""").param("before", before).query().listOfRows()).singleElement()
+				.satisfies(event -> assertThat(event).containsEntry("action", "CAPABILITY_CHECK")
+						.containsEntry("reason", "Missing capability ADMINISTRATION_READ")
+						.containsEntry("error_code", "CAPABILITY_REQUIRED")
+						.containsEntry("request_id", response.headers().firstValue("X-Request-Id").orElseThrow()));
+	}
+
+	private long lastAuditEvent() {
+		return this.jdbc.sql("SELECT coalesce(max(audit_event_id), 0) FROM audit_events").query(Long.class).single();
+	}
+
 	// The fixture signs in a worker without capabilities; the role is read on each
 	// request.
 	private Map<String, String> administratorHeaders() {

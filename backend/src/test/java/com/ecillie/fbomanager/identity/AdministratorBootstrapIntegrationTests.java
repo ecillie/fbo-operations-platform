@@ -107,7 +107,8 @@ class AdministratorBootstrapIntegrationTests {
 				.containsEntry("issuer", ISSUER).containsEntry("subject", SUBJECT).containsEntry("disabled_at", null);
 		assertThat(securityEvents())
 				.extracting(row -> row.get("action"), row -> row.get("outcome"), row -> row.get("actor_subject"))
-				.containsExactly(tuple("IDENTITY_LINK", "success", "system:admin-bootstrap"),
+				.containsExactly(tuple("WORKER_CREATE", "success", "system:admin-bootstrap"),
+						tuple("IDENTITY_LINK", "success", "system:admin-bootstrap"),
 						tuple("ADMINISTRATOR_BOOTSTRAP", "success", "system:admin-bootstrap"));
 		assertThat(output).contains("Administrator bootstrap created the first administrator").doesNotContain(SUBJECT,
 				EMAIL, PHONE);
@@ -184,7 +185,7 @@ class AdministratorBootstrapIntegrationTests {
 
 		assertThat(count("workers")).isOne();
 		assertThat(count("worker_identities")).isOne();
-		assertThat(securityEvents()).hasSize(2);
+		assertThat(securityEvents()).hasSize(3);
 	}
 
 	@ParameterizedTest

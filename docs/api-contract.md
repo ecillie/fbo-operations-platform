@@ -172,7 +172,7 @@ Application codes are uppercase snake case and remain stable within an API major
 | ---: | --- |
 | `400` | Malformed request, DTO validation, or invalid query syntax |
 | `401` | Missing, invalid, or expired authentication |
-| `403` | Authenticated actor lacks the required capability or override authority |
+| `403` | Authenticated actor lacks the required capability or override authority; every missing-capability refusal is [audited](security.md#7-security-audit-events) |
 | `404` | Resource does not exist or is not visible to the actor |
 | `409` | Current state, uniqueness, idempotency, or concurrency prevents the command |
 | `413` | Request body exceeds the configured limit |
@@ -215,7 +215,7 @@ If a logout cannot be stored, the response is a `409`, `500`, or `503` error env
 }
 ```
 
-`capabilities` comes in a fixed order and is shortened in this example. `ADMINISTRATOR` has every capability and other roles have none until issue [#85](https://github.com/ecillie/FBO_Manager/issues/85).
+`capabilities` comes in a fixed order and is shortened in this example. They are those the [role matrix](security.md#42-initial-rolecapability-matrix) gives the worker's current role, read on each request. The list never contains `SECURITY_WRITE`, `FUEL_ADJUST`, or `TASKS_EXECUTE`: the server enforces them, but the `v1` contract closes its capability list.
 
 **CSRF rule.** Every method other than `GET`, `HEAD`, `OPTIONS`, and `TRACE` needs both:
 
@@ -239,7 +239,7 @@ A request with an HTTP method the framework does not know, or a path its firewal
 
 The shared errors listed in section 5.4 apply to both. Neither needs a CSRF token.
 
-Reading the airport settings needs the `ADMINISTRATION_READ` capability, which only `ADMINISTRATOR` has. Any signed-in worker may read the contract. The settings are `icaoCode`, `name`, `iataCode`, `timezone`, `createdAt`, and `updatedAt`; `iataCode` is always present and is `null` when the airport has none.
+Reading the airport settings needs the `ADMINISTRATION_READ` capability, which only the `ADMINISTRATOR` role is seeded with. Any signed-in worker may read the contract. The settings are `icaoCode`, `name`, `iataCode`, `timezone`, `createdAt`, and `updatedAt`; `iataCode` is always present and is `null` when the airport has none.
 
 ## 6. Idempotency and explicit retries
 
@@ -413,7 +413,7 @@ sequenceDiagram
     UI->>UI: Invalidate fuel holder, service, task, and dashboard queries
 ```
 
-Both sides of a transfer commit or neither does. Different-key movements against the same holder serialize on its row lock. An estimate below zero or above nominal capacity is not itself a rejection condition; it remains visible for reconciliation. A lock timeout or deadlock rolls back the whole command and becomes a safe retryable conflict. Reusing the same idempotency key can never add another ledger effect.
+Every movement records the signed-in worker; no fuel command accepts a worker from the caller. Both sides of a transfer commit or neither does. Different-key movements against the same holder serialize on its row lock. An estimate below zero or above nominal capacity is not itself a rejection condition; it remains visible for reconciliation. A lock timeout or deadlock rolls back the whole command and becomes a safe retryable conflict. Reusing the same idempotency key can never add another ledger effect.
 
 ### 7.4 Transaction and conflict summary
 

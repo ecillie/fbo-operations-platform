@@ -24,7 +24,9 @@ public interface IdentityService {
 
 	/**
 	 * Disables the link, revokes the worker's unrevoked sessions, and records each
-	 * change in the same transaction. A refused attempt is recorded too.
+	 * change in the same transaction. A refused attempt is recorded too. Disabling
+	 * the only enabled link of the last active administrator able to sign in is
+	 * refused.
 	 *
 	 * @param reason
 	 *            required, with the same limits as for {@link #link}

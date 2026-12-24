@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -178,7 +179,8 @@ class OpenApiContractConformanceTests {
 	void aFailedSessionReadMatchesTheContract() throws Exception {
 		Map<String, String> headers = sessionHeaders();
 		// The real check reads the clock too, which would take the one failure.
-		doReturn(Optional.of(new ActiveSession(1, 1, "SYNTHETIC", null))).when(this.sessions).check(any(), any());
+		doReturn(Optional.of(new ActiveSession(1, 1, "SYNTHETIC", Set.of(), null))).when(this.sessions).check(any(),
+				any());
 		// Only once: the error response takes its timestamp from the same clock.
 		doThrow(new IllegalStateException("synthetic")).doCallRealMethod().when(this.clock).instant();
 

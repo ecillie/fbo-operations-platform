@@ -76,7 +76,7 @@ class WorkerAccessChangeIntegrationTests {
 		this.jdbc.sql("INSERT INTO roles (name) VALUES ('Line Technician'), ('Fueler') ON CONFLICT DO NOTHING")
 				.update();
 		this.worker = this.workforce.saveWorker(new Worker(null, "Line Technician", "Synthetic", "Worker", null,
-				UUID.randomUUID() + "@example.test", true, null), writer());
+				UUID.randomUUID() + "@example.test", true, null), "setup", writer());
 	}
 
 	@Test
@@ -140,7 +140,8 @@ class WorkerAccessChangeIntegrationTests {
 	void aRevocationThatCannotBeStoredChangesNothing() {
 		CreatedSession created = session();
 		// ActorContext accepts surrounding space; the audit_events table does not.
-		ActorContext padded = new ActorContext(" " + this.admin + " ", Set.of(Capability.WORKFORCE_WRITE));
+		ActorContext padded = new ActorContext(" " + this.admin + " ",
+				Set.of(Capability.WORKFORCE_WRITE, Capability.SECURITY_WRITE));
 
 		assertThatThrownBy(() -> save("Line Technician", false, padded)).isInstanceOf(DomainValidationException.class);
 
@@ -177,7 +178,8 @@ class WorkerAccessChangeIntegrationTests {
 
 	private Worker save(String roleName, boolean active, ActorContext actor) {
 		return this.workforce.saveWorker(new Worker(this.worker.workerId(), roleName, this.worker.firstName(),
-				this.worker.lastName(), this.worker.phone(), this.worker.email(), active, null), actor);
+				this.worker.lastName(), this.worker.phone(), this.worker.email(), active, null), "access change",
+				actor);
 	}
 
 	private CreatedSession session() {
@@ -189,7 +191,7 @@ class WorkerAccessChangeIntegrationTests {
 	}
 
 	private ActorContext writer() {
-		return new ActorContext(this.admin, Set.of(Capability.WORKFORCE_WRITE));
+		return new ActorContext(this.admin, Set.of(Capability.WORKFORCE_WRITE, Capability.SECURITY_WRITE));
 	}
 
 	private boolean rotationRequired() {

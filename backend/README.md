@@ -202,7 +202,8 @@ The only runtime schema source is [`src/main/resources/db/migration`](src/main/r
 | `V4__idempotency_expiry_required.sql` | Requires `expires_at` on ordinary (non-inventory) idempotency records; the V2 check let a `NULL` through. |
 | `V5__audit_events.sql` | The append-only `audit_events` table. |
 | `V6__identity_and_sessions.sql` | The `worker_identities` and `application_sessions` tables. |
-| `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs. Airport-specific data is never seeded. |
+| `V7__role_capabilities.sql` | The `role_capabilities` table, which the application role can only read. |
+| `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs, and the seeded roles' capabilities, removing grants no longer listed. Airport-specific data is never seeded. |
 
 A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no down migrations; a mistake is fixed with a new forward migration.
 
@@ -304,7 +305,7 @@ Both return only `{"status":"UP"}` when healthy. Liveness measures process state
 
 Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The `shared` and `web` modules supply decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
 
-API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored. The `identity` module signs workers in, keeps their sessions, and checks CSRF tokens; see [authentication, sessions, and CSRF](../docs/api-contract.md#54-authentication-sessions-and-csrf). Until issue #85 maps roles to capabilities, `ADMINISTRATOR` has every capability and other roles have none.
+API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored. The `identity` module signs workers in, keeps their sessions, and checks CSRF tokens; see [authentication, sessions, and CSRF](../docs/api-contract.md#54-authentication-sessions-and-csrf). The worker's capabilities are read from the `role_capabilities` records of their role on each request; see [roles and capabilities](../docs/security.md#4-roles-and-capabilities).
 
 The conventions are exercised by `ApiConventionHttpIntegrationTests` through a test-only reference controller in `src/test/java/com/ecillie/fbomanager/conventionfixture/`. It is not part of the application; the fixture sits outside every module package so Spring Modulith does not treat it as module code.
 
@@ -380,8 +381,9 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `persistence` | `shared` |
 | `web` | `persistence`, `shared` |
 | `audit` | `persistence`, `shared` |
-| `administration` | `audit`, `persistence`, `shared` |
-| `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
+| `administration` | `audit`, `persistence`, `shared`, `web` |
+| `aircraft`, `fleet`, `parking` | `persistence`, `shared` |
+| `workforce` | `audit`, `persistence`, `shared` |
 | `identity` | `audit`, `persistence`, `shared`, `web`, `workforce` |
 | `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
@@ -403,7 +405,7 @@ These rules apply to every module.
 **Layers.**
 
 1. Controllers bind and validate HTTP input, call one application service, and map the result to a response DTO. They never touch repositories, `EntityManager`, or `JdbcClient`, and never open transactions.
-2. Application services orchestrate the use case, check capabilities on the trusted `ActorContext`, own the transaction, choose locks, and return immutable records, never `ResponseEntity`, entities, or Spring Data `Page`.
+2. Application services orchestrate the use case, check capabilities on the trusted `ActorContext`, own the transaction, choose locks, and return immutable records, never `ResponseEntity`, entities, or Spring Data `Page`. `audit` records each capability refusal that leaves a method taking an `ActorContext`, so services do not record their own.
 3. Domain types are free of Spring MVC, JPA, configuration, and global clock or actor lookups; those values arrive as parameters.
 4. Repositories return domain or application types. JPA records, Spring Data interfaces, and JDBC rows never leave `internal/`.
 5. The module that owns the business outcome orchestrates it: `visits` coordinates parking, `tasks` coordinates worker and vehicle claims through `workforce` and `fleet`, and `fuel` coordinates a dispense with `services`. `operations` only reads.

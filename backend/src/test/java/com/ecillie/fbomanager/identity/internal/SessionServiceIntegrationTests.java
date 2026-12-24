@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -127,7 +128,7 @@ class SessionServiceIntegrationTests {
 				""").param("id", first.sessionId()).query(String.class).single();
 		assertThat(stored).matches("[0-9a-f]{64} [0-9a-f]{64}").doesNotContain(first.value());
 		assertThat(check(first.value()))
-				.contains(new ActiveSession(first.sessionId(), this.workerId, "Line Technician", null));
+				.contains(new ActiveSession(first.sessionId(), this.workerId, "Line Technician", Set.of(), null));
 	}
 
 	@Test
@@ -196,7 +197,7 @@ class SessionServiceIntegrationTests {
 		assertThat(rotated.toString()).doesNotContain(rotated.newValue());
 		assertThat(check(session.value())).isEmpty();
 		assertThat(check(rotated.newValue()))
-				.contains(new ActiveSession(session.sessionId(), this.workerId, "Line Technician", null));
+				.contains(new ActiveSession(session.sessionId(), this.workerId, "Line Technician", Set.of(), null));
 		assertThat(time("absolute_expires_at", session)).isEqualTo(START.plus(Duration.ofHours(12)));
 		assertThat(actions()).containsExactly("SESSION_CREATE", "SESSION_ROTATE");
 	}
