@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
@@ -12,6 +13,7 @@ import com.atlassian.oai.validator.model.SimpleResponse;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.ecillie.fbomanager.administration.AdministrationService;
 import com.ecillie.fbomanager.identity.internal.SessionService;
+import com.ecillie.fbomanager.identity.internal.SessionService.ActiveSession;
 import com.ecillie.fbomanager.identity.internal.SignInFixture;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainUnavailableException;
@@ -22,10 +24,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,6 +76,9 @@ class OpenApiContractConformanceTests {
 
 	@MockitoSpyBean
 	private AdministrationService administration;
+
+	@MockitoSpyBean
+	private Clock clock;
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
@@ -165,6 +172,17 @@ class OpenApiContractConformanceTests {
 		doThrow(new IllegalStateException("synthetic")).when(this.sessions).check(any(), any());
 
 		assertMatches(send(path.equals(LOGOUT_PATH) ? "POST" : "GET", path, headers, 0), 503);
+	}
+
+	@Test
+	void aFailedSessionReadMatchesTheContract() throws Exception {
+		Map<String, String> headers = sessionHeaders();
+		// The real check reads the clock too, which would take the one failure.
+		doReturn(Optional.of(new ActiveSession(1, 1, "SYNTHETIC", null))).when(this.sessions).check(any(), any());
+		// Only once: the error response takes its timestamp from the same clock.
+		doThrow(new IllegalStateException("synthetic")).doCallRealMethod().when(this.clock).instant();
+
+		assertMatches(get(SESSION_PATH, headers), 500);
 	}
 
 	@Test
