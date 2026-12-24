@@ -11,6 +11,12 @@ public interface AdministrationRepository {
 
 	Optional<AirportSettings> findAirportSettings();
 
+	/**
+	 * Blocks other holders until the current transaction ends, even while no
+	 * settings row exists.
+	 */
+	void lockAirportSettings();
+
 	AirportSettings saveAirportSettings(AirportSettings settings);
 
 	Optional<Customer> findCustomer(long customerId);

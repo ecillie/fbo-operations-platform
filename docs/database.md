@@ -8,6 +8,7 @@ FBO Manager stores everything in one PostgreSQL 18 database for one FBO at one a
 | [`V2__transactional_idempotency.sql`](../backend/src/main/resources/db/migration/V2__transactional_idempotency.sql) | The `idempotency_records` table. |
 | [`V3__application_privileges.sql`](../backend/src/main/resources/db/migration/V3__application_privileges.sql) | Least-privilege grants for the application role. |
 | [`V4__idempotency_expiry_required.sql`](../backend/src/main/resources/db/migration/V4__idempotency_expiry_required.sql) | Requires `expires_at` on ordinary idempotency records. |
+| [`V5__audit_events.sql`](../backend/src/main/resources/db/migration/V5__audit_events.sql) | The append-only `audit_events` table. |
 | [`R__reference_data.sql`](../backend/src/main/resources/db/migration/R__reference_data.sql) | Generic reference catalogs (repeatable migration). |
 
 When the SQL and this document disagree, the SQL is correct and this document should be fixed.
@@ -35,6 +36,7 @@ PostgreSQL was chosen for row-level locking when dispatchers compete for the sam
 | Fuel | `fuel_tanks`, `fuel_inventory_transactions` | Fuel-farm tanks and the append-only ledger of fuel entering or leaving a tank or truck. |
 | Workforce and tasks | `roles`, `workers`, `worker_shifts`, `tasks` | Workers, their scheduled and actual shifts, and the work items that tie together a visit, a service request, a vehicle, and a worker. |
 | Idempotency | `idempotency_records` | Stored command outcomes used to replay retried API commands. |
+| Audit | `audit_events` | Append-only record of security and operational events. It has no foreign keys and is not shown in the ER diagram. |
 
 ## ER diagram
 
@@ -196,9 +198,17 @@ Retention:
 - **Ordinary commands** get `expires_at` at least 24 hours after `completed_at`. `ExpiredIdempotencyRecordCleanup` deletes expired records every hour in batches of 1,000, using the partial index `idempotency_records_expiration_idx`. V4 makes `expires_at` required for these records; the V2 check accepted a `NULL`, because a `NULL` comparison does not fail a `CHECK`.
 - **Inventory commands** must set `fuel_transaction_id` to a ledger entry they produced, and their `expires_at` must be `NULL`. They are kept as long as the ledger is. The foreign key uses `ON DELETE RESTRICT`, and ledger rows cannot be deleted anyway.
 
+## Audit events
+
+`audit_events` stores structured security and operational events, separately from diagnostic logs. Each row has a generated event ID, a UTC time, a category and action, and an outcome (`success`, `failure`, or `denied`). The other columns are optional, because an event raised outside a request or without a signed-in worker cannot fill them: request ID, actor subject and worker ID, provider issuer and subject hash, target type and ID, source network class, changed field names with their before and after values, reason, and safe error code.
+
+- **Append-only.** Trigger `prevent_audit_event_mutation` rejects every `UPDATE`, `DELETE`, and `TRUNCATE`, including the table owner's. V5 also revokes those three privileges from the application role.
+- **No foreign keys.** `actor_worker_id` is not checked against `workers`, so that recording an event never waits on a locked worker row.
+- **Allowlisted values only.** `before_values` and `after_values` hold only explicitly allowlisted fields, never secrets or contact fields. The application is responsible for this; the database checks only that each is a JSON object.
+
 ## Application privileges
 
-V3 grants the running application only what it needs. The application role is created outside the migrations and is passed to Flyway as the `applicationRole` placeholder, so its password never appears in source control or in Flyway history. The application reads the placeholder from `FBO_APPLICATION_DATABASE_ROLE`, or else from `FBO_DATABASE_USERNAME`, and uses `fbo_app` if neither is set.
+V3 grants the running application only what it needs. The application role is created outside the migrations and is passed to Flyway as the `applicationRole` placeholder, so its password never appears in source control or in Flyway history. The application reads the placeholder from `FBO_APPLICATION_DATABASE_ROLE`, or else from `FBO_DATABASE_USERNAME`, and uses `fbo_app` if neither is set. In the local Compose database, [an init script](../backend/postgres-init/01-create-runtime-role.sh) creates the role as `fbo_runtime`, separate from the owner `fbo_app` that runs migrations.
 
 The application role can:
 
@@ -213,7 +223,8 @@ The application role cannot:
 
 - create objects in `public` (`CREATE` on the schema is also revoked from `PUBLIC`);
 - access `flyway_schema_history`;
-- `UPDATE` or `DELETE` rows in `fuel_inventory_transactions`.
+- `UPDATE` or `DELETE` rows in `fuel_inventory_transactions`;
+- `UPDATE`, `DELETE`, or `TRUNCATE` `audit_events`.
 
 ## Reference data and airport data
 
@@ -236,5 +247,6 @@ Airport-specific data is never seeded: airport settings, parking areas and spots
 
 - Visits, service requests, tasks, shifts, and fuel transactions are kept. `RESTRICT` foreign keys stop a referenced row from being deleted. Tables with `is_active` are deactivated instead of deleted.
 - The fuel ledger is permanent and immutable, and so are the idempotency records linked to it.
+- Audit events are never purged.
 - Ordinary idempotency records are deleted by an hourly job after `expires_at`.
 - Formal retention periods have not been set for the MVP.

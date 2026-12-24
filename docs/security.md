@@ -120,7 +120,7 @@ Rate limits are defense in depth, not authorization. Thresholds are initial valu
 - Key rotation supports an overlap of current and next key where the protocol permits. A suspected disclosure triggers immediate rotation and, when relevant, session revocation.
 - Database accounts are separated into migration and application roles, as described in the [backend guide](../backend/README.md#migrations-and-database-identities).
 - Customer contact data, aircraft ownership/operator relationships, worker contact data, schedules, attendance, and identity links are personal or sensitive operational data. Authorization and bounded exports protect them.
-- Diagnostic logs use allowlisted structured fields ([backend guide](../backend/README.md#logging-and-correlation-ids)). They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
+- Diagnostic logs use allowlisted structured fields ([backend guide](../backend/README.md#logging-and-correlation-ids)). The formatter drops message arguments, exception messages, and every field not on the allowlist, and drops the message text of framework and library lines, which keep only exception class names, stack frames, and the SQLSTATE of a database failure. They never contain raw request/response bodies, authorization/cookie headers, OIDC claims, session IDs, secret values, complete database URLs, or unnecessary contact data.
 - Local development and CI use synthetic data only.
 
 ## 7. Security audit events

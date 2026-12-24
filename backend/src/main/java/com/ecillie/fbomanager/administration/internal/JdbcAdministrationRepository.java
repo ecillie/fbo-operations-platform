@@ -38,6 +38,12 @@ public class JdbcAdministrationRepository implements AdministrationRepository {
 				.query(JdbcAdministrationRepository::airportSettings).optional();
 	}
 
+	// An advisory lock, because a row lock cannot cover the first save.
+	@Override
+	public void lockAirportSettings() {
+		this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('airport_settings', 0))").query().listOfRows();
+	}
+
 	@Override
 	public AirportSettings saveAirportSettings(AirportSettings settings) {
 		return this.failures.translate(() -> this.jdbc.sql("""

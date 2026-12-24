@@ -11,7 +11,15 @@ public interface AdministrationService {
 
 	AirportSettings airportSettings(ActorContext actor);
 
-	AirportSettings saveAirportSettings(AirportSettings settings, ActorContext actor);
+	/**
+	 * Saves the airport settings and records the change in the same transaction. A
+	 * refused attempt is recorded too.
+	 *
+	 * @param reason
+	 *            why the settings change: required, stored without leading or
+	 *            trailing whitespace, at most 500 characters
+	 */
+	AirportSettings saveAirportSettings(AirportSettings settings, String reason, ActorContext actor);
 
 	Customer customer(long customerId, ActorContext actor);
 

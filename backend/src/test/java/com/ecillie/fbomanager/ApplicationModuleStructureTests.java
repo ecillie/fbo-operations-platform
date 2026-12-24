@@ -13,7 +13,7 @@ import org.springframework.modulith.core.Violations;
 
 class ApplicationModuleStructureTests {
 
-	private static final Set<String> EXPECTED_MODULES = Set.of("administration", "aircraft", "fleet", "fuel",
+	private static final Set<String> EXPECTED_MODULES = Set.of("administration", "aircraft", "audit", "fleet", "fuel",
 			"operations", "parking", "persistence", "services", "shared", "tasks", "visits", "web", "workforce");
 
 	@Test

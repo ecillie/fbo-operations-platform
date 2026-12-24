@@ -449,7 +449,7 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(5);
+		assertThat(result.migrationsExecuted).isEqualTo(6);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(integer(owner, "SELECT current_setting('server_version_num')::integer / 10000")).isEqualTo(18);
@@ -513,15 +513,16 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(4);
+		assertThat(result.migrationsExecuted).isEqualTo(5);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(names(owner,
 					"SELECT version FROM flyway_schema_history "
 							+ "WHERE success AND version IS NOT NULL ORDER BY installed_rank"))
-					.containsExactly("1", "2", "3", "4");
+					.containsExactly("1", "2", "3", "4", "5");
 			assertThat(bool(owner, "SELECT to_regclass('public.idempotency_records') IS NOT NULL")).isTrue();
+			assertThat(bool(owner, "SELECT to_regclass('public.audit_events') IS NOT NULL")).isTrue();
 			Map<String, String> before = referenceDataSnapshot(owner);
 			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
 			Map<String, String> after = referenceDataSnapshot(owner);
@@ -549,7 +550,43 @@ class PostgreSqlDataAccessIntegrationTests {
 				"--spring.flyway.placeholders.applicationRole=" + POSTGRES.getUsername()});
 
 		assertThat(this.jdbcClient.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class)
-				.single()).isEqualTo(5);
+				.single()).isEqualTo(6);
+	}
+
+	@Test
+	void auditEventsCanBeAddedButNeverChangedOrRemoved() throws Exception {
+		TestDatabase database = createDatabase("audit");
+		flyway(database, false).migrate();
+
+		try (Connection application = database.applicationConnection();
+				Statement statement = application.createStatement()) {
+			assertThat(statement.executeUpdate(
+					"INSERT INTO audit_events (category, action, outcome) VALUES ('MIGRATION', 'APPLY', 'success')"))
+					.isOne();
+			assertThat(statement.executeUpdate("""
+					INSERT INTO audit_events (occurred_at, category, action, outcome, request_id, actor_subject,
+					    actor_worker_id, provider_issuer, provider_subject_hash, target_type, target_id,
+					    source_network_class, changed_fields, before_values, after_values, reason, error_code)
+					VALUES ('2026-08-13T18:03:27Z', 'CONFIGURATION', 'CHANGE', 'denied', 'request-0001',
+					    'synthetic-subject', 1, 'https://issuer.example.com', 'synthetic-hash', 'AIRPORT_SETTINGS',
+					    'KTTN', 'INTERNAL', ARRAY['name'], '{"name": "Before"}', '{"name": "After"}',
+					    'Synthetic reason', 'ACCESS_DENIED')
+					""")).isOne();
+			for (String mutation : List.of("UPDATE audit_events SET reason = 'Rewritten'", "DELETE FROM audit_events",
+					"TRUNCATE audit_events")) {
+				assertThatThrownBy(() -> statement.execute(mutation)).isInstanceOf(SQLException.class)
+						.hasMessageContaining("permission denied");
+			}
+		}
+
+		try (Connection owner = database.ownerConnection(); Statement statement = owner.createStatement()) {
+			for (String mutation : List.of("UPDATE audit_events SET reason = 'Rewritten'", "DELETE FROM audit_events",
+					"TRUNCATE audit_events")) {
+				assertThatThrownBy(() -> statement.execute(mutation)).isInstanceOf(SQLException.class)
+						.hasMessageContaining("Audit events are append-only");
+			}
+			assertThat(integer(owner, "SELECT count(*) FROM audit_events")).isEqualTo(2);
+		}
 	}
 
 	private static String normalizedBaseline() throws Exception {

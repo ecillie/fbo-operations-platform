@@ -65,15 +65,29 @@ jobs:
       - name: Test, format-check, and package
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
 
+      # The service container starts before checkout, so it cannot mount the init script.
+      - name: Create the runtime database role
+        env:
+          PGHOST: 127.0.0.1
+          PGPASSWORD: ci-only-password
+          POSTGRES_USER: fbo_app
+          POSTGRES_DB: fbo_manager
+          FBO_DATABASE_USERNAME: fbo_runtime
+          FBO_DATABASE_PASSWORD: ci-only-runtime-password
+        run: ./postgres-init/01-create-runtime-role.sh
+
       - name: Migrate smoke-test database
         env:
-          FBO_DATABASE_PASSWORD: ci-only-password
+          FBO_MIGRATION_DATABASE_USERNAME: fbo_app
+          FBO_MIGRATION_DATABASE_PASSWORD: ci-only-password
+          FBO_APPLICATION_DATABASE_ROLE: fbo_runtime
           SPRING_PROFILES_ACTIVE: migrate
         run: java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
 
       - name: Smoke-test private health probes
         env:
-          FBO_DATABASE_PASSWORD: ci-only-password
+          FBO_DATABASE_USERNAME: fbo_runtime
+          FBO_DATABASE_PASSWORD: ci-only-runtime-password
         run: |
           set -euo pipefail
 
