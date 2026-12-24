@@ -22,6 +22,7 @@ import com.ecillie.fbomanager.workforce.WorkforceService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -186,6 +187,12 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 					Map.of("workerId", Long.toString(workerId)));
 		}
 		return worker;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<Worker> lockWorkerIfPresent(long workerId) {
+		return this.repository.lockWorker(workerId);
 	}
 
 	private IdempotentResult<WorkerShift> execute(String operation, Object command, ActorContext actor,

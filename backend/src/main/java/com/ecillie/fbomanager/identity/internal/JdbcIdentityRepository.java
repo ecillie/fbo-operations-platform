@@ -1,0 +1,88 @@
+package com.ecillie.fbomanager.identity.internal;
+
+import com.ecillie.fbomanager.identity.IdentityModels.IdentityLink;
+import com.ecillie.fbomanager.persistence.JdbcRows;
+import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+public class JdbcIdentityRepository implements IdentityRepository {
+
+	private static final String COLUMNS = "worker_identity_id, worker_id, issuer, subject, disabled_at, last_authenticated_at, created_at, updated_at";
+
+	private final JdbcClient jdbc;
+	private final PersistenceExceptionMapper failures;
+
+	public JdbcIdentityRepository(JdbcClient jdbc, PersistenceExceptionMapper failures) {
+		this.jdbc = jdbc;
+		this.failures = failures;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public IdentityLink insert(String issuer, String subject, long workerId) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				INSERT INTO worker_identities (worker_id, issuer, subject)
+				VALUES (:worker, :issuer, :subject) RETURNING %s
+				""".formatted(COLUMNS)).param("worker", workerId).param("issuer", issuer).param("subject", subject)
+				.query(JdbcIdentityRepository::link).single());
+	}
+
+	@Override
+	public Optional<IdentityLink> find(long workerIdentityId) {
+		return this.jdbc.sql("SELECT " + COLUMNS + " FROM worker_identities WHERE worker_identity_id = :id")
+				.param("id", workerIdentityId).query(JdbcIdentityRepository::link).optional();
+	}
+
+	@Override
+	public Optional<IdentityLink> findEnabled(String issuer, String subject) {
+		return this.jdbc.sql("SELECT " + COLUMNS
+				+ " FROM worker_identities WHERE issuer = :issuer AND subject = :subject AND disabled_at IS NULL")
+				.param("issuer", issuer).param("subject", subject).query(JdbcIdentityRepository::link).optional();
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<IdentityLink> disable(long workerIdentityId, Instant at) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				UPDATE worker_identities SET disabled_at = :at
+				WHERE worker_identity_id = :id AND disabled_at IS NULL RETURNING %s
+				""".formatted(COLUMNS)).param("at", at.atOffset(ZoneOffset.UTC)).param("id", workerIdentityId)
+				.query(JdbcIdentityRepository::link).optional());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordAuthentication(String issuer, String subject, Instant at) {
+		this.failures.translate(() -> this.jdbc.sql("""
+				UPDATE worker_identities SET last_authenticated_at = :at
+				WHERE issuer = :issuer AND subject = :subject AND disabled_at IS NULL
+				""").param("at", at.atOffset(ZoneOffset.UTC)).param("issuer", issuer).param("subject", subject)
+				.update());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<Long> revokeSessions(long workerId, Instant at) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				UPDATE application_sessions SET revoked_at = :at
+				WHERE worker_id = :worker AND revoked_at IS NULL RETURNING application_session_id
+				""").param("at", at.atOffset(ZoneOffset.UTC)).param("worker", workerId).query(Long.class).list()
+				.stream().sorted().toList());
+	}
+
+	private static IdentityLink link(ResultSet row, int ignored) throws SQLException {
+		return new IdentityLink(row.getLong("worker_identity_id"), row.getLong("worker_id"), row.getString("issuer"),
+				row.getString("subject"), JdbcRows.instant(row, "disabled_at"),
+				JdbcRows.instant(row, "last_authenticated_at"), JdbcRows.audit(row));
+	}
+}
