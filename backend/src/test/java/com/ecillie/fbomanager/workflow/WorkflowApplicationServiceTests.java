@@ -194,8 +194,8 @@ class WorkflowApplicationServiceTests {
 		});
 
 		var result = service
-				.transfer(new Transfer("Main Tank", "TRUCK_1", quantity("25.000"), "US_GALLON", 40L, NOW, "Load truck"),
-						actor(Capability.FUEL_WRITE), KEY)
+				.transfer(new Transfer("Main Tank", "TRUCK_1", quantity("25.000"), "US_GALLON", NOW, "Load truck"),
+						new ActorContext("workflow-unit-actor", Set.of(Capability.FUEL_WRITE), 40L), KEY)
 				.value();
 
 		assertThat(result.tankEntry().quantityDelta()).isEqualTo(quantity("-25.000"));
