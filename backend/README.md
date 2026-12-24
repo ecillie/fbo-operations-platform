@@ -247,6 +247,14 @@ Run these from `backend/` with JDK 25 active:
 
 The packaged application is `target/fbo-manager-0.0.1-SNAPSHOT.jar`.
 
+CI also lints the API contract, [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml), with the rules in [`redocly.yaml`](../redocly.yaml). To run the same lint, which needs Docker and no installed Redocly CLI:
+
+```bash
+docker run --rm --network none -v "$(git rev-parse --show-toplevel):/spec:ro" \
+  redocly/cli:2.99.0@sha256:6f343e8c70bb5a1419abe420ab89f83d644acfbadd9a87ac90fb0699f5ec121b \
+  lint contracts/openapi/v1.yaml
+```
+
 ## Ports and health
 
 All default bindings are loopback-only for local development.
