@@ -29,7 +29,9 @@ class AuditEventTests {
 						Map.entry(AuditCategory.CONFIGURATION, List.of(AuditAction.CONFIGURATION_CHANGE)),
 						Map.entry(AuditCategory.MIGRATION, List.of(AuditAction.MIGRATION_APPLY)),
 						Map.entry(AuditCategory.SECURITY, List.of(AuditAction.IDENTITY_LINK,
-								AuditAction.IDENTITY_DISABLE, AuditAction.ADMINISTRATOR_BOOTSTRAP)));
+								AuditAction.IDENTITY_DISABLE, AuditAction.ADMINISTRATOR_BOOTSTRAP,
+								AuditAction.WORKER_CREATE, AuditAction.WORKER_ROLE_CHANGE, AuditAction.WORKER_ACTIVATE,
+								AuditAction.WORKER_DEACTIVATE, AuditAction.ROLE_CREATE, AuditAction.ROLE_CHANGE)));
 		assertThat(AuditOutcome.values()).extracting(AuditOutcome::code).containsExactly("success", "failure",
 				"denied");
 	}

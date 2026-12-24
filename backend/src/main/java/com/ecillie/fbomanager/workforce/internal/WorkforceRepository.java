@@ -15,6 +15,14 @@ public interface WorkforceRepository extends WorkforceQueries {
 
 	Role saveRole(Role role);
 
+	/**
+	 * Inserts the role, or returns empty and changes nothing when the name is
+	 * taken.
+	 */
+	Optional<Role> insertRole(Role role);
+
+	Optional<Role> lockRole(String name);
+
 	Worker saveWorker(Worker worker);
 
 	WorkerShift saveShift(WorkerShift shift);

@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.workforce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
@@ -9,6 +10,8 @@ import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Role;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,6 +139,91 @@ class WorkforceSecurityIntegrationTests {
 		assertThat(stored()).isEqualTo("OPERATOR:true:Synthetic");
 	}
 
+	@Test
+	void eachAdministrationChangeLeavesASecurityRecord() {
+		ActorContext actor = securityAdministrator("auditor-" + UUID.randomUUID());
+		String name = "Role " + UUID.randomUUID();
+
+		this.workforce.saveRole(new Role(name, null, null), "new role", actor);
+		this.workforce.saveRole(new Role(name, "changed", null), "  reword  ", actor);
+		Worker created = this.workforce.saveWorker(newWorker(), "new hire", actor);
+		this.worker = created;
+		save("DISPATCHER", true, "Synthetic", "promotion", actor);
+		save("DISPATCHER", false, "Synthetic", "leaver", actor);
+		save("OPERATOR", true, "Synthetic", "returner", actor);
+
+		String id = Long.toString(created.workerId());
+		String active = "{\"active\": \"true\"}";
+		String inactive = "{\"active\": \"false\"}";
+		String operator = "{\"roleName\": \"OPERATOR\"}";
+		String dispatcher = "{\"roleName\": \"DISPATCHER\"}";
+		assertThat(events(actor)).allSatisfy(
+				event -> assertThat(event).containsEntry("category", "SECURITY").containsEntry("outcome", "success"))
+				.extracting(event -> event.get("action"), event -> event.get("target_type"),
+						event -> event.get("target_id"), event -> event.get("reason"), event -> event.get("before"),
+						event -> event.get("after"))
+				.containsExactly(
+						tuple("ROLE_CREATE", "ROLE", name, "new role", null,
+								"{\"roleName\": \"" + name + "\", \"description\": null}"),
+						tuple("ROLE_CHANGE", "ROLE", name, "reword",
+								"{\"roleName\": \"" + name + "\", \"description\": null}",
+								"{\"roleName\": \"" + name + "\", \"description\": \"changed\"}"),
+						tuple("WORKER_CREATE", "WORKER", id, "new hire", null,
+								"{\"active\": \"true\", \"roleName\": \"OPERATOR\"}"),
+						tuple("WORKER_ROLE_CHANGE", "WORKER", id, "promotion", operator, dispatcher),
+						tuple("WORKER_DEACTIVATE", "WORKER", id, "leaver", active, inactive),
+						tuple("WORKER_ROLE_CHANGE", "WORKER", id, "returner", dispatcher, operator),
+						tuple("WORKER_ACTIVATE", "WORKER", id, "returner", inactive, active));
+	}
+
+	@Test
+	void anOrdinaryProfileEditWritesNoSecurityRecord() {
+		ActorContext actor = securityAdministrator("editor-" + UUID.randomUUID());
+
+		save("OPERATOR", true, "Renamed", "typo", actor);
+
+		assertThat(events(actor)).isEmpty();
+	}
+
+	@Test
+	void aChangeWhoseAuditRecordCannotBeStoredDoesNotHappen() {
+		// ActorContext accepts surrounding space; the audit_events table does not.
+		ActorContext padded = securityAdministrator(" padded ");
+		Worker created = newWorker();
+		String name = "Role " + UUID.randomUUID();
+		String unstored = "Role " + UUID.randomUUID();
+		this.workforce.saveRole(new Role(name, "original", null), "x", securityAdministrator());
+
+		assertThatThrownBy(() -> this.workforce.saveWorker(created, "x", padded))
+				.isInstanceOf(DomainValidationException.class);
+		assertThatThrownBy(() -> this.workforce.saveRole(new Role(unstored, "new", null), "x", padded))
+				.isInstanceOf(DomainValidationException.class);
+		assertThatThrownBy(() -> this.workforce.saveRole(new Role(name, "changed", null), "x", padded))
+				.isInstanceOf(DomainValidationException.class);
+		assertThatThrownBy(() -> save("DISPATCHER", true, "Synthetic", "x", padded))
+				.isInstanceOf(DomainValidationException.class);
+		assertThatThrownBy(() -> save("OPERATOR", false, "Synthetic", "x", padded))
+				.isInstanceOf(DomainValidationException.class);
+		assertThat(stored()).isEqualTo("OPERATOR:true:Synthetic");
+
+		save("OPERATOR", false, "Synthetic", "leaver", securityAdministrator());
+		assertThatThrownBy(() -> save("OPERATOR", true, "Synthetic", "x", padded))
+				.isInstanceOf(DomainValidationException.class);
+
+		assertThat(stored()).isEqualTo("OPERATOR:false:Synthetic");
+		assertThat(count("workers WHERE email = :value", created.email())).isZero();
+		assertThat(count("roles WHERE name = :value", unstored)).isZero();
+		assertThat(description(name)).isEqualTo("original");
+	}
+
+	private List<Map<String, Object>> events(ActorContext actor) {
+		return this.jdbc.sql("""
+				SELECT category, action, outcome, target_type, target_id, reason,
+				    before_values::text AS before, after_values::text AS after
+				FROM audit_events WHERE actor_subject = :subject ORDER BY audit_event_id
+				""").param("subject", actor.subject()).query().listOfRows();
+	}
+
 	private static Worker newWorker() {
 		return new Worker(null, "OPERATOR", "Synthetic", "Worker", null, UUID.randomUUID() + "@example.test", true,
 				null);
@@ -151,8 +239,11 @@ class WorkforceSecurityIntegrationTests {
 	}
 
 	private static ActorContext securityAdministrator() {
-		return new ActorContext("security-administrator",
-				Set.of(Capability.WORKFORCE_WRITE, Capability.SECURITY_WRITE));
+		return securityAdministrator("security-administrator");
+	}
+
+	private static ActorContext securityAdministrator(String subject) {
+		return new ActorContext(subject, Set.of(Capability.WORKFORCE_WRITE, Capability.SECURITY_WRITE));
 	}
 
 	private String stored() {

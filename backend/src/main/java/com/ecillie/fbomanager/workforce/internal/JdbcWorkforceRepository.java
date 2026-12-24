@@ -50,9 +50,26 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 				INSERT INTO roles (name, description) VALUES (:name, :description)
 				ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description
 				RETURNING name, description, created_at, updated_at
-				""").param("name", role.name()).param("description", role.description()).query(
-				(row, ignored) -> new Role(row.getString("name"), row.getString("description"), JdbcRows.audit(row)))
-				.single());
+					""").param("name", role.name()).param("description", role.description())
+				.query(JdbcWorkforceRepository::role).single());
+	}
+
+	@Override
+	public Optional<Role> insertRole(Role role) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				INSERT INTO roles (name, description) VALUES (:name, :description)
+				ON CONFLICT (name) DO NOTHING
+				RETURNING name, description, created_at, updated_at
+				""").param("name", role.name()).param("description", role.description())
+				.query(JdbcWorkforceRepository::role).optional());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<Role> lockRole(String name) {
+		return this.failures.translate(() -> this.jdbc
+				.sql("SELECT name, description, created_at, updated_at FROM roles WHERE name = :name FOR UPDATE")
+				.param("name", name).query(JdbcWorkforceRepository::role).optional());
 	}
 
 	@Override
@@ -235,6 +252,10 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 			params.put("name", "%" + filter.nameContains() + "%");
 		}
 		return new QueryParts(predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates), params);
+	}
+
+	private static Role role(ResultSet row, int ignored) throws SQLException {
+		return new Role(row.getString("name"), row.getString("description"), JdbcRows.audit(row));
 	}
 
 	private static Worker worker(ResultSet row, int ignored) throws SQLException {
