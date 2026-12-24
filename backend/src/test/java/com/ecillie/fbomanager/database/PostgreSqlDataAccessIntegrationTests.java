@@ -449,7 +449,7 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(6);
+		assertThat(result.migrationsExecuted).isEqualTo(7);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(integer(owner, "SELECT current_setting('server_version_num')::integer / 10000")).isEqualTo(18);
@@ -513,16 +513,18 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(5);
+		assertThat(result.migrationsExecuted).isEqualTo(6);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(names(owner,
 					"SELECT version FROM flyway_schema_history "
 							+ "WHERE success AND version IS NOT NULL ORDER BY installed_rank"))
-					.containsExactly("1", "2", "3", "4", "5");
+					.containsExactly("1", "2", "3", "4", "5", "6");
 			assertThat(bool(owner, "SELECT to_regclass('public.idempotency_records') IS NOT NULL")).isTrue();
 			assertThat(bool(owner, "SELECT to_regclass('public.audit_events') IS NOT NULL")).isTrue();
+			assertThat(bool(owner, "SELECT to_regclass('public.worker_identities') IS NOT NULL")).isTrue();
+			assertThat(bool(owner, "SELECT to_regclass('public.application_sessions') IS NOT NULL")).isTrue();
 			Map<String, String> before = referenceDataSnapshot(owner);
 			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
 			Map<String, String> after = referenceDataSnapshot(owner);
@@ -550,7 +552,7 @@ class PostgreSqlDataAccessIntegrationTests {
 				"--spring.flyway.placeholders.applicationRole=" + POSTGRES.getUsername()});
 
 		assertThat(this.jdbcClient.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class)
-				.single()).isEqualTo(6);
+				.single()).isEqualTo(7);
 	}
 
 	@Test
@@ -586,6 +588,51 @@ class PostgreSqlDataAccessIntegrationTests {
 						.hasMessageContaining("Audit events are append-only");
 			}
 			assertThat(integer(owner, "SELECT count(*) FROM audit_events")).isEqualTo(2);
+		}
+	}
+
+	@Test
+	void identityLinksAndSessionsNeedAnExistingWorkerAndUniqueKeys() throws Exception {
+		TestDatabase database = createDatabase("identity");
+		flyway(database, false).migrate();
+
+		try (Connection application = database.applicationConnection();
+				Statement statement = application.createStatement()) {
+			long workerId = ((Number) scalar(application, """
+					INSERT INTO workers (role_name, first_name, last_name)
+					VALUES ('OPERATOR', 'Synthetic', 'Worker') RETURNING worker_id
+					""")).longValue();
+			String link = "INSERT INTO worker_identities (worker_id, issuer, subject) "
+					+ "VALUES (%d, 'https://issuer.example.com', '%s')";
+			String session = "INSERT INTO application_sessions (worker_id, session_hash, csrf_hash, "
+					+ "absolute_expires_at) VALUES (%d, '%s', 'synthetic-csrf-hash', now() + INTERVAL '12 hours')";
+
+			assertThat(statement.executeUpdate(link.formatted(workerId, "synthetic-subject"))).isOne();
+			assertThatThrownBy(() -> statement.execute(link.formatted(workerId, "synthetic-subject")))
+					.hasMessageContaining("worker_identities_issuer_subject_uq");
+			assertThatThrownBy(() -> statement.execute(link.formatted(workerId + 1, "other-subject")))
+					.hasMessageContaining("worker_identities_worker_fk");
+
+			assertThat(statement.executeUpdate(session.formatted(workerId, "synthetic-session-hash"))).isOne();
+			assertThatThrownBy(() -> statement.execute(session.formatted(workerId, "synthetic-session-hash")))
+					.hasMessageContaining("application_sessions_session_hash_uq");
+			assertThatThrownBy(() -> statement.execute(session.formatted(workerId + 1, "other-session-hash")))
+					.hasMessageContaining("application_sessions_worker_fk");
+			assertThat(bool(application, """
+					SELECT issued_at IS NOT NULL AND created_at IS NOT NULL AND last_used_at IS NOT NULL
+					    AND revoked_at IS NULL AND NOT rotation_required
+					FROM application_sessions
+					""")).isTrue();
+
+			for (String table : List.of("worker_identities", "application_sessions")) {
+				assertThat(integer(application, "SELECT count(*) FROM " + table)).isOne();
+				assertThat(statement.executeUpdate("UPDATE " + table + " SET worker_id = worker_id")).isOne();
+				assertThatThrownBy(() -> statement.execute("ALTER TABLE " + table + " ADD COLUMN forbidden integer"))
+						.hasMessageContaining("must be owner");
+				assertThatThrownBy(() -> statement.execute("DROP TABLE " + table))
+						.hasMessageContaining("must be owner");
+				assertThat(statement.executeUpdate("DELETE FROM " + table)).isOne();
+			}
 		}
 	}
 
