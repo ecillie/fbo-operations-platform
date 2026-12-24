@@ -96,7 +96,8 @@ paths:
       tags: [Administration]
       summary: Read the airport settings
       description: >-
-        Needs the ADMINISTRATION_READ capability, which only the ADMINISTRATOR role has. No CSRF token is needed.
+        Needs the ADMINISTRATION_READ capability, which only the ADMINISTRATOR role is seeded with. No CSRF token is
+        needed.
       parameters:
         - $ref: '#/components/parameters/RequestId'
       responses:
@@ -578,7 +579,9 @@ components:
             OPERATOR or VIEWER.
         capabilities:
           type: array
-          description: In the order of the Capability enum. Empty for every role except ADMINISTRATOR.
+          description: >-
+            The capabilities of the worker's current role, in the order of the Capability enum. SECURITY_WRITE,
+            FUEL_ADJUST and TASKS_EXECUTE are enforced by the server and never listed.
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Capability'
