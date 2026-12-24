@@ -32,6 +32,7 @@
 		<eclipse-formatter.version>4.40</eclipse-formatter.version>
 		<spring-modulith.version>2.1.0</spring-modulith.version>
 		<spotless-maven-plugin.version>3.9.0</spotless-maven-plugin.version>
+		<swagger-request-validator.version>2.46.1</swagger-request-validator.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -123,6 +124,12 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.atlassian.oai</groupId>
+			<artifactId>swagger-request-validator-core</artifactId>
+			<version>${swagger-request-validator.version}</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
