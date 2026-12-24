@@ -217,11 +217,11 @@ class SignInIntegrationTests {
 	}
 
 	@Test
-	void otherPathsStayReachableWithoutASession() throws Exception {
-		assertThat(this.browser.get("/api/v1/nothing-here").statusCode()).isEqualTo(404);
-		assertThat(this.browser.get("/login").statusCode()).isEqualTo(404);
-		assertThat(this.browser.get("/oauth2/authorization/fbo").statusCode()).isEqualTo(404);
+	void theFrameworksOwnSignInPathsNeedASession() throws Exception {
+		assertThat(this.browser.get("/login").statusCode()).isEqualTo(401);
+		assertThat(this.browser.get("/oauth2/authorization/fbo").statusCode()).isEqualTo(401);
 		assertThat(this.browser.cookies).isEmpty();
+		assertThat(this.httpSessions.created).hasValue(0);
 	}
 
 	/** The callback as the provider sends it, without the host it names. */

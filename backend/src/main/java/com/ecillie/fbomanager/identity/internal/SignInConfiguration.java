@@ -1,6 +1,7 @@
 package com.ecillie.fbomanager.identity.internal;
 
 import com.ecillie.fbomanager.shared.AuthenticationProperties;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,17 +39,18 @@ import org.springframework.security.oauth2.core.http.converter.OAuth2AccessToken
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.function.SingletonSupplier;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Signs workers in at the OIDC provider with the authorization code flow and
- * PKCE. Spring Security runs the protocol; the session is this module's own, so
- * nothing here uses an HTTP session or keeps a provider token.
+ * Requires a session for every request, and signs workers in at the OIDC
+ * provider with the authorization code flow and PKCE. Spring Security runs the
+ * protocol; the session is this module's own, so nothing here uses an HTTP
+ * session or keeps a provider token.
  *
  * <p>
  * Its collaborators are not beans: Spring Boot would register the filters for
@@ -59,6 +61,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 class SignInConfiguration {
 
 	private static final String LOGIN_PATH = "/auth/login";
+	private static final String HEALTH_PATHS = "/actuator/health/**";
 	private static final String REGISTRATION_ID = "fbo";
 
 	private static final Duration PROVIDER_CONNECT_TIMEOUT = Duration.ofSeconds(5);
@@ -66,20 +69,28 @@ class SignInConfiguration {
 
 	@Bean
 	SecurityFilterChain signInFilterChain(HttpSecurity http, AuthenticationProperties authentication,
-			SignInService signIns, Clock clock,
+			SignInService signIns, SessionService sessions, Clock clock,
 			@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
 		String callbackPath = authentication.oidc().redirectUri().getPath();
 		RequestMatcher login = get(LOGIN_PATH);
 		RequestMatcher callback = get(callbackPath);
+		// The chain also serves the management port, the only one that has these paths.
+		RequestMatcher health = PathPatternRequestMatcher.withDefaults().matcher(HEALTH_PATHS);
 		ClientRegistrationRepository registrations = registrations(authentication.oidc());
 		SignInResponses responses = new SignInResponses(signIns, exceptionResolver, callback);
 		Filter rejectOnError = responses::rejectOnError;
-		return http.securityMatcher(new OrRequestMatcher(login, callback)).csrf(AbstractHttpConfigurer::disable)
-				.logout(AbstractHttpConfigurer::disable)
+		SessionAuthenticationFilter sessionAuthentication = new SessionAuthenticationFilter(sessions, exceptionResolver,
+				health);
+		return http
+				// The login and callback paths are answered before these rules apply.
+				.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+						.requestMatchers(health).permitAll().anyRequest().authenticated())
+				.exceptionHandling(failures -> failures.authenticationEntryPoint(sessionAuthentication::refuse))
+				.csrf(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable)
 				// ApiSecurityHeadersFilter sets them on every response.
 				.headers(AbstractHttpConfigurer::disable)
 				.sessionManagement(
-						sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+						management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.oauth2Login(oauth -> oauth.clientRegistrationRepository(registrations)
 						.authorizedClientRepository(new DiscardedTokens())
 						// Turns off the generated login page.
@@ -99,7 +110,9 @@ class SignInConfiguration {
 								return filter;
 							}
 						}))
-				.addFilterBefore(rejectOnError, OAuth2LoginAuthenticationFilter.class).build();
+				.addFilterBefore(rejectOnError, OAuth2LoginAuthenticationFilter.class)
+				// After the sign-in filters, so that a sign-in ignores an earlier session.
+				.addFilterBefore(sessionAuthentication, AnonymousAuthenticationFilter.class).build();
 	}
 
 	private static RequestMatcher get(String path) {

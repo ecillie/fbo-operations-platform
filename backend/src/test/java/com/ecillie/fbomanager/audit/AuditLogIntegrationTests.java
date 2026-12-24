@@ -196,6 +196,19 @@ class AuditLogIntegrationTests {
 						.containsEntry("reason", "correction").containsEntry("error_code", "NOT_ALLOWED"));
 	}
 
+	@Test
+	void aWorkerActorIsRecordedWhateverWorkerTheEventNames() {
+		String id = UUID.randomUUID().toString();
+		ActorContext worker = new ActorContext("worker:9", Set.of(), 9L);
+		AuditEvent namesAnother = new AuditEvent(AuditAction.CONFIGURATION_CHANGE, AuditOutcome.SUCCESS, OCCURRED_AT,
+				42L, null, null, "CUSTOMER", id, null, List.of(), Map.of(), Map.of(), null, null);
+
+		inTransaction(status -> this.auditLog.record(worker, namesAnother));
+		this.auditLog.recordDenial(worker, denial(id));
+
+		assertThat(events(id)).hasSize(2).allSatisfy(row -> assertThat(row).containsEntry("actor_worker_id", 9L));
+	}
+
 	@ParameterizedTest
 	@EnumSource(names = {"IDENTITY_LINK", "IDENTITY_DISABLE", "ADMINISTRATOR_BOOTSTRAP"})
 	void storesEachSecurityActionUnderTheSecurityCategory(AuditAction action) {

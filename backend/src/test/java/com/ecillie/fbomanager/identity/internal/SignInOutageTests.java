@@ -48,10 +48,29 @@ class SignInOutageTests {
 		assertThat(output).contains("A denial audit event was not confirmed as stored");
 	}
 
+	@Test
+	void aSessionThatCannotBeCheckedIsNotReportedAsMissing(CapturedOutput output) throws Exception {
+		String value = "x".repeat(43);
+
+		HttpResponse<String> response = send(
+				request("/api/v1/nothing-here").header("Cookie", "__Host-fbo_session=" + value));
+
+		assertThat(response.statusCode()).isEqualTo(503);
+		assertThat(response.body()).contains("\"code\":\"AUTHENTICATION_UNAVAILABLE\"", "\"retryable\":true");
+		assertThat(output).contains("A session could not be checked").doesNotContain(value);
+	}
+
 	private HttpResponse<String> get(String path) throws Exception {
+		return send(request(path));
+	}
+
+	private HttpRequest.Builder request(String path) {
+		return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port + path));
+	}
+
+	private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
 		try (var client = HttpClient.newHttpClient()) {
-			return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port + path)).build(),
-					HttpResponse.BodyHandlers.ofString());
+			return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
 		}
 	}
 }

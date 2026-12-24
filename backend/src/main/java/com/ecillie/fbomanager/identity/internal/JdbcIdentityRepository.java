@@ -29,12 +29,12 @@ public class JdbcIdentityRepository implements IdentityRepository {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public IdentityLink insert(String issuer, String subject, long workerId) {
+	public IdentityLink insert(String issuer, String subject, long workerId, Long actingWorkerId) {
 		return this.failures.translate(() -> this.jdbc.sql("""
-				INSERT INTO worker_identities (worker_id, issuer, subject)
-				VALUES (:worker, :issuer, :subject) RETURNING %s
+				INSERT INTO worker_identities (worker_id, issuer, subject, updated_by_worker_id)
+				VALUES (:worker, :issuer, :subject, :actor) RETURNING %s
 				""".formatted(COLUMNS)).param("worker", workerId).param("issuer", issuer).param("subject", subject)
-				.query(JdbcIdentityRepository::link).single());
+				.param("actor", actingWorkerId).query(JdbcIdentityRepository::link).single());
 	}
 
 	@Override
@@ -52,12 +52,12 @@ public class JdbcIdentityRepository implements IdentityRepository {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Optional<IdentityLink> disable(long workerIdentityId, Instant at) {
+	public Optional<IdentityLink> disable(long workerIdentityId, Instant at, Long actingWorkerId) {
 		return this.failures.translate(() -> this.jdbc.sql("""
-				UPDATE worker_identities SET disabled_at = :at
+				UPDATE worker_identities SET disabled_at = :at, updated_by_worker_id = :actor
 				WHERE worker_identity_id = :id AND disabled_at IS NULL RETURNING %s
 				""".formatted(COLUMNS)).param("at", at.atOffset(ZoneOffset.UTC)).param("id", workerIdentityId)
-				.query(JdbcIdentityRepository::link).optional());
+				.param("actor", actingWorkerId).query(JdbcIdentityRepository::link).optional());
 	}
 
 	@Override

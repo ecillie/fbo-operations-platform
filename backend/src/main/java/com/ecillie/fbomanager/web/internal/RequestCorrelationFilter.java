@@ -79,6 +79,10 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
 		long durationMs = Math.max(0, (System.nanoTime() - startedAt) / 1_000_000);
 		var logEvent = status < HttpServletResponse.SC_INTERNAL_SERVER_ERROR ? LOGGER.atInfo() : LOGGER.atWarn();
 
+		Object workerId = request.getAttribute(ApiConstants.WORKER_ID_ATTRIBUTE);
+		if (workerId != null) {
+			logEvent = logEvent.addKeyValue("workerId", workerId);
+		}
 		logEvent.addKeyValue("event", "http.request.completed")
 				.addKeyValue("httpMethod", safeHttpMethod(request.getMethod())).addKeyValue("route", route)
 				.addKeyValue("status", status).addKeyValue("durationMs", durationMs)

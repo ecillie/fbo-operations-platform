@@ -16,8 +16,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** The browser and the database rows that the sign-in tests share. */
-final class SignInFixture {
+/**
+ * The browser and the database rows that tests with a signed-in worker share.
+ */
+public final class SignInFixture {
 
 	static final String CALLBACK_PATH = "/login/oauth2/code/fbo";
 
@@ -28,12 +30,12 @@ final class SignInFixture {
 	private SignInFixture() {
 	}
 
-	static PostgreSQLContainer postgres() {
+	public static PostgreSQLContainer postgres() {
 		return new PostgreSQLContainer(POSTGRES_IMAGE).withDatabaseName("fbo_manager_test")
 				.withUsername("fbo_sign_in_test").withPassword("sign-in-test-password");
 	}
 
-	static void register(DynamicPropertyRegistry registry, PostgreSQLContainer postgres) {
+	public static void register(DynamicPropertyRegistry registry, PostgreSQLContainer postgres) {
 		for (String prefix : List.of("fbo.database.", "spring.datasource.")) {
 			registry.add(prefix + "url", postgres::getJdbcUrl);
 			registry.add(prefix + "username", postgres::getUsername);
@@ -46,11 +48,20 @@ final class SignInFixture {
 	}
 
 	static long worker(JdbcClient jdbc) {
-		jdbc.sql("INSERT INTO roles (name) VALUES ('Line Technician') ON CONFLICT DO NOTHING").update();
+		return worker(jdbc, "Line Technician");
+	}
+
+	static long worker(JdbcClient jdbc, String role) {
+		jdbc.sql("INSERT INTO roles (name) VALUES (:role) ON CONFLICT DO NOTHING").param("role", role).update();
 		return jdbc.sql("""
 				INSERT INTO workers (role_name, first_name, last_name, email)
-				VALUES ('Line Technician', 'Synthetic', 'Worker', :email) RETURNING worker_id
-				""").param("email", UUID.randomUUID() + "@example.test").query(Long.class).single();
+				VALUES (:role, 'Synthetic', 'Worker', :email) RETURNING worker_id
+				""").param("role", role).param("email", UUID.randomUUID() + "@example.test").query(Long.class).single();
+	}
+
+	/** The Cookie header of a new worker's new session. */
+	public static String sessionCookie(JdbcClient jdbc, SessionService sessions) {
+		return BrowserCookies.SESSION + "=" + sessions.create(worker(jdbc), null).value();
 	}
 
 	static void link(JdbcClient jdbc, String issuer, String subject, long workerId) {

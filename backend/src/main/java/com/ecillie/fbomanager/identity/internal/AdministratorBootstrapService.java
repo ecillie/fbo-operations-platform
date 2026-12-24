@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Profile("admin-bootstrap")
 public class AdministratorBootstrapService {
 
-	private static final String ROLE = "ADMINISTRATOR";
+	static final String ROLE = "ADMINISTRATOR";
 	private static final String REASON = "administrator bootstrap";
 
 	private static final ActorContext ACTOR = new ActorContext("system:admin-bootstrap",

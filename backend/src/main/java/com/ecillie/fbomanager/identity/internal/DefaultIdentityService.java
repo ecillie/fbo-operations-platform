@@ -62,7 +62,7 @@ public class DefaultIdentityService implements IdentityService {
 		}
 		this.workers.lockActiveWorker(workerId);
 		return DomainFailures.translate(CONFLICT, () -> {
-			IdentityLink link = this.repository.insert(issuer, subject, workerId);
+			IdentityLink link = this.repository.insert(issuer, subject, workerId, actor.workerId());
 			this.auditLog.record(actor, identityChanged(AuditAction.IDENTITY_LINK, link, "workerId",
 					Long.toString(workerId), statedReason));
 			return link;
@@ -82,7 +82,7 @@ public class DefaultIdentityService implements IdentityService {
 		this.workers.lockWorkerIfPresent(workerId);
 		return DomainFailures.translate(CONFLICT, () -> {
 			Instant now = this.clock.instant();
-			IdentityLink link = this.repository.disable(workerIdentityId, now)
+			IdentityLink link = this.repository.disable(workerIdentityId, now, actor.workerId())
 					.orElseThrow(() -> new DomainConflictException("IDENTITY_ALREADY_DISABLED",
 							"The identity link is already disabled."));
 			this.auditLog.record(actor, identityChanged(AuditAction.IDENTITY_DISABLE, link, "disabledAt",

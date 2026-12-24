@@ -7,14 +7,23 @@ import java.util.Optional;
 
 public interface IdentityRepository {
 
-	IdentityLink insert(String issuer, String subject, long workerId);
+	/**
+	 * @param actingWorkerId
+	 *            the worker making the change, or null when no worker is
+	 */
+	IdentityLink insert(String issuer, String subject, long workerId, Long actingWorkerId);
 
 	Optional<IdentityLink> find(long workerIdentityId);
 
 	Optional<IdentityLink> findEnabled(String issuer, String subject);
 
-	/** Empty when the link is already disabled. */
-	Optional<IdentityLink> disable(long workerIdentityId, Instant at);
+	/**
+	 * Empty when the link is already disabled.
+	 *
+	 * @param actingWorkerId
+	 *            as for {@link #insert}
+	 */
+	Optional<IdentityLink> disable(long workerIdentityId, Instant at, Long actingWorkerId);
 
 	void recordAuthentication(String issuer, String subject, Instant at);
 
