@@ -154,6 +154,15 @@ public class SessionService {
 		});
 	}
 
+	/**
+	 * A one-way fingerprint of a provider subject, for audit events. It changes
+	 * with the current key.
+	 */
+	public String subjectHash(String issuer, String subject) {
+		// A URI holds no newline, so no other pair gives the same text.
+		return hash("subject", issuer + "\n" + subject, this.currentKey);
+	}
+
 	private void revokeAndRecord(long sessionId, Instant at, String reason, String sourceNetworkClass) {
 		this.repository.revokeSession(sessionId, at).ifPresent(
 				workerId -> record(AuditAction.SESSION_REVOKE, workerId, sessionId, at, reason, sourceNetworkClass));
