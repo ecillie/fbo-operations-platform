@@ -247,6 +247,37 @@ Run these from `backend/` with JDK 25 active:
 
 The packaged application is `target/fbo-manager-0.0.1-SNAPSHOT.jar`.
 
+CI also lints the API contract, [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml), with the rules in [`redocly.yaml`](../redocly.yaml). To run the same lint, which needs Docker and no installed Redocly CLI:
+
+```bash
+docker run --rm --network none -v "$(git rev-parse --show-toplevel):/spec:ro" \
+  redocly/cli:2.99.0@sha256:6f343e8c70bb5a1419abe420ab89f83d644acfbadd9a87ac90fb0699f5ec121b \
+  lint contracts/openapi/v1.yaml
+```
+
+CI also fails a pull request whose contract breaks the one on its base commit, for example by removing or renaming a route or a response field. [oasdiff](https://github.com/oasdiff/oasdiff) decides what breaks, and its warnings fail too. Some of its severities are changed: removing an optional response field fails, so does removing a route or field that was first marked `deprecated`, and adding an optional response field passes. There is no override. To compare your working copy with `Dev`, which needs Docker and no installed oasdiff:
+
+```bash
+specs="$(mktemp -d)"
+git fetch origin Dev
+git show origin/Dev:contracts/openapi/v1.yaml >"$specs/base.yaml"
+cp "$(git rev-parse --show-toplevel)/contracts/openapi/v1.yaml" "$specs/revision.yaml"
+printf '%s\n' \
+  'api-path-removed-with-deprecation err' \
+  'api-removed-with-deprecation err' \
+  'request-parameter-removed-with-deprecation err' \
+  'request-property-removed-with-deprecation err' \
+  'response-required-property-removed-with-deprecation err' \
+  'response-optional-property-removed err' \
+  'response-optional-property-added info' >"$specs/severity-levels.txt"
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$specs:/specs:ro" \
+  tufin/oasdiff:v1.46.0@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf \
+  breaking --fail-on WARN --severity-levels /specs/severity-levels.txt \
+  /specs/base.yaml /specs/revision.yaml
+```
+
+If `git show` reports that the path does not exist, the base has no contract yet and CI passes without comparing.
+
 ## Ports and health
 
 All default bindings are loopback-only for local development.
@@ -400,7 +431,7 @@ The application log omits error message text ([Logging](#logging-and-correlation
 - **Startup fails right after the context warning, with no cause in the log:** a sign-in or session setting may be missing or invalid. The JSON log does not name it. Check the six `FBO_OIDC_*` and `FBO_SESSION_*` values.
 - **`/auth/login` returns `503 SIGN_IN_UNAVAILABLE`:** the provider cannot be reached at `FBO_OIDC_ISSUER`. Check that the `keycloak` service is healthy.
 - **Sign-in returns `401 SIGN_IN_FAILED`:** the subject has no enabled link to an active worker, the client settings do not match the provider, or the sign-in expired (10 minutes) or the service restarted before it finished. Start again at `/auth/login`.
-- **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct. Keycloak's port 8180 is fixed in `compose.yaml` and the realm file.
+- **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct. Keycloak's port 8180 is fixed in `compose.yaml`; the `FBO_OIDC_ISSUER` value in `.env.example` uses the same port.
 - **Docker cannot connect to the daemon:** start Docker Desktop/Engine, then rerun the Compose command.
 - **Liveness is up but readiness is down:** inspect `docker compose --env-file .env ps`, verify PostgreSQL is healthy, and confirm the JDBC URL, user, password, and mapped port agree.
 - **Startup reports a missing table or Hibernate validation error:** run `SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run` with migration credentials, then restart the ordinary application.

@@ -1,0 +1,646 @@
+openapi: 3.0.3
+info:
+  title: FBO Manager API
+  version: 1.0.0
+  description: |
+    The canonical contract of what the backend serves. The conventions behind it are in docs/api-contract.md.
+
+    Every request needs a session except GET /auth/login and the sign-in callback. A request without one gets
+    401 on any path, including a path that does not exist.
+
+    Every response carries X-Request-Id. A client may send its own; a value that does not match the pattern of
+    ResponseMeta.requestId is replaced.
+
+    The session value is rotated at least every four hours. Any response to a request that carries a session,
+    including an error, may then set a new __Host-fbo_session cookie. The old value and its CSRF token stop
+    working at once.
+
+    A request with an HTTP method the framework does not know, or a path its firewall rejects (for example one
+    containing ";"), gets 400 with the framework's own body instead of the error envelope.
+
+    No operation here takes an Idempotency-Key.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+tags:
+  - name: Authentication
+    description: Signing in, the current session and signing out.
+  - name: Administration
+    description: Settings of the airport this installation serves.
+  - name: Contract
+    description: This document, as served by the backend.
+
+paths:
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenApiContract
+      tags: [Contract]
+      summary: Read this contract
+      description: >-
+        The bytes of this file as packaged with the running backend, without the response envelope. Any signed-in
+        worker may read it. No CSRF token is needed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The contract.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: CORS_ORIGIN_DENIED. The request carries a foreign Origin, with or without a session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          description: NOT_ACCEPTABLE. The Accept header does not allow application/yaml.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: AUTHENTICATION_UNAVAILABLE (retryable). The session cannot be checked.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/airport-settings:
+    get:
+      operationId: getAirportSettings
+      tags: [Administration]
+      summary: Read the airport settings
+      description: >-
+        Needs the ADMINISTRATION_READ capability, which only the ADMINISTRATOR role has. No CSRF token is needed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The airport settings.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AirportSettingsResponse'
+              example:
+                data:
+                  icaoCode: KSYN
+                  name: Synthetic Field
+                  iataCode: null
+                  timezone: America/New_York
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: >-
+            CAPABILITY_REQUIRED, with details.capability, when the worker lacks ADMINISTRATION_READ.
+            CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: AIRPORT_SETTINGS_NOT_FOUND. No settings have been configured.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: >-
+            Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or
+            DATABASE_OPERATION_TIMEOUT when the settings cannot be read.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/session:
+    get:
+      operationId: getSession
+      tags: [Authentication]
+      summary: Read the current session
+      description: >-
+        Says who is signed in and gives the CSRF token that unsafe requests of this session need. No CSRF token
+        is needed to call it.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The current session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+              example:
+                data:
+                  workerId: '1'
+                  role: ADMINISTRATOR
+                  capabilities: [WORKFORCE_READ, WORKFORCE_WRITE]
+                  csrfToken: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: CORS_ORIGIN_DENIED. The request carries a foreign Origin, with or without a session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: AUTHENTICATION_UNAVAILABLE (retryable). The session cannot be checked.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [Authentication]
+      summary: End the current session
+      description: >-
+        Revokes the session and clears its cookie. The provider is not told, so its own session goes on. Needs
+        both the session cookie and its CSRF token, and an Origin equal to the configured FBO_ALLOWED_ORIGIN.
+        The session is checked first. This path sends no CORS headers, so a browser frontend calls it through
+        its own origin.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: Origin
+          in: header
+          required: true
+          description: The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Signed out. There is no body.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              description: Clears __Host-fbo_session.
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: >-
+            CSRF_ORIGIN_DENIED when Origin is missing or not allowed; CSRF_TOKEN_INVALID when X-CSRF-Token is
+            missing or does not belong to the session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) or IDENTITY_CONFLICT. The logout was not
+            stored, so the session and cookie stay.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Retry-After:
+              description: Seconds to wait, on CONCURRENT_MODIFICATION.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: >-
+            INTERNAL_ERROR or PERSISTENCE_FAILURE. If the logout was not stored, the session and cookie stay.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >-
+            Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or
+            DATABASE_OPERATION_TIMEOUT when the logout cannot be stored. The session and cookie stay.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    get:
+      operationId: startLogin
+      tags: [Authentication]
+      summary: Start signing in
+      description: >-
+        Redirects the browser to the OIDC provider. Needs no session and no CSRF token. An earlier session is
+        ignored.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '302':
+          description: Redirect to the provider.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              description: The provider's authorization URL.
+              schema:
+                type: string
+                format: uri
+            Set-Cookie:
+              description: __Host-fbo_sign_in, which ties the pending sign-in to this browser for 10 minutes.
+              schema:
+                type: string
+        '503':
+          description: SIGN_IN_UNAVAILABLE (retryable). The provider cannot be discovered.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /login/oauth2/code/fbo:
+    get:
+      operationId: completeLogin
+      tags: [Authentication]
+      summary: Finish signing in (the provider's callback)
+      description: >-
+        The provider sends the browser here. The path is that of FBO_OIDC_REDIRECT_URI; the one shown is the
+        local default. Needs no session and no CSRF token. An earlier session is ignored.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: state
+          in: query
+          description: The value the login redirect sent to the provider.
+          schema:
+            type: string
+        - name: code
+          in: query
+          description: The authorization code.
+          schema:
+            type: string
+        - name: error
+          in: query
+          description: Set by the provider instead of code when it refuses.
+          schema:
+            type: string
+        - name: __Host-fbo_sign_in
+          in: cookie
+          description: Set by GET /auth/login. Without it the callback is refused.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Signed in. Redirect to the application.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              description: Always "/".
+              schema:
+                type: string
+            Set-Cookie:
+              description: Sets __Host-fbo_session and clears __Host-fbo_sign_in.
+              schema:
+                type: string
+        '401':
+          description: >-
+            SIGN_IN_FAILED, the single answer for every refused callback: unknown, expired or replayed state,
+            another browser, a provider error, a failed code exchange, an invalid token, or a subject with no
+            enabled link to an active worker.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: SIGN_IN_UNAVAILABLE (retryable). The session or its audit event cannot be stored.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-fbo_session
+      description: The backend-owned session, set by the sign-in callback. Secure, HttpOnly, SameSite=Lax, Path=/.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: >-
+        The csrfToken of the same session, from GET /api/v1/session. Every method other than GET, HEAD, OPTIONS
+        and TRACE needs it, together with an allowed Origin.
+
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      description: Correlation ID. A missing or unacceptable value is replaced by a generated one.
+      schema:
+        type: string
+
+  headers:
+    RequestId:
+      description: The request ID, as in the body's requestId.
+      schema:
+        type: string
+    RotatedSession:
+      description: A new __Host-fbo_session cookie, only when the session value was rotated.
+      schema:
+        type: string
+
+  responses:
+    AuthenticationRequired:
+      description: AUTHENTICATION_REQUIRED. There is no session, or it is invalid, expired or revoked.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotAcceptable:
+      description: NOT_ACCEPTABLE. The Accept header does not allow JSON.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RequestTooLarge:
+      description: REQUEST_TOO_LARGE. The request body exceeds the configured limit, with or without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: >-
+        INTERNAL_ERROR or PERSISTENCE_FAILURE. An unexpected failure, with a generic message.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    UtcTimestamp:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+      description: An instant in UTC with a Z suffix and at most microsecond precision.
+    GeneratedId:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: A database-generated identifier, as a base-10 string.
+    RequestIdentifier:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
+    ResponseMeta:
+      type: object
+      additionalProperties: false
+      required: [requestId, timestamp]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/RequestIdentifier'
+        timestamp:
+          $ref: '#/components/schemas/UtcTimestamp'
+    Capability:
+      type: string
+      description: A closed set.
+      enum:
+        - ADMINISTRATION_READ
+        - ADMINISTRATION_WRITE
+        - AIRCRAFT_READ
+        - AIRCRAFT_WRITE
+        - PARKING_READ
+        - PARKING_WRITE
+        - VISITS_READ
+        - VISITS_WRITE
+        - SERVICES_READ
+        - SERVICES_WRITE
+        - FLEET_READ
+        - FLEET_WRITE
+        - FUEL_READ
+        - FUEL_WRITE
+        - WORKFORCE_READ
+        - WORKFORCE_WRITE
+        - TASKS_READ
+        - TASKS_WRITE
+        - OPERATIONS_READ
+    AirportSettings:
+      type: object
+      additionalProperties: false
+      required: [icaoCode, name, iataCode, timezone, createdAt, updatedAt]
+      properties:
+        icaoCode:
+          type: string
+          pattern: '^[A-Z0-9]{4}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        iataCode:
+          type: string
+          pattern: '^[A-Z0-9]{3}$'
+          nullable: true
+          description: Always present; null when the airport has no IATA code.
+        timezone:
+          type: string
+          maxLength: 64
+          description: IANA timezone ID.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    AirportSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AirportSettings'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    Session:
+      type: object
+      additionalProperties: false
+      required: [workerId, role, capabilities, csrfToken]
+      properties:
+        workerId:
+          $ref: '#/components/schemas/GeneratedId'
+        role:
+          type: string
+          description: >-
+            The worker's role name, for example ADMINISTRATOR, DISPATCHER, FUEL_MANAGER, WORKFORCE_MANAGER,
+            OPERATOR or VIEWER.
+        capabilities:
+          type: array
+          description: In the order of the Capability enum. Empty for every role except ADMINISTRATOR.
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Capability'
+        csrfToken:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+    SessionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/Session'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+        message:
+          type: string
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [status, code, message, requestId, timestamp, retryable]
+      properties:
+        status:
+          type: integer
+          description: The HTTP status.
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: A stable application code.
+        message:
+          type: string
+          description: A safe message for people.
+        requestId:
+          $ref: '#/components/schemas/RequestIdentifier'
+        timestamp:
+          $ref: '#/components/schemas/UtcTimestamp'
+        retryable:
+          type: boolean
+        fieldErrors:
+          type: array
+          description: Omitted unless the request failed field validation.
+          items:
+            $ref: '#/components/schemas/FieldError'
+        details:
+          type: object
+          description: Safe values that help resolve the problem. Omitted when there are none.
+          additionalProperties:
+            type: string
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ApiError'
