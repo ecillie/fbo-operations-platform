@@ -21,6 +21,11 @@ public interface IdentityRepository {
 	/** Returns the IDs of the sessions this call revoked, in ascending order. */
 	List<Long> revokeSessions(long workerId, Instant at);
 
+	/**
+	 * Marks the worker's unrevoked sessions to get a new value on their next use.
+	 */
+	void requireSessionRotation(long workerId);
+
 	long insertSession(long workerId, String sessionHash, String csrfHash, Instant at, Instant absoluteExpiry);
 
 	/** The unrevoked session stored under any of the hashes. */

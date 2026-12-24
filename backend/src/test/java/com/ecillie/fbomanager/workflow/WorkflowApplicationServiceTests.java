@@ -208,7 +208,8 @@ class WorkflowApplicationServiceTests {
 	@Test
 	void shiftTransitionsRejectAnInvalidSourceState() {
 		WorkforceRepository repository = mock(WorkforceRepository.class);
-		var service = new DefaultWorkforceService(repository, this.idempotency);
+		var service = new DefaultWorkforceService(repository, this.idempotency,
+				mock(org.springframework.context.ApplicationEventPublisher.class));
 		WorkerShift scheduled = new WorkerShift(50L, 40L, NOW.minusSeconds(3600), NOW.plusSeconds(3600), null, null,
 				WorkerShiftStatus.SCHEDULED, null, null);
 		when(repository.lockShift(50L)).thenReturn(Optional.of(scheduled));

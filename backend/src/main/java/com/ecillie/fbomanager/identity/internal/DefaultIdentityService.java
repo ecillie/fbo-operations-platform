@@ -14,6 +14,7 @@ import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
+import com.ecillie.fbomanager.workforce.WorkerAccessChanged;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import java.time.Clock;
@@ -21,7 +22,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -108,6 +111,25 @@ public class DefaultIdentityService implements IdentityService {
 	public void recordAuthentication(String issuer, String subject) {
 		DomainFailures.translate(CONFLICT, () -> {
 			this.repository.recordAuthentication(issuer, subject, this.clock.instant());
+			return null;
+		});
+	}
+
+	/**
+	 * Ends the sessions of a deactivated worker, and marks those of a worker whose
+	 * role changed for rotation on their next use.
+	 */
+	@EventListener
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void applyWorkerAccessChange(WorkerAccessChanged event) {
+		DomainFailures.translate(CONFLICT, () -> {
+			if (!event.active()) {
+				Instant now = this.clock.instant();
+				this.repository.revokeSessions(event.workerId(), now).forEach(sessionId -> this.auditLog
+						.record(event.actor(), sessionRevoked(sessionId, now, "worker deactivated")));
+			} else if (event.roleChanged()) {
+				this.repository.requireSessionRotation(event.workerId());
+			}
 			return null;
 		});
 	}

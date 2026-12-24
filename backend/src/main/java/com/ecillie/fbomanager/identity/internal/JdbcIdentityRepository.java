@@ -82,6 +82,15 @@ public class JdbcIdentityRepository implements IdentityRepository {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireSessionRotation(long workerId) {
+		this.failures.translate(() -> this.jdbc.sql("""
+				UPDATE application_sessions SET rotation_required = TRUE
+				WHERE worker_id = :worker AND revoked_at IS NULL
+				""").param("worker", workerId).update());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public long insertSession(long workerId, String sessionHash, String csrfHash, Instant at, Instant absoluteExpiry) {
 		return this.failures.translate(() -> this.jdbc.sql("""
 				INSERT INTO application_sessions (worker_id, session_hash, csrf_hash, issued_at, created_at,

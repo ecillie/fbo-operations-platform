@@ -11,6 +11,7 @@ import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.workforce.WorkerAccessChanged;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Role;
 import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
 import com.ecillie.fbomanager.workforce.WorkforceModels.WorkerFilter;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,9 +37,13 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 	private final WorkforceRepository repository;
 	private final IdempotentCommandExecutor idempotency;
 
-	public DefaultWorkforceService(WorkforceRepository repository, IdempotentCommandExecutor idempotency) {
+	private final ApplicationEventPublisher events;
+
+	public DefaultWorkforceService(WorkforceRepository repository, IdempotentCommandExecutor idempotency,
+			ApplicationEventPublisher events) {
 		this.repository = repository;
 		this.idempotency = idempotency;
+		this.events = events;
 	}
 
 	@Override
@@ -51,7 +57,15 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 	@Transactional
 	public Worker saveWorker(Worker worker, ActorContext actor) {
 		actor.require(Capability.WORKFORCE_WRITE);
-		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> this.repository.saveWorker(worker));
+		return DomainFailures.translate("WORKFORCE_CONFLICT", () -> {
+			// Locked before the update, so that the comparison is with what it replaces.
+			Optional<Worker> previous = worker.workerId() == null
+					? Optional.empty()
+					: this.repository.lockWorker(worker.workerId());
+			Worker saved = this.repository.saveWorker(worker);
+			previous.ifPresent(before -> publishAccessChange(before, saved, actor));
+			return saved;
+		});
 	}
 
 	@Override
@@ -193,6 +207,13 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Optional<Worker> lockWorkerIfPresent(long workerId) {
 		return this.repository.lockWorker(workerId);
+	}
+
+	private void publishAccessChange(Worker before, Worker after, ActorContext actor) {
+		boolean roleChanged = !before.roleName().equals(after.roleName());
+		if (roleChanged || before.active() != after.active()) {
+			this.events.publishEvent(new WorkerAccessChanged(after.workerId(), after.active(), roleChanged, actor));
+		}
 	}
 
 	private IdempotentResult<WorkerShift> execute(String operation, Object command, ActorContext actor,
