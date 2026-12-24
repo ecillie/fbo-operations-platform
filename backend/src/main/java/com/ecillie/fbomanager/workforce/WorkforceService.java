@@ -26,7 +26,8 @@ public interface WorkforceService {
 	/**
 	 * Creating a worker, or changing a worker's role or active state, requires the
 	 * security capability and a reason. The reason may be null for an edit that
-	 * leaves both unchanged.
+	 * leaves both unchanged. Demoting or deactivating the last active
+	 * administrator, or the last one with an enabled identity link, is refused.
 	 */
 	Worker saveWorker(Worker worker, String reason, ActorContext actor);
 

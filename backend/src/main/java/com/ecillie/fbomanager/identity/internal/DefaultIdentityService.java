@@ -80,11 +80,15 @@ public class DefaultIdentityService implements IdentityService {
 				.workerId();
 		// Waits for a sign-in that resolved this link, so its session is revoked too.
 		this.workers.lockWorkerIfPresent(workerId);
+		List<Long> administrators = this.workers.lockActiveAdministrators();
 		return DomainFailures.translate(CONFLICT, () -> {
 			Instant now = this.clock.instant();
 			IdentityLink link = this.repository.disable(workerIdentityId, now, actor.workerId())
 					.orElseThrow(() -> new DomainConflictException("IDENTITY_ALREADY_DISABLED",
 							"The identity link is already disabled."));
+			if (administrators.contains(workerId)) {
+				requireAdministratorSignIn(administrators);
+			}
 			this.auditLog.record(actor, identityChanged(AuditAction.IDENTITY_DISABLE, link, "disabledAt",
 					link.disabledAt().toString(), statedReason));
 			this.repository.revokeSessions(workerId, now)
@@ -123,6 +127,11 @@ public class DefaultIdentityService implements IdentityService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void applyWorkerAccessChange(WorkerAccessChanged event) {
 		DomainFailures.translate(CONFLICT, () -> {
+			// The saved worker is no longer among the administrators, so this refuses
+			// only the removal of the last one able to sign in.
+			if (event.administratorRemoved() && this.repository.hasEnabledLink(List.of(event.workerId()))) {
+				requireAdministratorSignIn(this.workers.lockActiveAdministrators());
+			}
 			if (!event.active()) {
 				Instant now = this.clock.instant();
 				this.repository.revokeSessions(event.workerId(), now).forEach(sessionId -> this.auditLog
@@ -132,6 +141,12 @@ public class DefaultIdentityService implements IdentityService {
 			}
 			return null;
 		});
+	}
+
+	private void requireAdministratorSignIn(List<Long> administrators) {
+		if (!this.repository.hasEnabledLink(administrators)) {
+			throw new DomainConflictException("LAST_ADMINISTRATOR", "The last administrator cannot be removed.");
+		}
 	}
 
 	// A denial omits the requested link: the caller may not write it.

@@ -65,6 +65,9 @@ public interface IdentityRepository {
 
 	boolean hasEnabledLink();
 
+	/** Whether any of the workers, at least one, has an enabled link. */
+	boolean hasEnabledLink(List<Long> workerIds);
+
 	record StoredSession(long sessionId, long workerId, Instant issuedAt, Instant lastUsedAt, Instant absoluteExpiresAt,
 			boolean rotationRequired) {
 	}

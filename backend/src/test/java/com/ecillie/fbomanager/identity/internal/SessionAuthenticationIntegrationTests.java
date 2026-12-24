@@ -143,6 +143,15 @@ class SessionAuthenticationIntegrationTests {
 
 	@Test
 	void anIdentityLinkRecordsTheWorkerWhoChangedIt() throws Exception {
+		// Another administrator can still sign in, so the link may be disabled.
+		this.jdbc.sql("""
+				WITH other AS (
+				    INSERT INTO workers (role_name, first_name, last_name)
+				    VALUES ('ADMINISTRATOR', 'Synthetic', 'Other') RETURNING worker_id)
+				INSERT INTO worker_identities (worker_id, issuer, subject)
+				SELECT worker_id, 'https://issuer.example.test', :subject FROM other
+				""").param("subject", UUID.randomUUID().toString()).update();
+		// Created last: the tests take the newest worker to be the signed-in one.
 		signIn("ADMINISTRATOR");
 
 		HttpResponse<String> linked = this.browser.get(ACTOR_PATH + "/link");

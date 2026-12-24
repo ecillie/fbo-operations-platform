@@ -1,6 +1,7 @@
 package com.ecillie.fbomanager.workforce;
 
 import com.ecillie.fbomanager.workforce.WorkforceModels.Worker;
+import java.util.List;
 import java.util.Optional;
 
 /** Transaction-aware worker access used by other modules' workflows. */
@@ -15,4 +16,11 @@ public interface WorkforceResourceAccess {
 	 * fail on an inactive or missing worker.
 	 */
 	Optional<Worker> lockWorkerIfPresent(long workerId);
+
+	/**
+	 * Holds off every other removal of administrator access until the transaction
+	 * ends, then returns the IDs of the active administrators. Lock the affected
+	 * worker first.
+	 */
+	List<Long> lockActiveAdministrators();
 }

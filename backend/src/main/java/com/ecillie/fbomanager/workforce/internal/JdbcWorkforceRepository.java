@@ -155,9 +155,24 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 		return this.failures.translate(() -> workerQuery(workerId, true));
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<Long> lockActiveAdministrators(String roleName) {
+		return this.failures.translate(() -> {
+			this.jdbc.sql("SELECT name FROM roles WHERE name = :role FOR NO KEY UPDATE").param("role", roleName)
+					.query(String.class).optional();
+			// A separate statement, so that it sees what the previous holder committed.
+			return this.jdbc.sql("SELECT worker_id FROM workers WHERE role_name = :role AND is_active")
+					.param("role", roleName).query(Long.class).list();
+		});
+	}
+
 	private Optional<Worker> workerQuery(long workerId, boolean lock) {
+		// NO KEY, so that a change which only names a locked worker as its actor does
+		// not wait: two administrators removing each other would deadlock.
 		return this.jdbc
-				.sql("SELECT " + WORKER_COLUMNS + " FROM workers WHERE worker_id = :id" + (lock ? " FOR UPDATE" : ""))
+				.sql("SELECT " + WORKER_COLUMNS + " FROM workers WHERE worker_id = :id"
+						+ (lock ? " FOR NO KEY UPDATE" : ""))
 				.param("id", workerId).query(JdbcWorkforceRepository::worker).optional();
 	}
 

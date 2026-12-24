@@ -170,6 +170,13 @@ public class JdbcIdentityRepository implements IdentityRepository {
 				.query(Boolean.class).single();
 	}
 
+	@Override
+	public boolean hasEnabledLink(List<Long> workerIds) {
+		return this.jdbc.sql(
+				"SELECT EXISTS (SELECT 1 FROM worker_identities WHERE worker_id IN (:workers) AND disabled_at IS NULL)")
+				.param("workers", workerIds).query(Boolean.class).single();
+	}
+
 	private static StoredSession session(ResultSet row, int ignored) throws SQLException {
 		return new StoredSession(row.getLong("application_session_id"), row.getLong("worker_id"),
 				JdbcRows.instant(row, "issued_at"), JdbcRows.instant(row, "last_used_at"),

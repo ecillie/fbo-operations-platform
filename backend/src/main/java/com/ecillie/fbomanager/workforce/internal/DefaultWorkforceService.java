@@ -43,6 +43,7 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 
 	private static final Duration RETENTION = Duration.ofHours(24);
 	private static final int MAXIMUM_REASON_LENGTH = 500;
+	private static final String ADMINISTRATOR_ROLE = "ADMINISTRATOR";
 	private final WorkforceRepository repository;
 	private final IdempotentCommandExecutor idempotency;
 
@@ -93,13 +94,18 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 					|| previous.filter(before -> accessDiffers(before, worker)).isPresent()
 							? requireSecurityChange(reason, actor)
 							: null;
+			boolean administratorRemoved = previous.filter(before -> removesAdministrator(before, worker)).isPresent();
+			if (administratorRemoved
+					&& lockActiveAdministrators().stream().allMatch(id -> id.equals(worker.workerId()))) {
+				throw new DomainConflictException("LAST_ADMINISTRATOR", "The last administrator cannot be removed.");
+			}
 			Worker saved = this.repository.saveWorker(worker);
 			if (worker.workerId() == null) {
 				recordWorker(actor, AuditAction.WORKER_CREATE, saved, Map.of(),
 						values("roleName", saved.roleName(), "active", Boolean.toString(saved.active())), statedReason);
 			}
 			previous.ifPresent(before -> {
-				publishAccessChange(before, saved, actor);
+				publishAccessChange(before, saved, administratorRemoved, actor);
 				recordAccessChange(before, saved, statedReason, actor);
 			});
 			return saved;
@@ -247,6 +253,17 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 		return this.repository.lockWorker(workerId);
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<Long> lockActiveAdministrators() {
+		return this.repository.lockActiveAdministrators(ADMINISTRATOR_ROLE);
+	}
+
+	private static boolean removesAdministrator(Worker before, Worker after) {
+		return before.active() && before.roleName().equals(ADMINISTRATOR_ROLE)
+				&& !(after.active() && after.roleName().equals(ADMINISTRATOR_ROLE));
+	}
+
 	private static boolean accessDiffers(Worker before, Worker after) {
 		return !before.roleName().equals(after.roleName()) || before.active() != after.active();
 	}
@@ -262,10 +279,11 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 		return stripped;
 	}
 
-	private void publishAccessChange(Worker before, Worker after, ActorContext actor) {
+	private void publishAccessChange(Worker before, Worker after, boolean administratorRemoved, ActorContext actor) {
 		boolean roleChanged = !before.roleName().equals(after.roleName());
 		if (roleChanged || before.active() != after.active()) {
-			this.events.publishEvent(new WorkerAccessChanged(after.workerId(), after.active(), roleChanged, actor));
+			this.events.publishEvent(new WorkerAccessChanged(after.workerId(), after.active(), roleChanged,
+					administratorRemoved, actor));
 		}
 	}
 

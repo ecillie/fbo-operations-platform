@@ -9,6 +9,7 @@ import com.ecillie.fbomanager.workforce.WorkforceModels.WorkerShift;
 import com.ecillie.fbomanager.workforce.WorkforceModels.WorkerStatus;
 import com.ecillie.fbomanager.workforce.WorkforceQueries;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface WorkforceRepository extends WorkforceQueries {
@@ -34,6 +35,12 @@ public interface WorkforceRepository extends WorkforceQueries {
 	Optional<Worker> findWorker(long workerId);
 
 	Optional<Worker> lockWorker(long workerId);
+
+	/**
+	 * Locks the administrator role until the transaction ends, then returns the IDs
+	 * of its active workers.
+	 */
+	List<Long> lockActiveAdministrators(String roleName);
 
 	Optional<WorkerStatus> findCurrentStatus(long workerId);
 
