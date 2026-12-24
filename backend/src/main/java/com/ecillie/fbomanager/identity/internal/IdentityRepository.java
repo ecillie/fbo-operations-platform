@@ -20,4 +20,30 @@ public interface IdentityRepository {
 
 	/** Returns the IDs of the sessions this call revoked, in ascending order. */
 	List<Long> revokeSessions(long workerId, Instant at);
+
+	long insertSession(long workerId, String sessionHash, String csrfHash, Instant at, Instant absoluteExpiry);
+
+	/** The unrevoked session stored under any of the hashes. */
+	Optional<StoredSession> findSession(List<String> sessionHashes);
+
+	/**
+	 * The worker's unrevoked sessions that have not reached their absolute expiry
+	 * and were used after {@code usedAfter}, oldest first.
+	 */
+	List<Long> liveSessions(long workerId, Instant at, Instant usedAfter);
+
+	void recordSessionUse(long sessionId, Instant at);
+
+	/** Replaces the session value and clears the rotation mark. */
+	void rotateSession(long sessionId, String sessionHash, Instant at);
+
+	/** The worker of the session, or empty when this call did not revoke it. */
+	Optional<Long> revokeSession(long sessionId, Instant at);
+
+	/** The worker of an unrevoked session. */
+	Optional<Long> findSessionWorker(long sessionId);
+
+	record StoredSession(long sessionId, long workerId, Instant issuedAt, Instant lastUsedAt, Instant absoluteExpiresAt,
+			boolean rotationRequired) {
+	}
 }

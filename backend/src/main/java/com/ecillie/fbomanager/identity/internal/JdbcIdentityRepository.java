@@ -80,6 +80,79 @@ public class JdbcIdentityRepository implements IdentityRepository {
 				.stream().sorted().toList());
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public long insertSession(long workerId, String sessionHash, String csrfHash, Instant at, Instant absoluteExpiry) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				INSERT INTO application_sessions (worker_id, session_hash, csrf_hash, issued_at, created_at,
+				    last_used_at, absolute_expires_at)
+				VALUES (:worker, :session, :csrf, :at, :at, :at, :expiry) RETURNING application_session_id
+				""").param("worker", workerId).param("session", sessionHash).param("csrf", csrfHash)
+				.param("at", at.atOffset(ZoneOffset.UTC)).param("expiry", absoluteExpiry.atOffset(ZoneOffset.UTC))
+				.query(Long.class).single());
+	}
+
+	@Override
+	public Optional<StoredSession> findSession(List<String> sessionHashes) {
+		return this.jdbc.sql("""
+				SELECT application_session_id, worker_id, issued_at, last_used_at, absolute_expires_at,
+				    rotation_required
+				FROM application_sessions WHERE session_hash IN (:hashes) AND revoked_at IS NULL
+				""").param("hashes", sessionHashes).query(JdbcIdentityRepository::session).optional();
+	}
+
+	@Override
+	public List<Long> liveSessions(long workerId, Instant at, Instant usedAfter) {
+		return this.jdbc.sql("""
+				SELECT application_session_id FROM application_sessions
+				WHERE worker_id = :worker AND revoked_at IS NULL AND absolute_expires_at > :at
+				    AND last_used_at > :usedAfter
+				ORDER BY created_at, application_session_id
+				""").param("worker", workerId).param("at", at.atOffset(ZoneOffset.UTC))
+				.param("usedAfter", usedAfter.atOffset(ZoneOffset.UTC)).query(Long.class).list();
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void recordSessionUse(long sessionId, Instant at) {
+		this.failures.translate(() -> this.jdbc
+				.sql("UPDATE application_sessions SET last_used_at = :at WHERE application_session_id = :id")
+				.param("at", at.atOffset(ZoneOffset.UTC)).param("id", sessionId).update());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void rotateSession(long sessionId, String sessionHash, Instant at) {
+		this.failures.translate(() -> this.jdbc.sql("""
+				UPDATE application_sessions SET session_hash = :session, issued_at = :at, rotation_required = FALSE
+				WHERE application_session_id = :id
+				""").param("session", sessionHash).param("at", at.atOffset(ZoneOffset.UTC)).param("id", sessionId)
+				.update());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<Long> revokeSession(long sessionId, Instant at) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				UPDATE application_sessions SET revoked_at = :at
+				WHERE application_session_id = :id AND revoked_at IS NULL RETURNING worker_id
+				""").param("at", at.atOffset(ZoneOffset.UTC)).param("id", sessionId).query(Long.class).optional());
+	}
+
+	@Override
+	public Optional<Long> findSessionWorker(long sessionId) {
+		return this.jdbc.sql("""
+				SELECT worker_id FROM application_sessions
+				WHERE application_session_id = :id AND revoked_at IS NULL
+				""").param("id", sessionId).query(Long.class).optional();
+	}
+
+	private static StoredSession session(ResultSet row, int ignored) throws SQLException {
+		return new StoredSession(row.getLong("application_session_id"), row.getLong("worker_id"),
+				JdbcRows.instant(row, "issued_at"), JdbcRows.instant(row, "last_used_at"),
+				JdbcRows.instant(row, "absolute_expires_at"), row.getBoolean("rotation_required"));
+	}
+
 	private static IdentityLink link(ResultSet row, int ignored) throws SQLException {
 		return new IdentityLink(row.getLong("worker_identity_id"), row.getLong("worker_id"), row.getString("issuer"),
 				row.getString("subject"), JdbcRows.instant(row, "disabled_at"),
