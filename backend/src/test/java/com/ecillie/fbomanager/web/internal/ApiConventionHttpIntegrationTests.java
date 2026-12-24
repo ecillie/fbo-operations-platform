@@ -3,6 +3,8 @@ package com.ecillie.fbomanager.web.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ecillie.fbomanager.conventionfixture.ConventionReferenceApplicationService;
+import com.ecillie.fbomanager.identity.internal.SessionService;
+import com.ecillie.fbomanager.identity.internal.SignInFixture;
 import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.web.ApiException;
 import java.io.IOException;
@@ -13,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -25,22 +28,22 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-		"fbo.database.password=test-only-password", "fbo.database.url=jdbc:postgresql://127.0.0.1:1/unavailable",
-		"fbo.database.readiness-timeout=1s", "fbo.web.maximum-body-size=1KB",
-		"spring.datasource.url=jdbc:postgresql://127.0.0.1:1/unavailable", "spring.datasource.username=fbo_app",
-		"spring.datasource.password=test-only-password", "spring.datasource.hikari.connection-timeout=1000",
-		"spring.datasource.hikari.initialization-fail-timeout=-1", "spring.jpa.hibernate.ddl-auto=none",
-		"spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect",
-		"spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false", "management.server.address=127.0.0.1",
-		"management.server.port=0"})
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"spring.flyway.enabled=true",
+		"fbo.web.maximum-body-size=1KB", "management.server.port=0"})
 @Import(ApiConventionHttpIntegrationTests.ErrorFixtureController.class)
 class ApiConventionHttpIntegrationTests {
 
@@ -55,6 +58,9 @@ class ApiConventionHttpIntegrationTests {
 			}
 			""";
 
+	@Container
+	static final PostgreSQLContainer POSTGRES = SignInFixture.postgres();
+
 	private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
 	@LocalServerPort
@@ -65,6 +71,24 @@ class ApiConventionHttpIntegrationTests {
 
 	@org.springframework.beans.factory.annotation.Autowired
 	@Qualifier("requestMappingHandlerMapping") private RequestMappingHandlerMapping mappings;
+
+	@org.springframework.beans.factory.annotation.Autowired
+	private JdbcClient jdbc;
+
+	@org.springframework.beans.factory.annotation.Autowired
+	private SessionService sessions;
+
+	private Map<String, String> sessionHeaders;
+
+	@DynamicPropertySource
+	static void databaseProperties(DynamicPropertyRegistry registry) {
+		SignInFixture.register(registry, POSTGRES);
+	}
+
+	@BeforeEach
+	void signIn() {
+		this.sessionHeaders = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
+	}
 
 	@Test
 	void keepsEveryApplicationControllerRouteBelowTheVisibleMajorVersion() {
@@ -270,6 +294,10 @@ class ApiConventionHttpIntegrationTests {
 		HttpRequest.Builder request = HttpRequest.newBuilder()
 				.uri(URI.create("http://127.0.0.1:" + this.applicationPort + path)).timeout(Duration.ofSeconds(5));
 		headers.forEach(request::header);
+		// A browser sends no cookie with a preflight.
+		if (!"OPTIONS".equals(method)) {
+			this.sessionHeaders.forEach(request::header);
+		}
 		request.method(method,
 				body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
 		return this.httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());

@@ -9,6 +9,7 @@ FBO Manager stores everything in one PostgreSQL 18 database for one FBO at one a
 | [`V3__application_privileges.sql`](../backend/src/main/resources/db/migration/V3__application_privileges.sql) | Least-privilege grants for the application role. |
 | [`V4__idempotency_expiry_required.sql`](../backend/src/main/resources/db/migration/V4__idempotency_expiry_required.sql) | Requires `expires_at` on ordinary idempotency records. |
 | [`V5__audit_events.sql`](../backend/src/main/resources/db/migration/V5__audit_events.sql) | The append-only `audit_events` table. |
+| [`V6__identity_and_sessions.sql`](../backend/src/main/resources/db/migration/V6__identity_and_sessions.sql) | The `worker_identities` and `application_sessions` tables. |
 | [`R__reference_data.sql`](../backend/src/main/resources/db/migration/R__reference_data.sql) | Generic reference catalogs (repeatable migration). |
 
 When the SQL and this document disagree, the SQL is correct and this document should be fixed.
@@ -16,10 +17,10 @@ When the SQL and this document disagree, the SQL is correct and this document sh
 ## Scope and conventions
 
 - **One airport.** `airport_settings` holds the airport's ICAO code, name, optional IATA code, and IANA timezone. A unique index on the constant expression `(1)` allows only one row. Operational tables have no `airport_id`; every row belongs to the configured airport. Multi-airport tenancy is out of scope.
-- **Natural keys where they are stable.** Codes, tail numbers, vehicle identifiers, tank names, and role names are primary keys. Check constraints require uppercase codes and trimmed, non-empty names. Generated `BIGINT` identity keys are used only where no safe natural key exists: customers, aircraft visits, service requests, workers, worker shifts, tasks, and fuel transactions.
+- **Natural keys where they are stable.** Codes, tail numbers, vehicle identifiers, tank names, and role names are primary keys. Check constraints require uppercase codes and trimmed, non-empty names. Generated `BIGINT` identity keys are used only where no safe natural key exists: customers, aircraft visits, service requests, workers, worker shifts, tasks, fuel transactions, identity links, and sessions.
 - **Natural keys do not change.** Foreign keys to natural keys use `ON UPDATE CASCADE`, so a deliberate correction propagates everywhere, but these keys are treated as immutable after creation.
 - **Foreign keys block deletes.** Foreign keys use `ON DELETE RESTRICT`. Only the two parking-preference junction tables cascade on delete. Records with history are deactivated (`is_active`) rather than deleted.
-- **Types.** Timestamps are `TIMESTAMPTZ`, stored in UTC and displayed in the airport timezone. Quantities are `NUMERIC(14, 3)`, never floating point. Statuses are PostgreSQL enum types. Mutable tables have `created_at` and `updated_at`, and a `set_updated_at` trigger maintains `updated_at`.
+- **Types.** Timestamps are `TIMESTAMPTZ`, stored in UTC and displayed in the airport timezone. Quantities are `NUMERIC(14, 3)`, never floating point. Statuses are PostgreSQL enum types. Mutable tables have `created_at` and `updated_at`, and a `set_updated_at` trigger maintains `updated_at`; `application_sessions` has `created_at` but no `updated_at`.
 - **One registration per aircraft.** `tail_number` identifies an aircraft. Supporting registration history or tail-number reuse would need a generated `aircraft_id` and a separate registration-history table.
 
 PostgreSQL was chosen for row-level locking when dispatchers compete for the same spot, vehicle, worker, or fuel holder; partial unique indexes for "only one active" rules; composite foreign keys and check constraints; fixed-precision decimals; and recursive queries over nested parking areas. SQLite is not used, because its concurrency behavior differs exactly where this system needs reliable multi-user writes.
@@ -35,6 +36,7 @@ PostgreSQL was chosen for row-level locking when dispatchers compete for the sam
 | Fleet | `service_vehicle_types`, `service_vehicles`, `fuel_trucks` | `fuel_trucks` is a one-to-zero-or-one subtype of `service_vehicles` that adds fuel type, capacity, and unit. |
 | Fuel | `fuel_tanks`, `fuel_inventory_transactions` | Fuel-farm tanks and the append-only ledger of fuel entering or leaving a tank or truck. |
 | Workforce and tasks | `roles`, `workers`, `worker_shifts`, `tasks` | Workers, their scheduled and actual shifts, and the work items that tie together a visit, a service request, a vehicle, and a worker. |
+| Identity and sessions | `worker_identities`, `application_sessions` | Links from provider subjects to workers, and the application's own sessions. |
 | Idempotency | `idempotency_records` | Stored command outcomes used to replay retried API commands. |
 | Audit | `audit_events` | Append-only record of security and operational events. It has no foreign keys and is not shown in the ER diagram. |
 
@@ -76,6 +78,9 @@ erDiagram
 
     ROLES ||--o{ WORKERS : assigned_to
     WORKERS ||--o{ WORKER_SHIFTS : scheduled_for
+    WORKERS ||--o{ WORKER_IDENTITIES : signs_in_as
+    WORKERS o|--o{ WORKER_IDENTITIES : last_changed
+    WORKERS ||--o{ APPLICATION_SESSIONS : holds
 
     AIRCRAFT_VISITS o|--o{ TASKS : work_for
     SERVICE_REQUESTS o|--o{ TASKS : fulfilled_by
@@ -180,6 +185,14 @@ Every write command runs in one PostgreSQL transaction. That transaction covers 
 - The backend repositories lock the rows a command will change before validating its current state. The fuel service locks the tank, the truck (and its vehicle row), the service request, and the recording worker before writing ledger entries. Lock order for each workflow is defined in [API contracts and data flows](api-contract.md).
 - The partial unique indexes are the final backstop. If two dispatchers race for the same spot, worker, or vehicle, the second transaction fails and rolls back without a partial effect. A lock timeout or deadlock also rolls back the whole command and is reported as a retryable conflict.
 
+## Identity and sessions
+
+`worker_identities` links an OIDC `(issuer, subject)` pair, which is unique, to one worker. No mutable claim such as an email address is stored. A link is disabled by setting `disabled_at`, not deleted; `updated_by_worker_id` records the worker who made the change, when there was one.
+
+`application_sessions` holds one row per session. Only a keyed hash of the session value is stored. `issued_at` is when the current value was issued, which rotation moves; `created_at` does not change. `absolute_expires_at` is fixed at creation, `last_used_at` drives the idle timeout, `revoked_at` ends the session, and `rotation_required` asks for a new value on the next use. The `csrf_hash` column is required but unused, because the CSRF token is derived from the session value.
+
+The application takes the worker's row lock before it changes that worker's sessions, so creation, rotation, revocation, and deactivation run one at a time. The session rules are in the [security architecture](security.md#3-session-and-token-lifecycle).
+
 ## Idempotency records
 
 `idempotency_records` lets a client retry a write command without repeating its effect. The primary key is `(api_version, operation_id, idempotency_key)`. `api_version` is the API major version (such as `v1`), `operation_id` is the OpenAPI operation, and the caller's key is 16–128 characters from `[A-Za-z0-9._:-]`.
@@ -248,5 +261,6 @@ Airport-specific data is never seeded: airport settings, parking areas and spots
 - Visits, service requests, tasks, shifts, and fuel transactions are kept. `RESTRICT` foreign keys stop a referenced row from being deleted. Tables with `is_active` are deactivated instead of deleted.
 - The fuel ledger is permanent and immutable, and so are the idempotency records linked to it.
 - Audit events are never purged.
+- Identity links are disabled, not deleted. Expired and revoked session rows are kept; their cleanup is deferred.
 - Ordinary idempotency records are deleted by an hourly job after `expires_at`.
 - Formal retention periods have not been set for the MVP.

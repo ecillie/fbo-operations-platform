@@ -48,6 +48,63 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+      # backend/README.md documents this command for local runs; keep the two in step.
+      - name: Lint the API contract
+        working-directory: ${{ github.workspace }}
+        run: |
+          docker run --rm --network none -v "${PWD}:/spec:ro" \
+            redocly/cli:2.99.0@sha256:6f343e8c70bb5a1419abe420ab89f83d644acfbadd9a87ac90fb0699f5ec121b \
+            lint contracts/openapi/v1.yaml
+
+      # backend/README.md documents this check for local runs; keep the two in step.
+      # oasdiff passes a removed optional response field and anything removed after deprecation, and
+      # rejects an added optional field (the contract's objects are closed), so those severities are
+      # changed below. Its warnings fail too.
+      - name: Check the API contract for breaking changes
+        working-directory: ${{ github.workspace }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "Skipped: a manual run has no pull-request base to compare with."
+            exit 0
+          fi
+
+          contract=contracts/openapi/v1.yaml
+          git fetch --no-tags --depth=1 origin "${BASE_SHA:?This run has no pull-request base commit.}"
+          base_entry="$(git ls-tree "${BASE_SHA}" -- "${contract}")"
+          if [[ -z "${base_entry}" ]]; then
+            echo "Passed: the base commit ${BASE_SHA} has no ${contract}, so there is nothing to break."
+            exit 0
+          fi
+
+          specs="$(mktemp -d)"
+          trap 'rm -rf "${specs}"' EXIT
+          git show "${BASE_SHA}:${contract}" >"${specs}/base.yaml"
+          cp "${contract}" "${specs}/revision.yaml"
+          printf '%s\n' \
+            'api-path-removed-with-deprecation err' \
+            'api-removed-with-deprecation err' \
+            'request-parameter-removed-with-deprecation err' \
+            'request-property-removed-with-deprecation err' \
+            'response-required-property-removed-with-deprecation err' \
+            'response-optional-property-removed err' \
+            'response-optional-property-added info' >"${specs}/severity-levels.txt"
+
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "${specs}:/specs:ro" \
+            tufin/oasdiff:v1.46.0@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf \
+            breaking --fail-on WARN --severity-levels /specs/severity-levels.txt /specs/base.yaml /specs/revision.yaml
+
+      - name: Upload the API contract
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openapi-v1
+          path: contracts/openapi/v1.yaml
+          if-no-files-found: error
+
       - name: Set up JDK 25
         uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
         with:
@@ -88,6 +145,11 @@ jobs:
         env:
           FBO_DATABASE_USERNAME: fbo_runtime
           FBO_DATABASE_PASSWORD: ci-only-runtime-password
+          FBO_OIDC_ISSUER: http://localhost:8180/realms/fbo-ci
+          FBO_OIDC_CLIENT_ID: ci-only-client
+          FBO_OIDC_CLIENT_SECRET: ci-only-client-secret
+          FBO_OIDC_REDIRECT_URI: http://localhost:8080/login/oauth2/code/fbo
+          FBO_SESSION_KEY: c3ludGhldGljLWR1bW15LXNlc3Npb24ta2V5LTAwMDA=
         run: |
           set -euo pipefail
 

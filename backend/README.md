@@ -50,10 +50,12 @@ cp .env.example .env
 
 In `.env`, replace `replace-with-local-password` (the application's password) and `replace-with-local-owner-password` (the database owner's password) with local-only passwords. Never commit `.env` or a real credential. If you already have a local database volume from before the application had its own role, follow [Upgrading an existing local volume](#upgrading-an-existing-local-volume) instead of the steps below.
 
-Start the pinned database and wait for its health check:
+The application also needs the sign-in settings: `FBO_OIDC_ISSUER`, `FBO_OIDC_CLIENT_ID`, `FBO_OIDC_CLIENT_SECRET`, `FBO_OIDC_REDIRECT_URI`, `FBO_SESSION_KEY`, and `FBO_SESSION_PREVIOUS_KEY` (empty unless you are rotating keys). The values in `.env.example` are synthetic dummies that match the local Keycloak realm, so they work unchanged. If your `.env` predates them, copy those six lines from `.env.example`.
+
+Start the pinned database and the local identity provider, and wait for their health checks:
 
 ```bash
-docker compose --env-file .env up --detach --wait postgres
+docker compose --env-file .env up --detach --wait postgres keycloak
 ```
 
 Export the settings, run the one-shot migration profile, and then run the service:
@@ -69,7 +71,9 @@ SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run
 
 The migration command validates checksums, applies pending versioned migrations plus the idempotent reference seed, and exits. The ordinary application has Flyway disabled, validates JPA mappings with `ddl-auto=validate`, and rejects missing or invalid configuration. Stop it with `Ctrl+C`; graceful shutdown refuses new traffic and allows active requests up to the configured timeout.
 
-Stop PostgreSQL while preserving its local data:
+Every request except sign-in and the health probes needs a session. No worker can sign in until you [create the first administrator](#create-the-first-administrator).
+
+Stop PostgreSQL and Keycloak while preserving the local database:
 
 ```bash
 docker compose --env-file .env down
@@ -79,11 +83,83 @@ To intentionally erase the local database and recreate it from scratch:
 
 ```bash
 docker compose --env-file .env down --volumes
-docker compose --env-file .env up --detach --wait postgres
+docker compose --env-file .env up --detach --wait postgres keycloak
 SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run
 ```
 
-`down --volumes` permanently deletes only this Compose project's named `postgres-data` volume. It does not target another PostgreSQL database or Docker volume. The following two commands recreate the project database and apply the authoritative Flyway path.
+`down --volumes` permanently deletes only this Compose project's named `postgres-data` volume. It does not target another PostgreSQL database or Docker volume. The following two commands recreate the project database and apply the authoritative Flyway path. The administrator is deleted with the database, so [create it again](#create-the-first-administrator).
+
+### Create the first administrator
+
+Signing in never creates a worker. The `admin-bootstrap` command creates the first one: an active worker with the `ADMINISTRATOR` role, linked to one provider subject. Run it once, after the migration, with the settings from `.env` still exported. It starts no web server, contacts no provider, and runs as the application database account.
+
+Write the input file outside the repository. It is a JSON object with exactly these six text fields, none blank. For the local test user:
+
+```bash
+(umask 077 && cat > "$HOME/fbo-admin-bootstrap.json" <<'JSON'
+{
+  "issuer": "http://localhost:8180/realms/fbo-local",
+  "subject": "00000000-0000-4000-8000-000000000001",
+  "firstName": "Synthetic",
+  "lastName": "Administrator",
+  "email": "fbo-test-user@example.test",
+  "phone": "555-0100"
+}
+JSON
+)
+chmod 600 "$HOME/fbo-admin-bootstrap.json"
+```
+
+`issuer` must equal `FBO_OIDC_ISSUER` exactly, and `subject` is the provider's `sub` claim for the account. Group and others must not be able to read the file (`chmod 600`), and the file system must support POSIX permissions.
+
+Build the JAR and run the command:
+
+```bash
+./mvnw -DskipTests package
+FBO_ADMIN_BOOTSTRAP_ENABLED=true \
+FBO_ADMIN_BOOTSTRAP_FILE="$HOME/fbo-admin-bootstrap.json" \
+SPRING_PROFILES_ACTIVE=admin-bootstrap \
+java -jar target/fbo-manager-0.0.1-SNAPSHOT.jar
+echo $?
+```
+
+Then delete the input file. Do not add `FBO_ADMIN_BOOTSTRAP_ENABLED` to `.env`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FBO_ADMIN_BOOTSTRAP_ENABLED` | `false` | The command changes nothing unless this is `true` |
+| `FBO_ADMIN_BOOTSTRAP_FILE` | none | Path of the input file |
+| `FBO_OIDC_ISSUER` | none | Must equal the file's `issuer`; no other sign-in or session setting is needed |
+
+The command also needs the usual `FBO_DATABASE_*` settings. It exits with status `0` when it created the administrator. Otherwise it changes nothing, exits with status `1`, and logs one `ERROR` line with a `message` and a `code`:
+
+| Code | Cause |
+| --- | --- |
+| `BOOTSTRAP_DISABLED` | `FBO_ADMIN_BOOTSTRAP_ENABLED` is not `true` |
+| `BOOTSTRAP_ISSUER_NOT_CONFIGURED` | `FBO_OIDC_ISSUER` is blank |
+| `BOOTSTRAP_FILE_NOT_SET` | `FBO_ADMIN_BOOTSTRAP_FILE` is blank |
+| `BOOTSTRAP_FILE_EXPOSED` | Group or others can read the file |
+| `BOOTSTRAP_FILE_UNREADABLE` | The file or its permissions cannot be read |
+| `BOOTSTRAP_FILE_INVALID` | Not a JSON object with exactly the six non-blank text fields |
+| `BOOTSTRAP_ISSUER_MISMATCH` | The file's `issuer` differs from `FBO_OIDC_ISSUER` |
+| `BOOTSTRAP_IDENTITY_LINK_EXISTS` | An enabled identity link already exists |
+| `BOOTSTRAP_ADMINISTRATOR_EXISTS` | An `ADMINISTRATOR` worker, active or not, already exists |
+| `BOOTSTRAP_FAILED` | Any other failure; `exceptionType` names its class |
+
+A value that a worker or identity service rejects is reported with that service's own code, such as `IDENTITY_INVALID`.
+
+### Sign in
+
+With the service running and the administrator created:
+
+1. Open `http://localhost:8080/auth/login`. Use `localhost`, not `127.0.0.1`: the cookies belong to the host that set them, and the provider returns to `localhost`.
+2. Sign in to Keycloak as `fbo-test-user` with the password `replace-with-local-test-password`.
+3. The callback sets the `__Host-fbo_session` cookie and redirects to `/`. The backend serves no page there, so expect a JSON `404`.
+4. Open `http://localhost:8080/api/v1/session` to see the worker ID, role, capabilities, and CSRF token.
+
+The cookies are `Secure`. A browser that does not treat `http://localhost` as a secure origin does not keep them, and sign-in then fails with `SIGN_IN_FAILED`. The [API contract](../docs/api-contract.md#54-authentication-sessions-and-csrf) describes the endpoints, including logout.
+
+The realm in [`keycloak/fbo-local-realm.json`](keycloak/fbo-local-realm.json) is for local development only. It is imported into a new container, so recreate the container after editing the file.
 
 ### Upgrading an existing local volume
 
@@ -107,10 +183,12 @@ A local volume created before the `fbo_runtime` role existed has to be reset, wh
    set +a
 
    docker compose --env-file .env down --volumes
-   docker compose --env-file .env up --detach --wait postgres
+   docker compose --env-file .env up --detach --wait postgres keycloak
    SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run
    ./mvnw spring-boot:run
    ```
+
+3. Add the sign-in settings from `.env.example` if they are missing, and [create the first administrator](#create-the-first-administrator).
 
 ## Migrations and database identities
 
@@ -122,6 +200,8 @@ The only runtime schema source is [`src/main/resources/db/migration`](src/main/r
 | `V2__transactional_idempotency.sql` | Transactional command-result persistence, namespaced key uniqueness, retention constraints, and cleanup/ledger indexes. |
 | `V3__application_privileges.sql` | Least-privilege grants to the externally created role named by `FBO_APPLICATION_DATABASE_ROLE`; denies schema creation, Flyway-history access, and fuel-ledger mutation. |
 | `V4__idempotency_expiry_required.sql` | Requires `expires_at` on ordinary (non-inventory) idempotency records; the V2 check let a `NULL` through. |
+| `V5__audit_events.sql` | The append-only `audit_events` table. |
+| `V6__identity_and_sessions.sql` | The `worker_identities` and `application_sessions` tables. |
 | `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs. Airport-specific data is never seeded. |
 
 A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no down migrations; a mistake is fixed with a new forward migration.
@@ -167,6 +247,37 @@ Run these from `backend/` with JDK 25 active:
 
 The packaged application is `target/fbo-manager-0.0.1-SNAPSHOT.jar`.
 
+CI also lints the API contract, [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml), with the rules in [`redocly.yaml`](../redocly.yaml). To run the same lint, which needs Docker and no installed Redocly CLI:
+
+```bash
+docker run --rm --network none -v "$(git rev-parse --show-toplevel):/spec:ro" \
+  redocly/cli:2.99.0@sha256:6f343e8c70bb5a1419abe420ab89f83d644acfbadd9a87ac90fb0699f5ec121b \
+  lint contracts/openapi/v1.yaml
+```
+
+CI also fails a pull request whose contract breaks the one on its base commit, for example by removing or renaming a route or a response field. [oasdiff](https://github.com/oasdiff/oasdiff) decides what breaks, and its warnings fail too. Some of its severities are changed: removing an optional response field fails, so does removing a route or field that was first marked `deprecated`, and adding an optional response field passes. There is no override. To compare your working copy with `Dev`, which needs Docker and no installed oasdiff:
+
+```bash
+specs="$(mktemp -d)"
+git fetch origin Dev
+git show origin/Dev:contracts/openapi/v1.yaml >"$specs/base.yaml"
+cp "$(git rev-parse --show-toplevel)/contracts/openapi/v1.yaml" "$specs/revision.yaml"
+printf '%s\n' \
+  'api-path-removed-with-deprecation err' \
+  'api-removed-with-deprecation err' \
+  'request-parameter-removed-with-deprecation err' \
+  'request-property-removed-with-deprecation err' \
+  'response-required-property-removed-with-deprecation err' \
+  'response-optional-property-removed err' \
+  'response-optional-property-added info' >"$specs/severity-levels.txt"
+docker run --rm --network none --user "$(id -u):$(id -g)" -v "$specs:/specs:ro" \
+  tufin/oasdiff:v1.46.0@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf \
+  breaking --fail-on WARN --severity-levels /specs/severity-levels.txt \
+  /specs/base.yaml /specs/revision.yaml
+```
+
+If `git show` reports that the path does not exist, the base has no contract yet and CI passes without comparing.
+
 ## Ports and health
 
 All default bindings are loopback-only for local development.
@@ -176,6 +287,7 @@ All default bindings are loopback-only for local development.
 | `5432` | `127.0.0.1` | PostgreSQL container |
 | `8080` | `127.0.0.1` | Application/API traffic; no Actuator endpoints |
 | `8081` | `127.0.0.1` | Private management server; only health is exposed |
+| `8180` | `127.0.0.1` | Keycloak container, for local sign-in only |
 
 Check the probes while the application and PostgreSQL are running:
 
@@ -192,7 +304,7 @@ Both return only `{"status":"UP"}` when healthy. Liveness measures process state
 
 Application routes use UTF-8 JSON below `/api/v1`. Controllers map request DTOs into application commands, and JSON success bodies use `ApiResponse` or `ApiCollectionResponse`; they never serialize JPA records or Spring Data `Page` objects. The `shared` and `web` modules supply decimal-string generated IDs and quantities, UTC metadata, bounded and allowlisted page queries, operation-scoped idempotency keys, and typed safe application errors.
 
-API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored. Authentication, sessions, and CSRF are owned by issue #13, and capability enforcement by #85.
+API responses are non-cacheable and carry restrictive content/security headers. Credentialed CORS allows only `FBO_ALLOWED_ORIGIN`; it never reflects arbitrary origins or accepts wildcards. Forwarding headers are ignored. The `identity` module signs workers in, keeps their sessions, and checks CSRF tokens; see [authentication, sessions, and CSRF](../docs/api-contract.md#54-authentication-sessions-and-csrf). Until issue #85 maps roles to capabilities, `ADMINISTRATOR` has every capability and other roles have none.
 
 The conventions are exercised by `ApiConventionHttpIntegrationTests` through a test-only reference controller in `src/test/java/com/ecillie/fbomanager/conventionfixture/`. It is not part of the application; the fixture sits outside every module package so Spring Modulith does not treat it as module code.
 
@@ -224,6 +336,14 @@ The conventions are exercised by `ApiConventionHttpIntegrationTests` through a t
 | `FBO_SHUTDOWN_TIMEOUT` | `30s` | Graceful shutdown timeout; greater than zero and at most 30 seconds |
 | `FBO_BUILD_VERSION` | `dev` | Structured-log build version |
 | `FBO_INSTANCE_ID` | `local` | Structured-log instance identifier |
+| `FBO_OIDC_ISSUER` | local realm in `.env.example` | OIDC issuer URL: `https`, or `http` on a loopback host, with no credentials, query, or fragment |
+| `FBO_OIDC_CLIENT_ID` | dummy in `.env.example` | Client ID registered at the provider |
+| `FBO_OIDC_CLIENT_SECRET` | dummy in `.env.example` | Required secret of that client |
+| `FBO_OIDC_REDIRECT_URI` | `http://localhost:8080/login/oauth2/code/fbo` in `.env.example` | Callback URL registered at the provider; its path is where the backend receives the callback. Same URL rules as the issuer, but a query is allowed |
+| `FBO_SESSION_KEY` | dummy in `.env.example` | Required secret: base64 of at least 32 bytes, for example from `openssl rand -base64 32`. It keys the session hashes and CSRF tokens |
+| `FBO_SESSION_PREVIOUS_KEY` | empty | The key being replaced, so that its sessions and CSRF tokens are still accepted |
+
+The sign-in and session settings have no default, are required only by the web application, and are not needed to migrate. A session moves to the current key when it is rotated, at least every four hours while in use. Removing the previous key ends the sessions that have not moved.
 
 Runtime business timestamps use the injected UTC `Clock`; local display and operating-day rules use the airport `ZoneId`. Do not use the host's default timezone for business logic.
 
@@ -231,8 +351,8 @@ Runtime business timestamps use the injected UTC `Clock`; local display and oper
 
 Console output is one JSON object per event, written by `AllowlistingLogFormatter`, which drops whatever it does not allow. Every line has `@timestamp`, `@version`, `logger_name`, `thread_name`, `level`, `level_value`, `service`, `environment`, `version`, and `instanceId`.
 
-- **Platform lines** (loggers in a module package under `com.ecillie.fbomanager`) add `message`, the text as written in the code: `{}` placeholders stay unfilled. Write the message as a literal and pass values as key-values with `addKeyValue`. Only these key-value and logging-context names are written, and only with text, number, or boolean values: `requestId`, `event`, `httpMethod`, `route`, `status`, `durationMs`, `outcome`, `code`, `exceptionType`, `airportTimezone`, `apiPort`, `managementPort`, `timeoutMs`, `dependency`, `operation`, `deleted`, `migration`, and `sqlState`. A throwable passed to the logger is not written. Add a name to `ALLOWED_FIELDS` only when its values are safe to keep.
-- **Framework and library lines**, including Spring Boot's startup lines under the `FboManagerApplication` logger, have no `message` and no key-values. They keep `requestId` and, when an exception was logged, `stack_trace`: the class names and stack frames of the exception, its causes, and its suppressed exceptions. When an exception in the cause chain is a `SQLException`, they also carry its SQLSTATE as `sqlState`, if it is exactly five ASCII digits or uppercase letters.
+- **Platform lines** (loggers in a module package under `com.ecillie.fbomanager`) add `message`, the text as written in the code: `{}` placeholders stay unfilled. Write the message as a literal and pass values as key-values with `addKeyValue`. Only these key-value and logging-context names are written, and only with text, number, or boolean values: `requestId`, `event`, `httpMethod`, `route`, `status`, `durationMs`, `outcome`, `code`, `exceptionType`, `airportTimezone`, `apiPort`, `managementPort`, `timeoutMs`, `dependency`, `operation`, `deleted`, `migration`, `sqlState`, and `workerId`. A throwable passed to the logger is not written. Add a name to `ALLOWED_FIELDS` only when its values are safe to keep.
+- **Framework and library lines**, including Spring Boot's startup lines under the `FboManagerApplication` logger, have no `message` and no key-values. They keep `requestId`, the signed-in worker's `workerId`, and, when an exception was logged, `stack_trace`: the class names and stack frames of the exception, its causes, and its suppressed exceptions. When an exception in the cause chain is a `SQLException`, they also carry its SQLSTATE as `sqlState`, if it is exactly five ASCII digits or uppercase letters.
 
 Message arguments, exception messages, markers, and all other fields are dropped, so logs carry no request bodies, headers, query strings, database URLs, credentials, or SQL values. This includes the text that would explain a startup failure: diagnose it from the logger, the exception classes, the frames, and `sqlState`.
 
@@ -262,6 +382,7 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `audit` | `persistence`, `shared` |
 | `administration` | `audit`, `persistence`, `shared` |
 | `aircraft`, `fleet`, `parking`, `workforce` | `shared`, `persistence` |
+| `identity` | `audit`, `persistence`, `shared`, `web`, `workforce` |
 | `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
 | `visits` | `aircraft`, `parking`, `persistence`, `shared` |
@@ -307,7 +428,10 @@ The application log omits error message text ([Logging](#logging-and-correlation
 - **Compose reports that `FBO_DATABASE_PASSWORD` or `FBO_MIGRATION_DATABASE_PASSWORD` is required:** pass `--env-file .env` and ensure both passwords have a value.
 - **The database container exits with `FBO_DATABASE_USERNAME must differ from the database owner`:** `.env` still has the old values. The half-initialized volume will not run the init script again, so follow [Upgrading an existing local volume](#upgrading-an-existing-local-volume).
 - **`password authentication failed for user "fbo_runtime"`, or `role "fbo_runtime" does not exist`:** the local volume predates the runtime role; see [Upgrading an existing local volume](#upgrading-an-existing-local-volume).
-- **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct.
+- **Startup fails right after the context warning, with no cause in the log:** a sign-in or session setting may be missing or invalid. The JSON log does not name it. Check the six `FBO_OIDC_*` and `FBO_SESSION_*` values.
+- **`/auth/login` returns `503 SIGN_IN_UNAVAILABLE`:** the provider cannot be reached at `FBO_OIDC_ISSUER`. Check that the `keycloak` service is healthy.
+- **Sign-in returns `401 SIGN_IN_FAILED`:** the subject has no enabled link to an active worker, the client settings do not match the provider, or the sign-in expired (10 minutes) or the service restarted before it finished. Start again at `/auth/login`.
+- **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct. Keycloak's port 8180 is fixed in `compose.yaml`; the `FBO_OIDC_ISSUER` value in `.env.example` uses the same port.
 - **Docker cannot connect to the daemon:** start Docker Desktop/Engine, then rerun the Compose command.
 - **Liveness is up but readiness is down:** inspect `docker compose --env-file .env ps`, verify PostgreSQL is healthy, and confirm the JDBC URL, user, password, and mapped port agree.
 - **Startup reports a missing table or Hibernate validation error:** run `SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run` with migration credentials, then restart the ordinary application.

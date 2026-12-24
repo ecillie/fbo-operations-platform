@@ -8,6 +8,9 @@ public final class ApiConstants {
 	public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 	public static final String IDEMPOTENCY_REPLAYED_HEADER = "Idempotency-Replayed";
 
+	/** The request attribute that names the signed-in worker to the request log. */
+	public static final String WORKER_ID_ATTRIBUTE = "com.ecillie.fbomanager.web.workerId";
+
 	private ApiConstants() {
 	}
 }

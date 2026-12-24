@@ -33,8 +33,8 @@ import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersC
  *
  * <p>
  * The text of any other event is not ours to vouch for, so it has no message
- * and no key-values, only the request ID and, for a throwable, class names,
- * stack frames and the SQLSTATE of a database failure.
+ * and no key-values, only the request ID, the signed-in worker's ID and, for a
+ * throwable, class names, stack frames and the SQLSTATE of a database failure.
  *
  * <p>
  * Markers, message arguments and exception messages are never written.
@@ -50,11 +50,12 @@ final class AllowlistingLogFormatter extends JsonWriterStructuredLogFormatter<IL
 	/** Add a name here only when its values are safe to keep in logs. */
 	static final Set<String> ALLOWED_FIELDS = Set.of("requestId", "event", "httpMethod", "route", "status",
 			"durationMs", "outcome", "code", "exceptionType", "airportTimezone", "apiPort", "managementPort",
-			"timeoutMs", "dependency", "operation", "deleted", "migration", "sqlState");
+			"timeoutMs", "dependency", "operation", "deleted", "migration", "sqlState", "workerId");
 
 	private static final String ROOT_PACKAGE = "com.ecillie.fbomanager.";
 
 	private static final String REQUEST_ID = "requestId";
+	private static final String WORKER_ID = "workerId";
 
 	private static final Pattern SQL_STATE = Pattern.compile("[0-9A-Z]{5}");
 
@@ -127,6 +128,7 @@ final class AllowlistingLogFormatter extends JsonWriterStructuredLogFormatter<IL
 		Map<String, Object> allowed = new LinkedHashMap<>();
 		if (!isPlatform(event)) {
 			allow(allowed, REQUEST_ID, event.getMDCPropertyMap().get(REQUEST_ID));
+			allow(allowed, WORKER_ID, event.getMDCPropertyMap().get(WORKER_ID));
 			allow(allowed, "sqlState", sqlState(event.getThrowableProxy()));
 			allowed.forEach(fields);
 			return;
