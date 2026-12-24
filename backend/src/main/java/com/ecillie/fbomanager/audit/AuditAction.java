@@ -7,8 +7,9 @@ package com.ecillie.fbomanager.audit;
 public enum AuditAction {
 	SIGN_IN(AuditCategory.AUTHENTICATION), SIGN_OUT(AuditCategory.AUTHENTICATION), SESSION_CREATE(
 			AuditCategory.SESSION), SESSION_ROTATE(AuditCategory.SESSION), SESSION_REVOKE(
-					AuditCategory.SESSION), CONFIGURATION_CHANGE(
-							AuditCategory.CONFIGURATION), MIGRATION_APPLY(AuditCategory.MIGRATION);
+					AuditCategory.SESSION), CONFIGURATION_CHANGE(AuditCategory.CONFIGURATION), MIGRATION_APPLY(
+							AuditCategory.MIGRATION), IDENTITY_LINK(AuditCategory.SECURITY), IDENTITY_DISABLE(
+									AuditCategory.SECURITY), ADMINISTRATOR_BOOTSTRAP(AuditCategory.SECURITY);
 
 	private final AuditCategory category;
 

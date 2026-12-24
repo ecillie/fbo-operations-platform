@@ -37,6 +37,8 @@ import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -192,6 +194,19 @@ class AuditLogIntegrationTests {
 						.containsEntry("before_text", "{\"name\": null}")
 						.containsEntry("after_text", "{\"name\": \"Field, \\\"One\\\"\"}")
 						.containsEntry("reason", "correction").containsEntry("error_code", "NOT_ALLOWED"));
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = {"IDENTITY_LINK", "IDENTITY_DISABLE", "ADMINISTRATOR_BOOTSTRAP"})
+	void storesEachSecurityActionUnderTheSecurityCategory(AuditAction action) {
+		String id = UUID.randomUUID().toString();
+		AuditEvent security = new AuditEvent(action, AuditOutcome.SUCCESS, OCCURRED_AT, null, null, null, "WORKER", id,
+				null, List.of(), Map.of(), Map.of(), null, null);
+
+		inTransaction(status -> this.auditLog.record(ACTOR, security));
+
+		assertThat(events(id)).singleElement().satisfies(
+				row -> assertThat(row).containsEntry("category", "SECURITY").containsEntry("action", action.name()));
 	}
 
 	@Test
