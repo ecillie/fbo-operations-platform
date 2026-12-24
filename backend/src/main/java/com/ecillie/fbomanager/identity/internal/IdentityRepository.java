@@ -43,6 +43,14 @@ public interface IdentityRepository {
 	/** The worker of an unrevoked session. */
 	Optional<Long> findSessionWorker(long sessionId);
 
+	/**
+	 * Waits for any other bootstrap, and holds the others off until the transaction
+	 * ends.
+	 */
+	void lockAdministratorBootstrap();
+
+	boolean hasEnabledLink();
+
 	record StoredSession(long sessionId, long workerId, Instant issuedAt, Instant lastUsedAt, Instant absoluteExpiresAt,
 			boolean rotationRequired) {
 	}

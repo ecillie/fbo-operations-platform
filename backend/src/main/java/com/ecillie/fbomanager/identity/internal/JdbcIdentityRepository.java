@@ -147,6 +147,20 @@ public class JdbcIdentityRepository implements IdentityRepository {
 				""").param("id", sessionId).query(Long.class).optional();
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockAdministratorBootstrap() {
+		this.failures.translate(
+				() -> this.jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('administrator_bootstrap', 0))")
+						.query().listOfRows());
+	}
+
+	@Override
+	public boolean hasEnabledLink() {
+		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM worker_identities WHERE disabled_at IS NULL)")
+				.query(Boolean.class).single();
+	}
+
 	private static StoredSession session(ResultSet row, int ignored) throws SQLException {
 		return new StoredSession(row.getLong("application_session_id"), row.getLong("worker_id"),
 				JdbcRows.instant(row, "issued_at"), JdbcRows.instant(row, "last_used_at"),
