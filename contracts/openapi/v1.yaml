@@ -28,8 +28,68 @@ tags:
     description: Signing in, the current session and signing out.
   - name: Administration
     description: Settings of the airport this installation serves.
+  - name: Contract
+    description: This document, as served by the backend.
 
 paths:
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenApiContract
+      tags: [Contract]
+      summary: Read this contract
+      description: >-
+        The bytes of this file as packaged with the running backend, without the response envelope. Any signed-in
+        worker may read it. No CSRF token is needed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The contract.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: CORS_ORIGIN_DENIED. The request carries a foreign Origin, with or without a session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          description: NOT_ACCEPTABLE. The Accept header does not allow application/yaml.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: AUTHENTICATION_UNAVAILABLE (retryable). The session cannot be checked.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/airport-settings:
     get:
       operationId: getAirportSettings
