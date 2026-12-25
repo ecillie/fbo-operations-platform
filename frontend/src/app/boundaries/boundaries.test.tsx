@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
+import { stubWindowWidth } from '../../shared/testing/matchMedia';
 import { routes } from '../router';
 
 const failure = 'fuel ledger exploded';
@@ -30,12 +31,7 @@ const brokenShell = () =>
 
 function renderAt(path: string, tree: RouteObject[] = routes) {
   // A wide window, so the navigation is the permanent sidebar.
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: true,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  stubWindowWidth(1280);
   const router = createMemoryRouter(tree, { initialEntries: [path] });
   return {
     router,

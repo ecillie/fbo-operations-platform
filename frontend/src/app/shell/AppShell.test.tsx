@@ -6,19 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
+import { stubWindowWidth } from '../../shared/testing/matchMedia';
 import { PageHeading } from '../PlaceholderPage';
 import { AppShell } from './AppShell';
 import { navigation } from './navigation';
-
-// jsdom has no layout, so width queries are answered from a pretend window width.
-function setWindowWidth(width: number) {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: width >= Number(/min-width:\s*([\d.]+)px/.exec(query)?.[1] ?? Infinity),
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-}
 
 function renderShell() {
   const router = createMemoryRouter(
@@ -45,7 +36,7 @@ function renderShell() {
 }
 
 function renderShellAt(width: number) {
-  setWindowWidth(width);
+  stubWindowWidth(width);
   return renderShell();
 }
 

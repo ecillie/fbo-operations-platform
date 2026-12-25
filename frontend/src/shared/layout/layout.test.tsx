@@ -1,18 +1,10 @@
 import Button from '@mui/material/Button';
-import { render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { AppTheme, PageLayout, StatusChip, type StatusTone } from '../index';
+import { PageLayout, StatusChip, type StatusTone } from '../index';
 import { findAxeViolations } from '../testing/axe';
-
-function renderThemed(content: ReactNode) {
-  return render(
-    <AppTheme>
-      <main>{content}</main>
-    </AppTheme>,
-  );
-}
+import { renderThemed } from '../testing/render';
 
 describe('PageLayout', () => {
   it('has one focusable level-one heading, a description and wrapping actions', async () => {

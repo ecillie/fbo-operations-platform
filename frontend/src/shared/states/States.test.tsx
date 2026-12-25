@@ -1,38 +1,17 @@
-import Button from '@mui/material/Button';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AppTheme, EmptyState, LoadingState, UnavailableState } from '../index';
+import { EmptyState, LoadingState, UnavailableState } from '../index';
 import { findAxeViolations } from '../testing/axe';
-
-function renderThemed(state: ReactNode) {
-  return render(
-    <AppTheme>
-      <main>{state}</main>
-    </AppTheme>,
-  );
-}
-
-// Renders the state only after a button press, as when a request starts or fails.
-function renderAfterAction(state: ReactNode) {
-  const user = userEvent.setup();
-  const view = (shown: boolean) => (
-    <AppTheme>
-      <main>
-        <Button>Refresh</Button>
-        {shown && state}
-      </main>
-    </AppTheme>
-  );
-  const { rerender } = render(view(false));
-  return { user, show: () => rerender(view(true)) };
-}
+import { renderAfterAction, renderThemed } from '../testing/render';
 
 describe('LoadingState', () => {
   it('fills its empty live region with the message without taking focus', async () => {
-    const { user, show } = renderAfterAction(<LoadingState message="Loading aircraft" />);
+    const { user, show } = renderAfterAction(
+      <LoadingState message="Loading aircraft" />,
+      'Refresh',
+    );
     await user.tab();
 
     show();
@@ -64,6 +43,7 @@ describe('UnavailableState', () => {
   it('announces its message without taking focus', async () => {
     const { user, show } = renderAfterAction(
       <UnavailableState message="Aircraft are unavailable." onRetry={() => {}} />,
+      'Refresh',
     );
     await user.tab();
 

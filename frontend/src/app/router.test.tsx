@@ -4,6 +4,7 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { stubWindowWidth } from '../shared/testing/matchMedia';
 import { App } from './App';
 import { routes } from './router';
 import { navigation } from './shell/navigation';
@@ -11,15 +12,6 @@ import { navigation } from './shell/navigation';
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   return { router, user: userEvent.setup(), ...render(<RouterProvider router={router} />) };
-}
-
-function stubWideWindow() {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: true,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
 }
 
 const heading = (name: string) => screen.getByRole('heading', { level: 1, name });
@@ -30,7 +22,7 @@ afterEach(() => {
 
 describe('routes', () => {
   it.each(navigation)('shows the $label placeholder at $path', ({ path, label }) => {
-    stubWideWindow();
+    stubWindowWidth(1280);
     renderAt(path);
 
     expect(heading(label)).toBeInTheDocument();
@@ -48,7 +40,7 @@ describe('routes', () => {
   });
 
   it('leaves focus alone on the first page so the skip link stays first', async () => {
-    stubWideWindow();
+    stubWindowWidth(1280);
     const { user } = renderAt('/');
     await screen.findByRole('heading', { level: 1, name: 'Operations' });
 
@@ -58,7 +50,7 @@ describe('routes', () => {
   });
 
   it('focuses the new heading and renames the tab after navigating, including back', async () => {
-    stubWideWindow();
+    stubWindowWidth(1280);
     const { router, user } = renderAt('/operations');
 
     await user.click(screen.getByRole('link', { name: 'Fuel' }));

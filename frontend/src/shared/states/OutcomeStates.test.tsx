@@ -1,38 +1,14 @@
-import Button from '@mui/material/Button';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { AppTheme, ConflictState, StaleDataState, UnknownOutcomeState } from '../index';
+import { ConflictState, StaleDataState, UnknownOutcomeState } from '../index';
 import { findAxeViolations } from '../testing/axe';
-
-function renderThemed(state: ReactNode) {
-  return render(
-    <AppTheme>
-      <main>{state}</main>
-    </AppTheme>,
-  );
-}
-
-// Renders the state only after a button press, as when a request settles.
-function renderAfterAction(state: ReactNode) {
-  const user = userEvent.setup();
-  const view = (shown: boolean) => (
-    <AppTheme>
-      <main>
-        <Button>Save</Button>
-        {shown && state}
-      </main>
-    </AppTheme>
-  );
-  const { rerender } = render(view(false));
-  return { user, show: () => rerender(view(true)) };
-}
+import { renderAfterAction, renderThemed } from '../testing/render';
 
 describe('ConflictState', () => {
   it('fills its empty live region with the unsaved change without taking focus', async () => {
-    const { user, show } = renderAfterAction(<ConflictState onReload={() => {}} />);
+    const { user, show } = renderAfterAction(<ConflictState onReload={() => {}} />, 'Save');
     await user.tab();
 
     show();
@@ -69,6 +45,7 @@ describe('StaleDataState', () => {
   it('fills its empty live region with the last-updated time without taking focus', async () => {
     const { user, show } = renderAfterAction(
       <StaleDataState lastUpdated="14:05 EST" onRefresh={() => {}} />,
+      'Save',
     );
     await user.tab();
 
@@ -105,7 +82,7 @@ describe('StaleDataState', () => {
 describe('UnknownOutcomeState', () => {
   it('fills its empty live region with the uncertainty without taking focus or retrying', async () => {
     const onRetry = vi.fn();
-    const { user, show } = renderAfterAction(<UnknownOutcomeState onRetry={onRetry} />);
+    const { user, show } = renderAfterAction(<UnknownOutcomeState onRetry={onRetry} />, 'Save');
     await user.tab();
 
     show();
