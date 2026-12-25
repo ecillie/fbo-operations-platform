@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { App } from './app/App';
 
 const root = document.getElementById('root');
 if (!root) {
@@ -8,6 +9,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <h1>FBO Manager</h1>
+    <App />
   </StrictMode>,
 );
