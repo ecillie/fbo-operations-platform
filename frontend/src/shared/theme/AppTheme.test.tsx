@@ -1,6 +1,7 @@
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -41,6 +42,16 @@ describe('AppTheme', () => {
     expect(button.borderRadius).toBe('999px');
     expect(button.textTransform).toBe('uppercase');
     expect(button.fontFamily).toContain('Geist Mono Variable');
+  });
+
+  it('greys secondary text', () => {
+    render(
+      <AppTheme>
+        <Typography color="textSecondary">Parked overnight</Typography>
+      </AppTheme>,
+    );
+
+    expect(getComputedStyle(screen.getByText('Parked overnight')).color).toBe('rgb(161, 161, 170)');
   });
 
   it('removes transitions when reduced motion is requested', () => {

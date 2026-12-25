@@ -42,7 +42,7 @@ export function PageLayout({
       >
         <Box sx={{ minWidth: 0 }}>
           <PageHeading title={title} />
-          {description && <Typography color="text.secondary">{description}</Typography>}
+          {description && <Typography color="textSecondary">{description}</Typography>}
         </Box>
         {actions && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>{actions}</Box>}
       </Box>

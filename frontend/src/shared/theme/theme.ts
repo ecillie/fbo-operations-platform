@@ -66,10 +66,6 @@ export const theme = createTheme({
         notchedOutline: { borderColor: zinc[500], paddingInline: 20, '& legend': label },
       },
     },
-    // Typography takes `textSecondary` only, and would silently drop the dotted form.
-    MuiTypography: {
-      variants: [{ props: { color: 'text.secondary' }, style: { color: zinc[400] } }],
-    },
     MuiFormLabel: { styleOverrides: { root: label } },
     MuiInputLabel: { styleOverrides: { outlined: { left: 12 } } },
     MuiTableCell: { styleOverrides: { head: label } },

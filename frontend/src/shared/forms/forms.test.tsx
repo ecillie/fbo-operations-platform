@@ -150,4 +150,26 @@ describe('form field slot props', () => {
     expect(label).toHaveAttribute('title', 'Local time');
     expect(label).toHaveAttribute('data-shrink', 'true');
   });
+
+  it('shrinks an empty date label but leaves a text label resting', () => {
+    render(
+      <>
+        <FormField
+          id="eta"
+          label="Arrival date"
+          type="date"
+          slotProps={{ inputLabel: { title: 'Local time' } }}
+        />
+        <FormField id="tail" label="Tail number" />
+      </>,
+    );
+
+    const dateLabel = screen.getByText('Arrival date', { selector: 'label' });
+    expect(dateLabel).toHaveAttribute('data-shrink', 'true');
+    expect(dateLabel).toHaveAttribute('title', 'Local time');
+    expect(screen.getByText('Tail number', { selector: 'label' })).toHaveAttribute(
+      'data-shrink',
+      'false',
+    );
+  });
 });

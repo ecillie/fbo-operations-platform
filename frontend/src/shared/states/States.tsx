@@ -22,7 +22,7 @@ export function LoadingState({ message }: { message: string }) {
     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       {/* The message already says what is happening, so the spinner is decoration. */}
       <CircularProgress size={24} aria-hidden />
-      <Typography color="text.secondary">
+      <Typography color="textSecondary">
         <FilledAfterMount>{message}</FilledAfterMount>
       </Typography>
     </Box>
@@ -30,7 +30,7 @@ export function LoadingState({ message }: { message: string }) {
 }
 
 export function EmptyState({ message }: { message: string }) {
-  return <Typography color="text.secondary">{message}</Typography>;
+  return <Typography color="textSecondary">{message}</Typography>;
 }
 
 export function UnavailableState({

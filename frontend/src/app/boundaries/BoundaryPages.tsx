@@ -9,7 +9,7 @@ export function NotFoundPage() {
   return (
     <>
       <PageHeading title="Page not found" />
-      <Typography color="text.secondary" gutterBottom>
+      <Typography color="textSecondary" gutterBottom>
         There is no page at this address.
       </Typography>
       <Link component={RouterLink} to="/operations">
@@ -23,7 +23,7 @@ export function SignInRequiredPage() {
   return (
     <>
       <PageHeading title="Sign-in required" />
-      <Typography color="text.secondary">You need to sign in to see this page.</Typography>
+      <Typography color="textSecondary">You need to sign in to see this page.</Typography>
     </>
   );
 }
@@ -32,7 +32,7 @@ export function ForbiddenPage() {
   return (
     <>
       <PageHeading title="Access denied" />
-      <Typography color="text.secondary">You do not have permission to see this page.</Typography>
+      <Typography color="textSecondary">You do not have permission to see this page.</Typography>
     </>
   );
 }
@@ -42,7 +42,7 @@ export function PageErrorPage() {
   return (
     <>
       <PageHeading title="Something went wrong" />
-      <Typography color="text.secondary">
+      <Typography color="textSecondary">
         This page could not be shown. Choose another page from the menu.
       </Typography>
     </>
@@ -54,7 +54,7 @@ export function RootErrorPage() {
   return (
     <Box component="main" sx={{ p: 3 }}>
       <PageHeading title="Something went wrong" />
-      <Typography color="text.secondary" gutterBottom>
+      <Typography color="textSecondary" gutterBottom>
         FBO Manager could not be shown.
       </Typography>
       {/* A plain link loads the app afresh. */}
