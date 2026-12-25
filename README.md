@@ -1,26 +1,90 @@
-# FBO_Manager
-FBO_Manager is a full-stack airport operations platform that helps FBOs manage aircraft arrivals, departures, service requests, customer details, and daily ramp activity through one centralized and user-friendly system.
+# FBO Manager
 
-## Project documentation
+An operations app for one fixed-base operator (FBO) at one airport: aircraft
+visits and parking, service requests, task dispatch to workers and vehicles,
+and an append-only fuel ledger. It is not deployable yet; it runs locally and
+in CI.
 
-- [MVP delivery plan](docs/mvp-delivery-plan.md)
-- [MVP architecture](docs/architecture.md)
-- [MVP scope, actors, and workflows](docs/architecture/mvp-scope-and-workflows.md)
-- [MVP quality attributes](docs/architecture/quality-attributes.md)
-- [API contracts and operational data flows](docs/architecture/api-contracts-and-data-flows.md)
-- [Security architecture and threat model](docs/architecture/security.md)
-- [Environments and deployment topology](docs/architecture/deployment.md)
-- [Observability, reliability, audit, and recovery](docs/architecture/operations-and-recovery.md)
-- [Testing, CI/CD, and release strategy](docs/architecture/testing-and-release.md)
-- [Architecture decision index](docs/architecture/decisions/README.md)
-- [Architecture-to-implementation traceability](docs/architecture/implementation-traceability.md)
-- [Frontend application architecture](docs/architecture/decisions/0001-frontend-application-architecture.md)
-- [Backend application architecture](docs/architecture/decisions/0002-backend-application-architecture.md)
-- [API contract architecture decision](docs/architecture/decisions/0003-api-contracts-and-operational-data-flows.md)
-- [Security architecture decision](docs/architecture/decisions/0004-delegated-identity-and-capability-authorization.md)
-- [Deployment architecture decision](docs/architecture/decisions/0005-portable-single-region-container-deployment.md)
-- [Operations and recovery architecture decision](docs/architecture/decisions/0006-managed-telemetry-and-tested-backup-recovery.md)
-- [Testing and release architecture decision](docs/architecture/decisions/0007-layered-verification-and-immutable-promotion.md)
-- [Database design](docs/database-design.md)
-- [Database ER diagram](docs/database-er-diagram.md)
-- [Database schema baseline](db/README.md)
+The backend is Java 25, Spring Boot 4.1 and Spring Modulith on PostgreSQL 18,
+built with the committed Maven Wrapper. The React frontend has the application
+shell, ten placeholder route families and shared primitives; see its
+[quick start](frontend/README.md#quick-start), which needs Node.js 24. The
+backend needs JDK 25 and Docker with the Compose plugin.
+
+## Start the backend
+
+From `backend/`:
+
+```bash
+cp .env.example .env
+```
+
+Replace both password placeholders in `.env` with local-only passwords: one for
+the database owner, which runs migrations, and one for the `fbo_runtime` role the
+application runs as. Then start PostgreSQL, run the one-shot migration and start
+the API:
+
+```bash
+docker compose --env-file .env up --detach --wait postgres
+set -a; source .env; set +a
+SPRING_PROFILES_ACTIVE=migrate ./mvnw spring-boot:run
+./mvnw spring-boot:run
+```
+
+The API listens on `127.0.0.1:8080` and health on the private management port:
+
+```bash
+curl --fail http://127.0.0.1:8081/actuator/health/readiness
+```
+
+See the [backend guide](backend/README.md) for configuration, migrations,
+module boundaries and common failures.
+
+## Run the checks
+
+From `backend/`:
+
+```bash
+./mvnw spotless:apply
+./mvnw clean verify
+```
+
+`verify` runs the format check, every test (the PostgreSQL ones start a
+container through Testcontainers), Spring Modulith's module-boundary check and
+the package build. CI runs the same command plus a migration run and a health
+smoke test.
+
+The frontend has its own [commands](frontend/README.md#commands) and CI
+workflow.
+
+## Branches and releases
+
+Code moves `feature -> Dev -> Release-x.x.x -> Prod`, as in our other
+repositories. Nothing deploys: a merge into `Prod` only creates a `vX.X.X` tag
+and a GitHub Release.
+
+- Start feature branches from `Dev`, name them `<issue-number>-<short-description>`,
+  and open the PR with `gh pr create --base Dev`. A passing PR merges itself.
+- Every change on `Dev` flows into the current `Release-x.x.x` branch. A person
+  merges its PR into `Prod`; then the **Release** workflow cuts the next one.
+- `Closes #N` on a PR into `Dev` does not close the issue, because `Prod` is the
+  default branch. Close it by hand after the merge.
+
+See [CI and release promotion](docs/ci-promotion.md) for the workflows, hotfixes
+and setup.
+
+## Repository map
+
+| Location | Purpose |
+| --- | --- |
+| `backend/src/main/java/com/ecillie/fbomanager/` | Spring Modulith modules: `shared`, `persistence`, `web` and one per capability |
+| `backend/src/main/resources/db/migration/` | Flyway migrations, the only schema source |
+| `backend/src/test/` | Unit, HTTP and PostgreSQL integration tests |
+| `frontend/` | React and TypeScript app (shell, ten placeholder route families, shared primitives) and its design guide |
+| `docs/` | Guides listed below |
+| `.github/workflows/` | CI and release automation |
+
+Further references: [architecture](docs/architecture.md),
+[API contract](docs/api-contract.md), [database](docs/database.md),
+[security](docs/security.md), and [testing](docs/testing.md). Work is planned
+in GitHub issues: epic #48 holds the MVP gates and order.

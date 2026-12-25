@@ -1,0 +1,199 @@
+package com.ecillie.fbomanager.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+class AuditEventTests {
+
+	private static final Instant NOW = Instant.parse("2026-01-02T03:04:05Z");
+
+	@Test
+	void offersEveryCategoryActionAndOutcome() {
+		assertThat(Arrays.stream(AuditAction.values()).collect(Collectors.groupingBy(AuditAction::category)))
+				.containsOnly(
+						Map.entry(AuditCategory.AUTHENTICATION, List.of(AuditAction.SIGN_IN, AuditAction.SIGN_OUT)),
+						Map.entry(AuditCategory.SESSION,
+								List.of(AuditAction.SESSION_CREATE, AuditAction.SESSION_ROTATE,
+										AuditAction.SESSION_REVOKE)),
+						Map.entry(AuditCategory.CONFIGURATION, List.of(AuditAction.CONFIGURATION_CHANGE)),
+						Map.entry(AuditCategory.MIGRATION, List.of(AuditAction.MIGRATION_APPLY)),
+						Map.entry(AuditCategory.SECURITY,
+								List.of(AuditAction.IDENTITY_LINK, AuditAction.IDENTITY_DISABLE,
+										AuditAction.ADMINISTRATOR_BOOTSTRAP, AuditAction.WORKER_CREATE,
+										AuditAction.WORKER_ROLE_CHANGE, AuditAction.WORKER_ACTIVATE,
+										AuditAction.WORKER_DEACTIVATE, AuditAction.ROLE_CREATE, AuditAction.ROLE_CHANGE,
+										AuditAction.CAPABILITY_CHECK)));
+		assertThat(AuditOutcome.values()).extracting(AuditOutcome::code).containsExactly("success", "failure",
+				"denied");
+	}
+
+	@Test
+	void buildsAnEventWithOnlyTheRequiredValues() {
+		AuditEvent event = new Fields().build();
+
+		assertThat(event.category()).isEqualTo(AuditCategory.CONFIGURATION);
+		assertThat(event.changedFields()).isEmpty();
+		assertThat(event.beforeValues()).isEmpty();
+		assertThat(event.afterValues()).isEmpty();
+	}
+
+	@Test
+	void refusesAnEventWithoutAnAction() {
+		assertMissing(fields -> fields.action = null, "action");
+	}
+
+	@Test
+	void refusesAnEventWithoutAnOutcome() {
+		assertMissing(fields -> fields.outcome = null, "outcome");
+	}
+
+	@Test
+	void refusesAnEventWithoutATime() {
+		assertMissing(fields -> fields.occurredAt = null, "occurredAt");
+	}
+
+	@Test
+	void refusesMissingCollections() {
+		assertMissing(fields -> fields.changedFields = null, "changedFields");
+		assertMissing(fields -> fields.beforeValues = null, "beforeValues");
+		assertMissing(fields -> fields.afterValues = null, "afterValues");
+	}
+
+	@Test
+	void acceptsTextAtItsLengthLimit() {
+		Fields fields = new Fields();
+		fields.actorWorkerId = 1L;
+		fields.providerIssuer = "i".repeat(2048);
+		fields.providerSubjectHash = "h".repeat(128);
+		fields.targetType = "T".repeat(64);
+		fields.targetId = "t".repeat(200);
+		fields.sourceNetworkClass = "N".repeat(32);
+		fields.reason = "\uD83D\uDEEB".repeat(500);
+		fields.errorCode = "E".repeat(64);
+
+		assertThat(fields.build().reason()).isEqualTo(fields.reason);
+	}
+
+	@Test
+	void refusesBlankPaddedOverLongOrUnstorableText() {
+		for (String bad : List.of("", "   ", " padded ", "nul\0")) {
+			assertInvalid(fields -> fields.providerIssuer = bad, "providerIssuer");
+			assertInvalid(fields -> fields.providerSubjectHash = bad, "providerSubjectHash");
+			assertInvalid(fields -> {
+				fields.targetType = "AIRPORT";
+				fields.targetId = bad;
+			}, "targetId");
+			assertInvalid(fields -> fields.reason = bad, "reason");
+		}
+		assertInvalid(fields -> fields.providerIssuer = "i".repeat(2049), "providerIssuer");
+		assertInvalid(fields -> fields.providerSubjectHash = "h".repeat(129), "providerSubjectHash");
+		assertInvalid(fields -> {
+			fields.targetType = "AIRPORT";
+			fields.targetId = "t".repeat(201);
+		}, "targetId");
+		assertInvalid(fields -> fields.reason = "r".repeat(501), "reason");
+	}
+
+	@Test
+	void refusesMalformedCodes() {
+		for (String bad : List.of("", " ", "lower", "HAS SPACE")) {
+			assertInvalid(fields -> fields.targetType = bad, "targetType");
+			assertInvalid(fields -> fields.sourceNetworkClass = bad, "sourceNetworkClass");
+			assertInvalid(fields -> fields.errorCode = bad, "errorCode");
+		}
+		assertInvalid(fields -> fields.targetType = "1TYPE", "targetType");
+		assertInvalid(fields -> fields.targetType = "T".repeat(65), "targetType");
+		assertInvalid(fields -> fields.sourceNetworkClass = "N".repeat(33), "sourceNetworkClass");
+		assertInvalid(fields -> fields.errorCode = "E".repeat(65), "errorCode");
+	}
+
+	@Test
+	void refusesATargetIdWithoutATargetType() {
+		assertInvalid(fields -> fields.targetId = "KXYZ", "targetId requires a targetType");
+	}
+
+	@Test
+	void refusesANonPositiveWorkerId() {
+		assertInvalid(fields -> fields.actorWorkerId = 0L, "actorWorkerId");
+	}
+
+	@Test
+	void refusesUnstorableFieldNamesAndValues() {
+		assertInvalid(fields -> fields.changedFields = List.of("na\0me"), "changedFields");
+		assertInvalid(fields -> fields.beforeValues = Map.of("na\0me", "value"), "beforeValues");
+		assertInvalid(fields -> fields.afterValues = Map.of("name", "va\0lue"), "afterValues");
+		assertThatThrownBy(() -> {
+			Fields fields = new Fields();
+			fields.changedFields = Arrays.asList("name", null);
+			fields.build();
+		}).isInstanceOf(NullPointerException.class);
+	}
+
+	@Test
+	void copiesItsCollectionsAndKeepsUnsetValues() {
+		Fields fields = new Fields();
+		fields.changedFields = new ArrayList<>(List.of("iataCode"));
+		fields.beforeValues = new HashMap<>();
+		fields.beforeValues.put("iataCode", null);
+		fields.afterValues = new LinkedHashMap<>(Map.of("iataCode", "XYZ"));
+
+		AuditEvent event = fields.build();
+		fields.changedFields.clear();
+		fields.beforeValues.clear();
+		fields.afterValues.clear();
+
+		assertThat(event.changedFields()).containsExactly("iataCode");
+		assertThat(event.beforeValues()).containsEntry("iataCode", null);
+		assertThat(event.afterValues()).containsEntry("iataCode", "XYZ");
+		assertThatThrownBy(() -> event.afterValues().clear()).isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	private static void assertMissing(Consumer<Fields> change, String name) {
+		Fields fields = new Fields();
+		change.accept(fields);
+
+		assertThatThrownBy(fields::build).isInstanceOf(NullPointerException.class).hasMessage(name);
+	}
+
+	private static void assertInvalid(Consumer<Fields> change, String message) {
+		Fields fields = new Fields();
+		change.accept(fields);
+
+		assertThatThrownBy(fields::build).isInstanceOf(IllegalArgumentException.class).hasMessageStartingWith(message);
+	}
+
+	private static final class Fields {
+
+		private AuditAction action = AuditAction.CONFIGURATION_CHANGE;
+		private AuditOutcome outcome = AuditOutcome.SUCCESS;
+		private Instant occurredAt = NOW;
+		private Long actorWorkerId;
+		private String providerIssuer;
+		private String providerSubjectHash;
+		private String targetType;
+		private String targetId;
+		private String sourceNetworkClass;
+		private List<String> changedFields = List.of();
+		private Map<String, String> beforeValues = Map.of();
+		private Map<String, String> afterValues = Map.of();
+		private String reason;
+		private String errorCode;
+
+		private AuditEvent build() {
+			return new AuditEvent(this.action, this.outcome, this.occurredAt, this.actorWorkerId, this.providerIssuer,
+					this.providerSubjectHash, this.targetType, this.targetId, this.sourceNetworkClass,
+					this.changedFields, this.beforeValues, this.afterValues, this.reason, this.errorCode);
+		}
+	}
+}

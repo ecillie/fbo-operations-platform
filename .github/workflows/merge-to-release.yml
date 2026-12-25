@@ -1,0 +1,83 @@
+name: Merge to release
+
+# Merges the Dev -> Release-x.x.x PR that promote-dev.yml opens, once checks pass,
+# and makes sure the release branch has its PR into Prod. Only Dev may target a
+# release branch: feature work goes to Dev and reaches the release through here.
+
+on:
+  pull_request:
+    branches:
+      - "Release-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-to-release-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: Source is Dev
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Reject PRs from any branch but Dev
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ "$HEAD_REF" != Dev ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Only Dev may target $BASE_REF. Open feature PRs into Dev instead."
+            exit 1
+          fi
+
+  checks:
+    needs: source
+    uses: ./.github/workflows/checks.yml
+
+  # Not behind `source`: frontend-checks.yml has no direct trigger for PRs into a
+  # release branch, so this also reports on the ones `source` rejects.
+  frontend:
+    uses: ./.github/workflows/frontend-checks.yml
+
+  merge:
+    name: Merge into release branch
+    needs: [checks, frontend]
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.FBO_OPERATIONS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FBO_OPERATIONS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # A merge commit, not a squash: Dev is long-lived, and squashing would give
+      # the release branch commits Dev never has.
+      - name: Merge with a merge commit, keeping Dev
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR_NUMBER" --merge --match-head-commit "$HEAD_SHA"
+
+      - name: Open the release PR into Prod if it is missing
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          version="${BRANCH#Release-}"
+          open=$(gh pr list --head "$BRANCH" --base Prod --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            echo "PR #$open already proposes $BRANCH for Prod; it now includes these commits."
+            exit 0
+          fi
+          gh pr create --base Prod --head "$BRANCH" \
+            --title "Release $version" \
+            --body "Release $version from $BRANCH. Merge by hand with a merge commit."

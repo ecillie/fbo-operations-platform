@@ -1,0 +1,3 @@
+@org.springframework.modulith.ApplicationModule(displayName = "Fuel", type = org.springframework.modulith.ApplicationModule.Type.CLOSED, allowedDependencies = {
+		"fleet", "persistence", "services", "shared", "workforce"})
+package com.ecillie.fbomanager.fuel;

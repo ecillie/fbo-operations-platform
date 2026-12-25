@@ -1,0 +1,51 @@
+name: Publish release
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - Prod
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Tag and publish release
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.event.pull_request.head.ref, 'Release-') ||
+      startsWith(github.event.pull_request.head.ref, 'hotfix/'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.FBO_OPERATIONS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FBO_OPERATIONS_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Create tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+
+          case "$HEAD_REF" in
+            Release-*) version="${HEAD_REF#Release-}" ;;
+            hotfix/*) version="${HEAD_REF#hotfix/}" ;;
+            *) version="" ;;
+          esac
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::branch '$HEAD_REF' does not end in a version like x.x.x"
+            exit 1
+          fi
+
+          gh release create "v${version}" \
+            --target "$MERGE_SHA" \
+            --title "v${version}" \
+            --generate-notes
