@@ -16,14 +16,18 @@ const fs = (await import(/* @vite-ignore */ fsModule)) as ProbeFs;
 const eslint = new ESLint();
 
 /** Lints an import as if it were the whole of an existing source file. */
-async function boundaryReports(filePath: string, specifier: string): Promise<string[]> {
+async function boundaryReports(
+  filePath: string,
+  specifier: string,
+  ruleId = 'boundaries/dependencies',
+): Promise<string[]> {
   const [result] = await eslint.lintText(`import '${specifier}';\n`, { filePath });
   // A file that was ignored or not parsed would look clean.
   if (!result || result.fatalErrorCount > 0) {
     throw new Error(`could not lint ${filePath}`);
   }
   return result.messages
-    .filter((message) => message.ruleId === 'boundaries/dependencies')
+    .filter((message) => message.ruleId === ruleId)
     .map((message) => message.message);
 }
 
@@ -61,6 +65,16 @@ describe('import boundary policy', { timeout: 30_000 }, () => {
     expect(await boundaryReports('src/app/router.tsx', specifier)).toEqual([
       expect.stringContaining('to elements of type "feature"'),
     ]);
+  });
+
+  it('forbids a bare src/ import', async () => {
+    expect(
+      await boundaryReports(
+        'src/shared/index.ts',
+        'src/features/tasks/index',
+        'no-restricted-imports',
+      ),
+    ).toEqual([expect.stringContaining('Use a relative path')]);
   });
 
   it('allows app to import the public entry point of a feature', async () => {
