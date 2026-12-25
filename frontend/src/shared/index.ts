@@ -9,3 +9,4 @@ export { AppDialog } from './dialogs/AppDialog';
 export { EmptyState, LoadingState, UnavailableState } from './states/States';
 export { ConflictState, StaleDataState, UnknownOutcomeState } from './states/OutcomeStates';
 export { formatCalendarDate, formatInstant } from './format/dateTime';
+export { formatIdentifier, formatQuantity } from './format/quantity';
