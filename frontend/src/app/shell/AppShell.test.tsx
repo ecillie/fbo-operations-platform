@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
+import { PageHeading } from '../PlaceholderPage';
 import { AppShell } from './AppShell';
 import { navigation } from './navigation';
 
@@ -26,7 +27,8 @@ function renderShell() {
         element: <AppShell />,
         children: [
           { path: '/', element: <h1>Home</h1> },
-          { path: '/parking', element: <h1>Parking page</h1> },
+          { path: '/parking', element: <PageHeading title="Parking page" /> },
+          { path: '/fuel', element: <h1>Fuel page</h1> },
         ],
       },
     ],
@@ -100,7 +102,18 @@ describe('AppShell', () => {
     await user.click(screen.getByRole('link', { name: 'Parking' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('heading', { name: 'Parking page' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Parking page' })).toHaveFocus(),
+    );
+  });
+
+  it('focuses the main content when the new page has no focusable heading', async () => {
+    const { user } = renderShellAt(390);
+    await user.click(menuButton());
+
+    await user.click(screen.getByRole('link', { name: 'Fuel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 

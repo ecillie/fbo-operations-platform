@@ -11,13 +11,18 @@ import { useTheme } from '@mui/material/styles';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { useRef, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 
 import { navigation } from './navigation';
 
 const mainId = 'main-content';
 const sidebarWidth = 240;
+
+// A page's focusable heading, or the main content when it has none.
+function focusPage(main: HTMLElement | null) {
+  (main?.querySelector<HTMLElement>('h1[tabindex]') ?? main)?.focus();
+}
 
 function NavigationList({ onSelect }: { onSelect?: () => void }) {
   return (
@@ -45,6 +50,17 @@ export function AppShell() {
   const followedLink = useRef(false);
   const mainRef = useRef<HTMLElement>(null);
 
+  const { pathname } = useLocation();
+  const focusedPathname = useRef(pathname);
+
+  // Only a change of page moves focus: on first load the skip link has to stay first.
+  useEffect(() => {
+    if (focusedPathname.current !== pathname) {
+      focusedPathname.current = pathname;
+      focusPage(mainRef.current);
+    }
+  }, [pathname]);
+
   // Widening the window removes the overlay, so it must not come back open on narrowing.
   if (isWide && open) {
     setOpen(false);
@@ -65,7 +81,7 @@ export function AppShell() {
   const focusPageAfterLink = () => {
     const main = mainRef.current;
     if (followedLink.current && main && !main.contains(document.activeElement)) {
-      main.focus();
+      focusPage(main);
     }
   };
 
