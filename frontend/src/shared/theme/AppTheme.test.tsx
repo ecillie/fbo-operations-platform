@@ -3,6 +3,7 @@ import Link from '@mui/material/Link';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { AppTheme } from '../index';
@@ -15,6 +16,7 @@ function renderThemed() {
         <h1>Theme</h1>
         <Button variant="contained">Save</Button>
         <Link href="/help">Help</Link>
+        <Link component="button">Retry</Link>
         <TextField label="Tail number" />
       </main>
     </AppTheme>,
@@ -60,16 +62,34 @@ describe('AppTheme', () => {
     expect(styleSheet()).toMatch(/@media \(prefers-reduced-motion: reduce\)\{[^}]*transition:none/);
   });
 
-  it('outlines focused buttons and links in the accent', () => {
+  // jsdom does not evaluate media queries, so this checks where the animation rules sit.
+  it('animates ripples only when reduced motion is not requested', async () => {
+    const user = userEvent.setup();
     renderThemed();
 
-    const sheet = styleSheet();
-    for (const name of ['Save', 'Help']) {
+    await user.tab(); // Keyboard focus starts a ripple, which adds the ripple styles.
+
+    const animations = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
+      .filter((css) => /MuiTouchRipple[^{]*\{[^}]*animation-name/.test(css));
+    expect(animations).not.toEqual([]);
+    for (const css of animations) {
+      expect(css).toMatch(/^@media \(prefers-reduced-motion: no-preference\)/);
+    }
+  });
+
+  it('outlines keyboard-focused buttons and links in the accent', async () => {
+    const user = userEvent.setup();
+    renderThemed();
+
+    // A link rendered as a button drops the browser outline, unlike an anchor.
+    for (const name of ['Save', 'Help', 'Retry']) {
+      await user.tab();
       const element = screen.getByText(name);
-      const hasRing = Array.from(element.classList).some((className) =>
-        sheet.includes(`.${className}.Mui-focusVisible{outline:2px solid #ff8a5c;`),
+      expect(element).toHaveFocus();
+      expect(getComputedStyle(element).outline, `${name} has a focus ring`).toBe(
+        '2px solid rgb(255, 138, 92)',
       );
-      expect(hasRing, `${name} has a focus ring`).toBe(true);
     }
   });
 
