@@ -3,7 +3,7 @@ import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import { Link as RouterLink } from 'react-router';
 
-import { PageHeading } from '../PlaceholderPage';
+import { PageHeading } from '../../shared';
 
 export function NotFoundPage() {
   return (
