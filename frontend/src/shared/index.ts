@@ -7,3 +7,4 @@ export { FormField, type FormFieldProps } from './forms/FormField';
 export { DataTable, type DataTableColumn } from './tables/DataTable';
 export { AppDialog } from './dialogs/AppDialog';
 export { EmptyState, LoadingState, UnavailableState } from './states/States';
+export { ConflictState, StaleDataState, UnknownOutcomeState } from './states/OutcomeStates';
