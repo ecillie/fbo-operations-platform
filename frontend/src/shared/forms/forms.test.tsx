@@ -2,7 +2,7 @@ import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, StrictMode, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
 import { AppTheme, ErrorSummary, type FormError, FormField } from '../index';
@@ -125,6 +125,39 @@ describe('form errors', () => {
     expect(summary()).toHaveFocus();
     expect(tailField()).not.toHaveAttribute('aria-invalid', 'true');
     await expect(findAxeViolations(container)).resolves.toEqual([]);
+  });
+});
+
+describe('error summary focus', () => {
+  // With no attempt the summary is not mounted, so focus can be placed elsewhere first.
+  function Page({ attempt }: { attempt?: number }) {
+    return (
+      <>
+        <input aria-label="Search" />
+        {attempt === undefined ? null : (
+          <ErrorSummary errors={[{ message: 'The ramp is closed' }]} attempt={attempt} />
+        )}
+      </>
+    );
+  }
+  const searchField = () => screen.getByRole('textbox', { name: 'Search' });
+
+  it('takes focus only once a submission raises the attempt', () => {
+    const { rerender } = render(<Page />, { wrapper: StrictMode });
+    searchField().focus();
+
+    rerender(<Page attempt={0} />);
+    expect(summary()).toBeInTheDocument();
+    expect(searchField()).toHaveFocus();
+
+    rerender(<Page attempt={1} />);
+    expect(summary()).toHaveFocus();
+  });
+
+  it('takes focus when first mounted after a submission', () => {
+    render(<Page attempt={2} />, { wrapper: StrictMode });
+
+    expect(summary()).toHaveFocus();
   });
 });
 

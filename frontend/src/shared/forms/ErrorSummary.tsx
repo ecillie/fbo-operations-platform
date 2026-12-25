@@ -13,11 +13,16 @@ export type FormError = {
 export function ErrorSummary({ errors, attempt }: { errors: FormError[]; attempt: number }) {
   const summary = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const handledAttempt = useRef(0);
 
   // Keyed on the attempt alone, so that editing a field never pulls focus back here. Errors must
-  // therefore arrive in the same update that raises the attempt.
+  // therefore arrive in the same update that raises the attempt. Mounting with errors at attempt 0
+  // leaves focus alone, since nothing has been submitted.
   useEffect(() => {
-    summary.current?.focus();
+    if (handledAttempt.current !== attempt) {
+      handledAttempt.current = attempt;
+      summary.current?.focus();
+    }
   }, [attempt]);
 
   if (errors.length === 0) {

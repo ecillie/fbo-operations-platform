@@ -138,7 +138,7 @@ Forms:
 | Export | Use it for |
 | --- | --- |
 | `FormField` | A text, date, or select input with a required `id` and `label`. Its `error` text replaces the helper text and marks the field invalid. `FormFieldProps` is its props type. |
-| `ErrorSummary` | The error list at the top of a form. Each `FormError` (`fieldId?`, `message`) links to its field; an entry without a `fieldId` is a problem no single field can fix. `attempt` is a counter that the form raises on each submit. The summary takes focus only when `attempt` changes, so editing a field does not pull focus to it. Errors must arrive in the same update that raises `attempt`. It renders nothing when `errors` is empty. |
+| `ErrorSummary` | The error list at the top of a form. Each `FormError` (`fieldId?`, `message`) links to its field; an entry without a `fieldId` is a problem no single field can fix. `attempt` is a counter that the form raises on each submit. The summary takes focus only when `attempt` changes, so editing a field does not pull focus to it. A summary that mounts with errors already present leaves focus where it is while `attempt` is 0, and takes focus when `attempt` is 1 or higher. Errors must arrive in the same update that raises `attempt`. It renders nothing when `errors` is empty. |
 
 Tables and dialogs:
 
