@@ -17,7 +17,7 @@ When the SQL and this document disagree, the SQL is correct and this document sh
 
 ## Scope and conventions
 
-- **One airport.** `airport_settings` holds the airport's ICAO code, name, optional IATA code, and IANA timezone. A unique index on the constant expression `(1)` allows only one row. Operational tables have no `airport_id`; every row belongs to the configured airport. Multi-airport tenancy is out of scope.
+- **One airport.** `airport_settings` holds the airport's ICAO code, name, optional IATA code, and IANA timezone. A unique index on the constant expression `(1)` allows only one row. Operational tables have no `airport_id`; every row belongs to the configured airport. Multi-airport tenancy is out of scope. The ICAO code is permanent once saved: the application refuses a save that names another one, so correcting it needs a direct database change.
 - **Natural keys where they are stable.** Codes, tail numbers, vehicle identifiers, tank names, and role names are primary keys. Check constraints require uppercase codes and trimmed, non-empty names. Generated `BIGINT` identity keys are used only where no safe natural key exists: customers, aircraft visits, service requests, workers, worker shifts, tasks, fuel transactions, identity links, and sessions.
 - **Natural keys do not change.** Foreign keys to natural keys use `ON UPDATE CASCADE`, so a deliberate correction propagates everywhere, but these keys are treated as immutable after creation.
 - **Foreign keys block deletes.** Foreign keys use `ON DELETE RESTRICT`. Only the two parking-preference junction tables cascade on delete. Records with history are deactivated (`is_active`) rather than deleted.
