@@ -12,13 +12,21 @@ tag yet. Its PR into `Prod` always shows what the next release contains.
 | Workflow | Does |
 | --- | --- |
 | `checks.yml` | Backend verify on JDK 25 against a PostgreSQL 18 service: Maven format check, tests and package, then a migration run and private health-probe smoke test. Runs on every PR into `Dev`, `Release-*`, `hotfix/*` and `Prod`, and can be run by hand. |
-| `merge-to-dev.yml` | Squash merges a PR into `Dev` after its checks pass, pinned to the checked commit, and deletes the branch. |
+| `frontend-checks.yml` | Frontend verify on Node 24: frozen-lockfile install, typecheck, lint, format check, tests with a coverage report (not enforced) and build. Called by both merge workflows, runs itself on PRs into `hotfix/*` and `Prod`, and can be run by hand. |
+| `merge-to-dev.yml` | Squash merges a PR into `Dev` after `checks.yml` and `frontend-checks.yml` pass, pinned to the checked commit, and deletes the branch. |
 | `promote-dev.yml` | On every push to `Dev`, opens a `Dev` into `Release-x.x.x` PR for the current release branch, unless one is open or `Dev` has nothing new. |
-| `merge-to-release.yml` | Merges that PR with a merge commit after its checks pass, then opens the release PR into `Prod` if it is missing. Fails any PR into a release branch whose source is not `Dev`. |
+| `merge-to-release.yml` | Merges that PR with a merge commit after `checks.yml` and `frontend-checks.yml` pass, then opens the release PR into `Prod` if it is missing. Fails any PR into a release branch whose source is not `Dev`. |
 | `release.yml` | Run by hand. Cuts `Release-x.x.x` from `Dev` and opens the PR into `Prod`, or cuts `hotfix/x.x.x` from `Prod`. |
 | `open-hotfix-pr.yml` | Opens the hotfix PR into `Prod` on the first push to a `hotfix/*` branch. |
 | `publish-release.yml` | Tags `vx.x.x` and publishes a GitHub Release when a release or hotfix PR merges into `Prod`. |
 | `hotfix-backmerge.yml` | Merges `Prod` into `Dev` after a hotfix. On a conflict it opens a `Prod` into `Dev` PR and fails the run. |
+
+`frontend-checks.yml` has no path filter on its trigger. Its job always runs and
+skips the install and check steps when the PR changes nothing under `frontend/`,
+in the workflow itself or in its change-detection scripts
+(`.github/scripts/frontend-changed*.sh`). A skipped job would also skip the merge
+job that waits for it. A manual run, or a base it cannot compare with, runs
+every step.
 
 ## Branch rules
 
@@ -69,7 +77,8 @@ repositories. Each workflow narrows its token to the permissions it needs
 back-merges can carry changes under `.github/workflows/`). The repository
 variable `FBO_OPERATIONS_APP_CLIENT_ID` holds the App's client ID and the
 secret `FBO_OPERATIONS_APP_PRIVATE_KEY` holds its private key. Without both,
-every workflow except `checks.yml` fails at its first step.
+every workflow except `checks.yml` and `frontend-checks.yml` fails at its first
+step.
 
 A manually run workflow only shows a Run button once its file is on the default
 branch, `Prod`.
@@ -81,3 +90,5 @@ branch, `Prod`.
 - Required status checks on any branch.
 - The remaining CI gates in issue #26: OpenAPI lint and drift, secret,
   dependency, static-security and license scanning.
+- Frontend coverage thresholds, accessibility and browser tests, and the check
+  that generated API types match the contract (#54).

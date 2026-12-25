@@ -27,3 +27,12 @@ See [CI and release promotion](docs/ci-promotion.md) for the complete workflow.
   [backend guide](backend/README.md#module-boundaries).
 - Schema changes are new Flyway migrations. Never edit an applied `V*`
   migration.
+
+## Frontend
+
+- Run pnpm from `frontend/` on Node 24, through Corepack. Run `pnpm format`
+  before committing; `pnpm typecheck`, `pnpm lint`, `pnpm format:check`,
+  `pnpm test` and `pnpm build` must pass. See the
+  [frontend guide](frontend/README.md#quick-start).
+- A feature under `src/features/` never imports another feature; compose features
+  in `src/app/`. See the [source boundaries](frontend/README.md#source-boundaries).

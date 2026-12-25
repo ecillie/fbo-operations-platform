@@ -1,8 +1,49 @@
 # FBO Manager frontend
 
-The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. It is designed but not built yet: this directory holds only this guide until the scaffold issue (#52) lands.
+The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52): the toolchain, the source boundaries, one placeholder page at `/`, tests, and CI. The rest of this guide is the design that later issues build.
 
 The HTTP contract, idempotency, and dashboard polling are in the [API contract](../docs/api-contract.md). The session, CSRF, capability, and browser-storage rules are in [security](../docs/security.md). Frontend test layers are in [testing](../docs/testing.md).
+
+## Quick start
+
+You need Node.js 24; the install fails on any other major version. [`.node-version`](.node-version) holds the version CI uses. With Homebrew, which does not put `node@24` on your `PATH`:
+
+```bash
+brew install node@24
+export PATH="$(brew --prefix node@24)/bin:$PATH"
+```
+
+pnpm needs no separate install: Corepack, which ships with Node 24, runs the version that `packageManager` in [`package.json`](package.json) pins, and may ask before it downloads it. From `frontend/`:
+
+```bash
+corepack enable pnpm
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open `http://localhost:5173`. The port is fixed, because the backend's default allowed origin names it.
+
+`pnpm dev` starts the frontend only; the placeholder page needs no backend. The development server forwards `/api` and `/auth` to `http://127.0.0.1:8080`, so to use them, [start the backend](../README.md#start-the-backend) as well. Returning to the frontend after sign-in is not built yet (#55).
+
+No environment file is needed. To change the backend address, set `FBO_DEV_API_TARGET` as shown in [`.env.example`](.env.example). Every `VITE_` variable is compiled into the public bundle, so each must be declared in [`build/env.ts`](build/env.ts); `dev`, `build` and the tests fail on any other. None are declared today.
+
+## Commands
+
+Run these from `frontend/`:
+
+| Command | Does |
+| --- | --- |
+| `pnpm dev` | Starts the development server on port 5173 |
+| `pnpm build` | Type-checks, then builds the static assets into `dist/` |
+| `pnpm preview` | Serves the built `dist/` locally |
+| `pnpm typecheck` | Type-checks in strict mode |
+| `pnpm lint` | Runs ESLint, including the import boundaries; warnings fail |
+| `pnpm format` | Rewrites files with Prettier |
+| `pnpm format:check` | Fails on unformatted files |
+| `pnpm test` | Runs the Vitest tests once |
+| `pnpm coverage` | Runs the tests and prints a coverage report; no threshold is enforced |
+
+CI runs `typecheck`, `lint`, `format:check`, `coverage` and `build` after a frozen-lockfile install; see [CI and release promotion](../docs/ci-promotion.md).
 
 ## Technology
 
@@ -10,23 +51,26 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 
 | Concern | Selection |
 | --- | --- |
-| Build runtime and package manager | Node.js 24 LTS; pnpm 11 pinned through `packageManager`, with `pnpm-lock.yaml` committed |
-| UI and language | React 19.2 (at least 19.2.7); TypeScript 6 in strict mode |
-| Build tool | Vite 8.1 in client SPA mode |
+| Build runtime and package manager | Node.js 24 LTS; pnpm 12 pinned through `packageManager`, with `pnpm-lock.yaml` committed |
+| UI and language | React 19.3; TypeScript 6.0 in strict mode (not 7, which the lint tooling does not accept) |
+| Build tool | Vite 8.4 in client SPA mode |
 | Routing | React Router 8 Data Mode, browser-history routing, lazy feature route modules |
 | Server state | TanStack Query 5 |
 | Forms | React Hook Form plus Zod |
 | Components and grids | Material UI 9; MUI X Data Grid Community (MIT features only) |
 | API client | `openapi-typescript` generated types plus `openapi-fetch` |
+| Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
 | Tests | Vitest, Testing Library, user-event, MSW; Playwright with axe on Chromium, Firefox, and WebKit |
+
+The scaffold installs only what it uses. TanStack Query, React Hook Form, Material UI and Data Grid, the API client, user-event, MSW, and Playwright with axe arrive with the issues that first need them. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
 ## Source boundaries
 
-Code is grouped into `app/` (bootstrap, providers, router, layouts), `api/` (the generated contract and typed client), `features/`, and `shared/` (domain-neutral UI, formatting, validation, and test utilities). The feature directories are `ramp-operations`, `aircraft-customers`, `parking`, `services`, `fleet-fuel`, `workforce`, `tasks`, and `administration`.
+Code is grouped into `app/` (bootstrap, providers, router, layouts), `api/` (the generated contract and typed client, empty until #54), `features/`, and `shared/` (domain-neutral UI, formatting, validation, and test utilities). The feature directories are `ramp-operations`, `aircraft-customers`, `parking`, `services`, `fleet-fuel`, `workforce`, `tasks`, and `administration`.
 
-Dependencies point `app -> feature public entry points -> api client and shared`. Features do not import each other's internal files; cross-feature pages compose features' public entry points. `shared` never collects feature logic, and generated API files are never edited by hand.
+Dependencies point `app -> feature public entry points -> api client and shared`. A feature never imports another feature, not even its public entry point; a page that needs several features lives in `app/` and composes their entry points. `api` may import `shared`, and `shared` imports only itself. `pnpm lint` enforces these directions. `shared` never collects feature logic, and generated API files are never edited by hand.
 
 Each feature owns its screens but not the rules behind them. Parking keeps no hidden occupancy flag, fleet and fuel display server-calculated balances instead of computing their own, and administration does not duplicate screens that belong to another feature.
 
@@ -45,7 +89,7 @@ There is no Redux, Zustand, or other global store. Browser storage may hold only
 
 ## API client, caching, and mutations
 
-- Types are generated from `contracts/openapi/v1.yaml` (#24) into `frontend/src/api/generated/v1.d.ts` and committed. `pnpm api:generate` needs no running backend. CI regenerates the types, fails on any difference, and type-checks with `tsc --noEmit`.
+- Generated API types arrive with #54; there is no generator or drift check yet. They will be generated from `contracts/openapi/v1.yaml` (#24) into `frontend/src/api/generated/v1.d.ts` and committed, without needing a running backend, and CI will regenerate them and fail on any difference.
 - `openapi-fetch` is the only HTTP client. It is configured once with session credentials, CSRF on unsafe requests, request IDs, error normalization, and idempotency headers. Components never call `fetch` directly; features wrap typed paths in query and mutation option factories with their own query-key factories.
 - The active ramp board and work queues have a 5-second stale time, poll every 10 seconds while the page is visible, and refresh on focus and reconnect. Detail views use 15 seconds, reference catalogs 5 minutes, and history 1 minute with no polling. Server-sent events and WebSockets are not used.
 - Mutations update the exact detail entry from the response and invalidate only the affected collections and current-state keys, never the whole cache.
