@@ -25,9 +25,14 @@ describe('formatInstant', () => {
   it.each([
     ['2027-01-01T03:05:00Z', NEW_YORK, '22:05 EST / 03:05Z (+1 day)'],
     ['2026-12-31T23:05:00Z', 'Asia/Tokyo', '08:05 GMT+9 / 23:05Z (-1 day)'],
+  ])('marks a Zulu date that differs from the airport date: %s in %s', (utc, zone, shown) => {
+    expect(formatInstant(utc, zone)).toBe(shown);
+  });
+
+  it.each([
     ['2026-08-09T05:00:00Z', NEW_YORK, '01:00 EDT / 05:00Z'],
     ['2026-08-09T00:00:00Z', 'UTC', '00:00 UTC / 00:00Z'],
-  ])('marks a Zulu date that differs from the airport date: %s in %s', (utc, zone, shown) => {
+  ])('shows no Zulu date marker when the dates match: %s in %s', (utc, zone, shown) => {
     expect(formatInstant(utc, zone)).toBe(shown);
   });
 

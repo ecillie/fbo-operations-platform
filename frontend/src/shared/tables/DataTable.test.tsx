@@ -42,6 +42,16 @@ describe('DataTable', () => {
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
 
+  it('right-aligns the header and cells of a right-aligned column only', () => {
+    renderTable([{ code: 'A1', length: 20 }]);
+
+    const rightAligned = { textAlign: 'right' };
+    expect(screen.getByRole('columnheader', { name: 'Length' })).toHaveStyle(rightAligned);
+    expect(screen.getByRole('cell', { name: '20 m' })).toHaveStyle(rightAligned);
+    expect(screen.getByRole('columnheader', { name: 'Spot' })).not.toHaveStyle(rightAligned);
+    expect(screen.getByRole('cell', { name: 'A1' })).not.toHaveStyle(rightAligned);
+  });
+
   // jsdom does no layout, so this checks what lets a browser scroll the region by keyboard.
   it('scrolls inside a named region that the keyboard can reach', async () => {
     const user = userEvent.setup();
