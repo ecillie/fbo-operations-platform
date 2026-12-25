@@ -25,7 +25,7 @@ Open `http://localhost:5173`. The port is fixed, because the backend's default a
 
 `pnpm dev` starts the frontend only; the placeholder page needs no backend. The development server forwards `/api` and `/auth` to `http://127.0.0.1:8080`, so to use them, [start the backend](../README.md#start-the-backend) as well. Returning to the frontend after sign-in is not built yet (#55).
 
-No environment file is needed. To change the backend address, set `FBO_DEV_API_TARGET` as shown in [`.env.example`](.env.example). Every `VITE_` variable is compiled into the public bundle, so each must be declared in [`build/env.ts`](build/env.ts); `dev`, `build` and the tests fail on any other. None are declared today.
+No environment file is needed. To change the backend address, set `FBO_DEV_API_TARGET` as shown in [`.env.example`](.env.example). Every `VITE_` variable is compiled into the public bundle, so each must be declared in [`build/env.ts`](build/env.ts) and on `ImportMetaEnv` in [`src/vite-env.d.ts`](src/vite-env.d.ts). `dev`, `build` and the tests fail on a variable that `build/env.ts` does not declare, and type-checking fails when `src/` reads one that `ImportMetaEnv` does not. None are declared today.
 
 ## Commands
 
