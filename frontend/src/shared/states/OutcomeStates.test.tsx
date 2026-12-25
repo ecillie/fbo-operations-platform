@@ -31,13 +31,17 @@ function renderAfterAction(state: ReactNode) {
 }
 
 describe('ConflictState', () => {
-  it('announces that the change was not saved without taking focus', async () => {
+  it('fills its empty live region with the unsaved change without taking focus', async () => {
     const { user, show } = renderAfterAction(<ConflictState onReload={() => {}} />);
     await user.tab();
 
     show();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Your change was not saved');
+    const region = screen.getByRole('status');
+
+    expect(region).toBeEmptyDOMElement();
+    await waitFor(() => expect(region).toHaveTextContent('Your change was not saved'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
   });
 
@@ -55,6 +59,7 @@ describe('ConflictState', () => {
 
   it('passes the axe check', async () => {
     const { container } = renderThemed(<ConflictState onReload={() => {}} />);
+    await screen.findByText(/was not saved/);
 
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
@@ -70,7 +75,7 @@ describe('StaleDataState', () => {
     show();
     const region = screen.getByRole('status');
 
-    expect(region).not.toHaveTextContent('Last updated');
+    expect(region).toBeEmptyDOMElement();
     await waitFor(() => expect(region).toHaveTextContent('Last updated 14:05 EST.'));
     expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
   });
@@ -98,14 +103,18 @@ describe('StaleDataState', () => {
 });
 
 describe('UnknownOutcomeState', () => {
-  it('announces the uncertainty without taking focus or retrying', async () => {
+  it('fills its empty live region with the uncertainty without taking focus or retrying', async () => {
     const onRetry = vi.fn();
     const { user, show } = renderAfterAction(<UnknownOutcomeState onRetry={onRetry} />);
     await user.tab();
 
     show();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('may or may not have happened');
+    const region = screen.getByRole('status');
+
+    expect(region).toBeEmptyDOMElement();
+    await waitFor(() => expect(region).toHaveTextContent('may or may not have happened'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
     expect(onRetry).not.toHaveBeenCalled();
   });
@@ -139,6 +148,7 @@ describe('UnknownOutcomeState', () => {
 
   it('passes the axe check', async () => {
     const { container } = renderThemed(<UnknownOutcomeState onRetry={() => {}} />);
+    await screen.findByText(/may or may not/);
 
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
