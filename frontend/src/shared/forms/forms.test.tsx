@@ -37,7 +37,15 @@ function ArrivalForm() {
             onChange={(event) => setTail(event.target.value)}
             error={errorFor('tail')}
           />
-          <FormField id="spot" label="Spot" select defaultValue="" error={errorFor('spot')}>
+          <FormField
+            id="spot"
+            label="Spot"
+            select
+            defaultValue=""
+            slotProps={{ select: { displayEmpty: true } }}
+            error={errorFor('spot')}
+          >
+            <MenuItem value="">No spot yet</MenuItem>
             <MenuItem value="a1">A1</MenuItem>
           </FormField>
           <Button type="submit">Save</Button>
@@ -117,5 +125,29 @@ describe('form errors', () => {
     expect(summary()).toHaveFocus();
     expect(tailField()).not.toHaveAttribute('aria-invalid', 'true');
     await expect(findAxeViolations(container)).resolves.toEqual([]);
+  });
+});
+
+describe('form field slot props', () => {
+  it("keeps the caller's select options and the field's id", () => {
+    render(<ArrivalForm />);
+
+    expect(spotField()).toHaveTextContent('No spot yet');
+    expect(spotField()).toHaveAttribute('id', 'spot');
+  });
+
+  it("keeps a caller's input label function on a date field", () => {
+    render(
+      <FormField
+        id="eta"
+        label="Arrival date"
+        type="date"
+        slotProps={{ inputLabel: () => ({ title: 'Local time' }) }}
+      />,
+    );
+
+    const label = screen.getByText('Arrival date', { selector: 'label' });
+    expect(label).toHaveAttribute('title', 'Local time');
+    expect(label).toHaveAttribute('data-shrink', 'true');
   });
 });

@@ -12,8 +12,15 @@ export type FormFieldProps = Omit<TextFieldProps, 'id' | 'label' | 'error'> & {
 const SELF_LABELLED = ['date', 'datetime-local', 'month', 'time', 'week'];
 
 export function FormField({ id, error, helperText, select, slotProps, ...props }: FormFieldProps) {
+  const inputLabel = slotProps?.inputLabel;
   const shrunk = SELF_LABELLED.includes(props.type ?? '') && {
-    inputLabel: { ...slotProps?.inputLabel, shrink: true },
+    inputLabel:
+      typeof inputLabel === 'function'
+        ? (ownerState: Parameters<typeof inputLabel>[0]) => ({
+            ...inputLabel(ownerState),
+            shrink: true,
+          })
+        : { ...inputLabel, shrink: true },
   };
 
   return (
@@ -23,12 +30,7 @@ export function FormField({ id, error, helperText, select, slotProps, ...props }
       select={select}
       error={Boolean(error)}
       helperText={error || helperText}
-      // A select's focusable element does not take the field's id by itself.
-      slotProps={{
-        ...slotProps,
-        ...shrunk,
-        ...(select && { select: { SelectDisplayProps: { id } } }),
-      }}
+      slotProps={{ ...slotProps, ...shrunk }}
     />
   );
 }
