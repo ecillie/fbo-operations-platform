@@ -79,6 +79,15 @@ export default defineConfig(
       ],
       // A file outside every layer would escape the policies above.
       'boundaries/no-unknown-files': 'error',
+      // A bare specifier passes the boundary rule as a package.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['src/**'], message: 'Use a relative path so the boundaries can be checked.' },
+          ],
+        },
+      ],
       // The boundary rule reads only literal paths.
       'no-restricted-syntax': [
         'error',
