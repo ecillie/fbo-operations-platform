@@ -40,7 +40,7 @@ describe('validatePublicEnv', () => {
   it('rejects any other Node mode value without printing it', () => {
     const message = failure({ VITE_USER_NODE_ENV: 'hunter2' });
 
-    expect(message).toContain('VITE_USER_NODE_ENV has an invalid value');
+    expect(message).toContain('NODE_ENV in an .env file has an invalid value');
     expect(message).not.toContain('hunter2');
   });
 
