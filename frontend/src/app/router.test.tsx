@@ -63,13 +63,17 @@ describe('routes', () => {
 
     await user.click(screen.getByRole('link', { name: 'Fuel' }));
 
-    expect(heading('Fuel')).toHaveFocus();
-    expect(document.title).toBe('Fuel - FBO Manager');
+    await waitFor(() => {
+      expect(heading('Fuel')).toHaveFocus();
+      expect(document.title).toBe('Fuel - FBO Manager');
+    });
 
     await router.navigate(-1);
 
-    await waitFor(() => expect(heading('Operations')).toHaveFocus());
-    expect(document.title).toBe('Operations - FBO Manager');
+    await waitFor(() => {
+      expect(heading('Operations')).toHaveFocus();
+      expect(document.title).toBe('Operations - FBO Manager');
+    });
   });
 
   it('focuses the new heading after a link is chosen in the narrow-screen overlay', async () => {
