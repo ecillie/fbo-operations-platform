@@ -1,5 +1,5 @@
 import Button from '@mui/material/Button';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -31,18 +31,21 @@ function renderAfterAction(state: ReactNode) {
 }
 
 describe('LoadingState', () => {
-  it('announces its message politely without taking focus', async () => {
+  it('fills its empty live region with the message without taking focus', async () => {
     const { user, show } = renderAfterAction(<LoadingState message="Loading aircraft" />);
     await user.tab();
 
     show();
+    const region = screen.getByRole('status');
 
-    expect(screen.getByRole('status')).toHaveTextContent('Loading aircraft');
+    expect(region).toHaveTextContent(/^$/);
+    await waitFor(() => expect(region).toHaveTextContent('Loading aircraft'));
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveFocus();
   });
 
   it('passes the axe check', async () => {
     const { container } = renderThemed(<LoadingState message="Loading aircraft" />);
+    await screen.findByText('Loading aircraft');
 
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
