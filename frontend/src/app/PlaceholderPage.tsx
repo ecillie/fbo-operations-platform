@@ -1,7 +1,5 @@
 import { EmptyState, PageHeading } from '../shared';
 
-export { PageHeading };
-
 export function PlaceholderPage({ title }: { title: string }) {
   return (
     <>

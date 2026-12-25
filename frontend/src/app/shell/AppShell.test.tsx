@@ -4,10 +4,9 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppTheme } from '../../shared';
+import { AppTheme, PageHeading } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubWindowWidth } from '../../shared/testing/matchMedia';
-import { PageHeading } from '../PlaceholderPage';
 import { AppShell } from './AppShell';
 import { navigation } from './navigation';
 
