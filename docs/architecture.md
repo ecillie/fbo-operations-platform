@@ -132,7 +132,7 @@ The browser, like any future native client, is untrusted. The backend repeats ev
 
 ## 8. Application structure
 
-**Frontend.** A React 19.2 and TypeScript 6 SPA built with Vite 8.1, organized by capability over shared shell, design-system, API-client, and test-support layers. TanStack Query owns server state, React Hook Form owns form state, and the URL owns navigation and filter state. The browser never owns roles, availability, balances, or workflow state. `frontend/` currently holds only its README, which is the [frontend design](../frontend/README.md).
+**Frontend.** A React 19.3 and TypeScript 6.0 SPA built with Vite 8.4, organized by capability over shared shell, design-system, API-client, and test-support layers. TanStack Query owns server state, React Hook Form owns form state, and the URL owns navigation and filter state. The browser never owns roles, availability, balances, or workflow state. `frontend/` currently holds the scaffold: these source boundaries, one placeholder page, and its checks. Its README is the [frontend design](../frontend/README.md).
 
 **Backend.** A synchronous Java 25 and Spring Boot 4.1 modular monolith verified by Spring Modulith. Shared modules are `shared`, `persistence`, and `web`; capability modules are `administration`, `aircraft`, `fleet`, `fuel`, `operations`, `parking`, `services`, `tasks`, `visits`, and `workforce`. A module's public API is its root package and everything under `internal/` is private, repositories included. Application services own use-case orchestration, transactions, and domain errors. The module list, allowed dependencies, and cross-module access types are in [backend/README.md](../backend/README.md#module-boundaries), with the [design rules](../backend/README.md#design-rules) every module follows.
 
@@ -150,7 +150,7 @@ PostgreSQL 18 holds all operational state. The schema is owned by ordered Flyway
 
 ## 12. Testing and releases
 
-Verification is layered: unit tests, module-boundary tests, PostgreSQL migration and repository tests, API/security/OpenAPI tests, real-database concurrency tests, and, once the frontend exists, component, accessibility, and browser tests. Code moves `feature -> Dev -> Release-x.x.x -> Prod`; a person merges into `Prod`, which tags the release and deploys nothing. See [testing and release](testing.md) and [CI and release promotion](ci-promotion.md). When a change alters an architectural rule, the docs change in the same PR ([rules](testing.md#8-documentation-change-rules)).
+Verification is layered: unit tests, module-boundary tests, PostgreSQL migration and repository tests, API/security/OpenAPI tests, real-database concurrency tests, and frontend component tests. Accessibility and browser tests arrive with the screens they cover. Code moves `feature -> Dev -> Release-x.x.x -> Prod`; a person merges into `Prod`, which tags the release and deploys nothing. See [testing and release](testing.md) and [CI and release promotion](ci-promotion.md). When a change alters an architectural rule, the docs change in the same PR ([rules](testing.md#8-documentation-change-rules)).
 
 ## 13. Runtime rules
 
