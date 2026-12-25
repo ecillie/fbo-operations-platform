@@ -161,6 +161,44 @@ The cookies are `Secure`. A browser that does not treat `http://localhost` as a 
 
 The realm in [`keycloak/fbo-local-realm.json`](keycloak/fbo-local-realm.json) is for local development only. It is imported into a new container, so recreate the container after editing the file.
 
+### Save the airport settings
+
+`PUT /api/v1/airport-settings` creates the settings on the first save and replaces all of them afterwards. It needs a worker with the `ADMINISTRATION_WRITE` capability, such as the administrator above.
+
+> **The ICAO code is permanent once saved.** Check it before the first save. A later save that names another code is refused, and correcting it needs a direct database change.
+
+The request needs three headers besides `Content-Type`:
+
+- `Cookie`: the `__Host-fbo_session` cookie. After you [sign in](#sign-in), copy its value from the browser's developer tools.
+- `Origin`: exactly the value of `FBO_ALLOWED_ORIGIN` (`http://localhost:5173` by default).
+- `X-CSRF-Token`: the `csrfToken` of the same session, returned by `GET /api/v1/session`.
+
+Read the token:
+
+```bash
+curl -i http://localhost:8080/api/v1/session \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>'
+```
+
+Then save, replacing every `<...>` placeholder:
+
+```bash
+curl -i -X PUT http://localhost:8080/api/v1/airport-settings \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "icaoCode": "<4-character ICAO code>",
+    "name": "<airport name>",
+    "iataCode": null,
+    "timezone": "<tz database name>",
+    "reason": "<why the settings change>"
+  }'
+```
+
+`iataCode` must always be sent: `null` when the airport has none, otherwise the code as a string. If a response sets a new session cookie, use the new value and read the token again; see [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf). The field rules are under `updateAirportSettings` in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml), and the results are in [section 5.5 of the API contract](../docs/api-contract.md#55-airport-settings-and-the-contract).
+
 ### Upgrading an existing local volume
 
 A local volume created before the `fbo_runtime` role existed has to be reset, which **permanently deletes the local database**. The init script that creates the role runs only on an empty data directory, and the already applied `V3` migration does not grant anything to a new role.
