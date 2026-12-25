@@ -7,6 +7,7 @@ import com.ecillie.fbomanager.administration.AdministrationModels.AirportSetting
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
+import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import java.time.Duration;
 import java.time.Instant;
@@ -106,6 +107,29 @@ class AirportSettingsAuditIntegrationTests {
 				.satisfies(event -> assertThat(event).containsEntry("changed", "name,iataCode")
 						.containsEntry("before_text", "{\"name\": \"Synthetic Field\", \"iataCode\": \"SYN\"}")
 						.containsEntry("after_text", "{\"name\": \"Renamed Field\", \"iataCode\": null}"));
+	}
+
+	@Test
+	void aSaveThatChangesNothingIsRecordedWithNoChangedFields() {
+		saveOriginal();
+
+		this.administration.saveAirportSettings(ORIGINAL, "confirm", writer(this.subject));
+
+		assertThat(events(this.subject)).singleElement()
+				.satisfies(event -> assertThat(event).containsEntry("outcome", "success").containsEntry("changed", ""));
+	}
+
+	@Test
+	void aSecondAirportIsRefusedAndChangesNothing() {
+		saveOriginal();
+		AirportSettings other = new AirportSettings("KOTH", "Other Field", "OTH", ZoneId.of("UTC"), null);
+
+		assertThatThrownBy(() -> this.administration.saveAirportSettings(other, "move", writer(this.subject)))
+				.isInstanceOfSatisfying(DomainConflictException.class,
+						failure -> assertThat(failure.code()).isEqualTo("AIRPORT_ALREADY_CONFIGURED"));
+
+		assertThat(storedName()).isEqualTo("Synthetic Field");
+		assertThat(events(this.subject)).isEmpty();
 	}
 
 	@Test
