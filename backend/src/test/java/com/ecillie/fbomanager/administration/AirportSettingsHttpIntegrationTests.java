@@ -10,10 +10,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,6 +121,146 @@ class AirportSettingsHttpIntegrationTests {
 						.containsEntry("reason", "Missing capability ADMINISTRATION_READ")
 						.containsEntry("error_code", "CAPABILITY_REQUIRED")
 						.containsEntry("request_id", response.headers().firstValue("X-Request-Id").orElseThrow()));
+	}
+
+	@Test
+	void anAdministratorSavesTheSettingsAndThenChangesThem() throws Exception {
+		Map<String, String> headers = administratorHeaders();
+
+		HttpResponse<String> first = put(headers, body("icaoCode", "\" ksyn \"", "iataCode", "\"syn\""));
+
+		assertSaved(first, "KSYN", "Synthetic Field", "SYN", "America/New_York");
+		assertThat(this.jdbc.sql("SELECT icao_code FROM airport_settings").query(String.class).single())
+				.isEqualTo("KSYN");
+
+		HttpResponse<String> change = put(headers,
+				body("name", "\"Renamed Field\"", "iataCode", "null", "timezone", "\"US/Eastern\""));
+
+		assertSaved(change, "KSYN", "Renamed Field", null, "US/Eastern");
+		assertThat(JsonPath.<Map<String, Object>>read(get(headers).body(), "$.data"))
+				.isEqualTo(JsonPath.<Map<String, Object>>read(change.body(), "$.data"));
+	}
+
+	@Test
+	void theLongestNameAndReasonAreAccepted() throws Exception {
+		// Characters outside the basic plane count once each, as in the database.
+		String name = "\uD83D\uDEEB".repeat(160);
+
+		HttpResponse<String> response = put(administratorHeaders(),
+				body("name", "\" " + name + " \"", "reason", "\"" + "r".repeat(500) + "\""));
+
+		assertSaved(response, "KSYN", name, null, "America/New_York");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			icaoCode |
+			icaoCode | null
+			icaoCode | "  "
+			icaoCode | "KSY"
+			icaoCode | "KS-N"
+			name     |
+			name     | null
+			name     | "  "
+			name     | "Nul\\u0000Field"
+			iataCode |
+			iataCode | ""
+			iataCode | "  "
+			iataCode | "SY"
+			iataCode | {}
+			timezone |
+			timezone | null
+			timezone | "  "
+			timezone | "+05:00"
+			timezone | "Mars/Olympus_Mons"
+			reason   |
+			reason   | null
+			reason   | "  "
+			reason   | "Nul\\u0000"
+			""")
+	void anUnacceptableFieldIsRefusedByName(String field, String value) throws Exception {
+		assertFieldRefused(field, value);
+	}
+
+	@Test
+	void aNameOrReasonThatIsTooLongIsRefused() throws Exception {
+		assertFieldRefused("name", "\"" + "n".repeat(161) + "\"");
+		assertFieldRefused("reason", "\"" + "r".repeat(501) + "\"");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "null", "{", "{\"elevation\": 12}", "{\"name\": []}"})
+	void aBodyThatIsNotTheSettingsIsRefused(String body) throws Exception {
+		Map<String, String> headers = administratorHeaders();
+		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		List<Map<String, Object>> before = storedSettings();
+
+		HttpResponse<String> response = put(headers, body);
+
+		assertRefused(response, 400, "INVALID_REQUEST");
+		assertThat(storedSettings()).isEqualTo(before);
+	}
+
+	@Test
+	void anUnacceptableResponseTypeSavesNothing() throws Exception {
+		Map<String, String> headers = new HashMap<>(administratorHeaders());
+		headers.put("Accept", "text/plain");
+
+		assertRefused(put(headers, body()), 406, "NOT_ACCEPTABLE");
+		assertThat(storedSettings()).isEmpty();
+	}
+
+	private void assertFieldRefused(String field, String value) throws Exception {
+		Map<String, String> headers = administratorHeaders();
+		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		List<Map<String, Object>> before = storedSettings();
+
+		HttpResponse<String> response = put(headers, body(field, value));
+
+		assertRefused(response, 400, "REQUEST_VALIDATION_FAILED");
+		assertThat(JsonPath.<List<String>>read(response.body(), "$.error.fieldErrors[*].field")).containsOnly(field);
+		assertThat(response.body()).doesNotContainIgnoringCase("airport_settings").doesNotContain("SQL");
+		assertThat(storedSettings()).isEqualTo(before);
+	}
+
+	// Valid settings with the given name and JSON value pairs applied; a null value
+	// leaves the property out.
+	private static String body(String... changes) {
+		Map<String, String> properties = new LinkedHashMap<>();
+		properties.put("icaoCode", "\"KSYN\"");
+		properties.put("name", "\"Synthetic Field\"");
+		properties.put("iataCode", "null");
+		properties.put("timezone", "\"America/New_York\"");
+		properties.put("reason", "\"Synthetic reason\"");
+		for (int index = 0; index < changes.length; index += 2) {
+			properties.put(changes[index], changes[index + 1]);
+		}
+		return properties.entrySet().stream().filter(property -> property.getValue() != null)
+				.map(property -> "\"" + property.getKey() + "\": " + property.getValue())
+				.collect(Collectors.joining(", ", "{", "}"));
+	}
+
+	private HttpResponse<String> put(Map<String, String> headers, String body) throws Exception {
+		var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port + "/api/v1/airport-settings"))
+				.header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(body));
+		headers.forEach(request::header);
+		try (var client = HttpClient.newHttpClient()) {
+			return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+		}
+	}
+
+	private List<Map<String, Object>> storedSettings() {
+		return this.jdbc.sql("SELECT * FROM airport_settings").query().listOfRows();
+	}
+
+	private static void assertSaved(HttpResponse<String> response, String icaoCode, String name, String iataCode,
+			String timezone) {
+		assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+		assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$")).containsOnlyKeys("data", "meta");
+		assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.data"))
+				.containsOnlyKeys("icaoCode", "name", "iataCode", "timezone", "createdAt", "updatedAt")
+				.containsEntry("icaoCode", icaoCode).containsEntry("name", name).containsEntry("iataCode", iataCode)
+				.containsEntry("timezone", timezone);
 	}
 
 	private long lastAuditEvent() {

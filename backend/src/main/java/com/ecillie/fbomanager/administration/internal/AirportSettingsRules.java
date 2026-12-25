@@ -12,11 +12,15 @@ import java.util.regex.Pattern;
  */
 final class AirportSettingsRules {
 
-	static final Pattern ICAO_CODE = Pattern.compile("[A-Z0-9]{4}");
+	static final String ICAO_CODE_FORMAT = "[A-Z0-9]{4}";
 
-	static final Pattern IATA_CODE = Pattern.compile("[A-Z0-9]{3}");
+	static final String IATA_CODE_FORMAT = "[A-Z0-9]{3}";
 
 	static final int MAXIMUM_NAME_LENGTH = 160;
+
+	private static final Pattern ICAO_CODE = Pattern.compile(ICAO_CODE_FORMAT);
+
+	private static final Pattern IATA_CODE = Pattern.compile(IATA_CODE_FORMAT);
 
 	private AirportSettingsRules() {
 	}

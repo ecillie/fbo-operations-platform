@@ -166,6 +166,134 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: updateAirportSettings
+      tags: [Administration]
+      summary: Save the airport settings
+      description: >-
+        Creates the settings on the first save and replaces all of them afterwards. Needs the ADMINISTRATION_WRITE
+        capability, which only the ADMINISTRATOR role is seeded with, the session's CSRF token and an Origin equal
+        to the configured FBO_ALLOWED_ORIGIN. The first save fixes the ICAO code for good: a later save naming
+        another one is refused. Saves are not versioned, so the last write wins. It takes no Idempotency-Key.
+        Every accepted save is audited with its reason, including one that changes nothing.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AirportSettingsRequest'
+            example:
+              icaoCode: KSYN
+              name: Synthetic Field
+              iataCode: null
+              timezone: America/New_York
+              reason: Initial setup of the airport.
+      responses:
+        '200':
+          description: The saved airport settings, on a first save too.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AirportSettingsResponse'
+              example:
+                data:
+                  icaoCode: KSYN
+                  name: Synthetic Field
+                  iataCode: null
+                  timezone: America/New_York
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:03:27.131Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when
+            the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: >-
+            CAPABILITY_REQUIRED, with details.capability, when the worker lacks ADMINISTRATION_WRITE.
+            CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong
+            to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            AIRPORT_ALREADY_CONFIGURED when the ICAO code differs from the configured one.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) or ADMINISTRATION_CONFLICT when the save collides with
+            another change. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Retry-After:
+              description: Seconds to wait, on CONCURRENT_MODIFICATION.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          description: >-
+            UNSUPPORTED_MEDIA_TYPE. Content-Type is not application/json.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: >-
+            Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or
+            DATABASE_OPERATION_TIMEOUT when the settings cannot be saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/session:
     get:
@@ -240,12 +368,7 @@ paths:
           csrfToken: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
-        - name: Origin
-          in: header
-          required: true
-          description: The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself.
-          schema:
-            type: string
+        - $ref: '#/components/parameters/Origin'
       responses:
         '204':
           description: Signed out. There is no body.
@@ -435,6 +558,14 @@ components:
       schema:
         type: string
 
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself.
+      schema:
+        type: string
+
   headers:
     RequestId:
       description: The request ID, as in the body's requestId.
@@ -556,6 +687,33 @@ components:
           $ref: '#/components/schemas/UtcTimestamp'
         updatedAt:
           $ref: '#/components/schemas/UtcTimestamp'
+    AirportSettingsRequest:
+      type: object
+      additionalProperties: false
+      required: [icaoCode, name, iataCode, timezone, reason]
+      description: Surrounding whitespace is ignored in every value. Lengths are counted without it.
+      properties:
+        icaoCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9]{4}\s*$'
+          description: Stored in uppercase.
+        name:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,158}[^\s\x00])?\s*$'
+          description: 1 to 160 characters.
+        iataCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9]{3}\s*$'
+          nullable: true
+          description: Stored in uppercase. Must be sent; null when the airport has no IATA code.
+        timezone:
+          type: string
+          pattern: '^\s*[A-Za-z0-9_+/-]+\s*$'
+          description: A tz database name such as America/New_York, older aliases included. An offset is refused.
+        reason:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
+          description: Why the settings change, 1 to 500 characters. Kept in the audit record.
     AirportSettingsResponse:
       type: object
       additionalProperties: false
