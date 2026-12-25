@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./src/shared/testing/setup.ts'],
       coverage: {
         // Naming the sources also reports the files that no test imports.
-        include: ['src/**/*.{ts,tsx}'],
+        include: ['src/**/*.{ts,tsx}', 'build/**/*.ts'],
         exclude: [
           'src/api/generated/**',
           'src/shared/testing/**',
