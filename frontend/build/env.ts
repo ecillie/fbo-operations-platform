@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 // The allow-list: every VITE_ variable is compiled into the public bundle, so each one is declared
-// here. The app reads none today.
+// here and on `ImportMetaEnv` in src/vite-env.d.ts. The app reads none today.
 const publicEnvSchema = z.strictObject({});
 
 // Vite sets this itself when an .env file defines NODE_ENV, so only a Node mode is exempt.
