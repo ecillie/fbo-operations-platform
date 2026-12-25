@@ -21,7 +21,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://localhost:5173`. The port is fixed, because the backend's default allowed origin names it.
+Open `http://localhost:5173`. The port is fixed, because the backend's default allowed origin names it. Another process on 5173 may not stop `pnpm dev`, so check the port if the page is not this app.
 
 `pnpm dev` starts the frontend only; the placeholder page needs no backend. The development server forwards `/api` and `/auth` to `http://127.0.0.1:8080`, so to use them, [start the backend](../README.md#start-the-backend) as well. Returning to the frontend after sign-in is not built yet (#55).
 

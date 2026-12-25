@@ -41,7 +41,8 @@ export default defineConfig(
         'error',
         {
           default: 'disallow',
-          // Also reports a local import that does not resolve, so no spelling goes unchecked.
+          // Also reports a local import that does not resolve. Bare specifiers are treated as
+          // packages, so a path alias needs matching resolver support in `import/resolver`.
           checkUnknownLocals: true,
           policies: [
             {
