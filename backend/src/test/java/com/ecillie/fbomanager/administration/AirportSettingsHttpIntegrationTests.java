@@ -210,6 +210,90 @@ class AirportSettingsHttpIntegrationTests {
 		assertThat(storedSettings()).isEmpty();
 	}
 
+	@Test
+	void aViewersUpdateIsRefusedAndLeavesOneDeniedRecord() throws Exception {
+		assertSaved(put(administratorHeaders(), body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		List<Map<String, Object>> stored = storedSettings();
+		Map<String, String> headers = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
+		long viewer = lastWorker();
+		this.jdbc.sql("UPDATE workers SET role_name = 'VIEWER' WHERE worker_id = :worker").param("worker", viewer)
+				.update();
+		long before = lastAuditEvent();
+
+		HttpResponse<String> response = put(headers, body("name", "\"Renamed Field\""));
+
+		assertRefused(response, 403, "CAPABILITY_REQUIRED");
+		assertThat(storedSettings()).isEqualTo(stored);
+		assertThat(this.jdbc.sql("""
+				SELECT action, outcome, actor_worker_id, error_code, request_id FROM audit_events
+				WHERE audit_event_id > :before AND outcome = 'denied'
+				""").param("before", before).query().listOfRows()).singleElement()
+				.satisfies(event -> assertThat(event).containsEntry("action", "CONFIGURATION_CHANGE")
+						.containsEntry("actor_worker_id", viewer).containsEntry("error_code", "CAPABILITY_REQUIRED")
+						.containsEntry("request_id", response.headers().firstValue("X-Request-Id").orElseThrow()));
+	}
+
+	// A null value leaves the header out. Without a cookie there is no session.
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Cookie       |                      | 401 | AUTHENTICATION_REQUIRED
+			X-CSRF-Token |                      | 403 | CSRF_TOKEN_INVALID
+			X-CSRF-Token | wrong                | 403 | CSRF_TOKEN_INVALID
+			Origin       |                      | 403 | CSRF_ORIGIN_DENIED
+			Origin       | https://evil.example | 403 | CORS_ORIGIN_DENIED
+			""")
+	void anUpdateThatCannotBeTrustedChangesNothing(String header, String value, int status, String code)
+			throws Exception {
+		Map<String, String> headers = new HashMap<>(administratorHeaders());
+		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		List<Map<String, Object>> stored = storedSettings();
+		if (value == null) {
+			headers.remove(header);
+		} else {
+			headers.put(header, value);
+		}
+
+		assertRefused(put(headers, body("name", "\"Renamed Field\"")), status, code);
+		assertThat(storedSettings()).isEqualTo(stored);
+	}
+
+	@Test
+	void anUpdateNamingAnotherAirportIsRefused() throws Exception {
+		Map<String, String> headers = administratorHeaders();
+		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		List<Map<String, Object>> stored = storedSettings();
+
+		HttpResponse<String> response = put(headers, body("icaoCode", "\"KOTH\"", "name", "\"Other Field\""));
+
+		assertRefused(response, 409, "AIRPORT_ALREADY_CONFIGURED");
+		assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$")).containsOnlyKeys("error");
+		assertThat(storedSettings()).hasSize(1).isEqualTo(stored);
+	}
+
+	@Test
+	void aSuccessfulUpdateRecordsWhoChangedWhatAndWhy() throws Exception {
+		Map<String, String> headers = administratorHeaders();
+		long administrator = lastWorker();
+		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		long before = lastAuditEvent();
+
+		HttpResponse<String> response = put(headers,
+				body("name", "\"Renamed Field\"", "iataCode", "\"SYN\"", "reason", "\" Synthetic rename \""));
+
+		assertSaved(response, "KSYN", "Renamed Field", "SYN", "America/New_York");
+		assertThat(this.jdbc.sql("""
+				SELECT outcome, actor_worker_id, reason, request_id, array_to_string(changed_fields, ',') AS changed,
+				    before_values::text AS before_text, after_values::text AS after_text
+				FROM audit_events WHERE audit_event_id > :before AND action = 'CONFIGURATION_CHANGE'
+				""").param("before", before).query().listOfRows()).singleElement()
+				.satisfies(event -> assertThat(event).containsEntry("outcome", "success")
+						.containsEntry("actor_worker_id", administrator).containsEntry("reason", "Synthetic rename")
+						.containsEntry("request_id", response.headers().firstValue("X-Request-Id").orElseThrow())
+						.containsEntry("changed", "name,iataCode")
+						.containsEntry("before_text", "{\"name\": \"Synthetic Field\", \"iataCode\": null}")
+						.containsEntry("after_text", "{\"name\": \"Renamed Field\", \"iataCode\": \"SYN\"}"));
+	}
+
 	private void assertFieldRefused(String field, String value) throws Exception {
 		Map<String, String> headers = administratorHeaders();
 		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
@@ -265,6 +349,10 @@ class AirportSettingsHttpIntegrationTests {
 
 	private long lastAuditEvent() {
 		return this.jdbc.sql("SELECT coalesce(max(audit_event_id), 0) FROM audit_events").query(Long.class).single();
+	}
+
+	private long lastWorker() {
+		return this.jdbc.sql("SELECT max(worker_id) FROM workers").query(Long.class).single();
 	}
 
 	// The fixture signs in a worker without capabilities; the role is read on each

@@ -62,6 +62,10 @@ class OpenApiContractConformanceTests {
 	private static final String SETTINGS_PATH = "/api/v1/airport-settings";
 	private static final String SESSION_PATH = "/api/v1/session";
 	private static final String LOGOUT_PATH = "/auth/logout";
+	private static final String SETTINGS_UPDATE = """
+			{"icaoCode": "KSYN", "name": "Synthetic Field", "iataCode": null, "timezone": "America/New_York",
+			 "reason": "Synthetic reason"}
+			""";
 
 	@Container
 	static final PostgreSQLContainer POSTGRES = SignInFixture.postgres();
@@ -98,6 +102,36 @@ class OpenApiContractConformanceTests {
 		saveSettings(iataCode);
 
 		assertMatches(get(SETTINGS_PATH, administratorHeaders()), 200);
+	}
+
+	@Test
+	void theSettingsUpdateMatchesTheContract() throws Exception {
+		Map<String, String> headers = administratorHeaders();
+
+		assertMatches(put(headers, SETTINGS_UPDATE), 200);
+		assertMatches(put(headers, SETTINGS_UPDATE.replace("null", "\"SYN\"")), 200);
+	}
+
+	@Test
+	void theRefusalsOfAnUpdateMatchTheContract() throws Exception {
+		Map<String, String> administrator = administratorHeaders();
+		assertMatches(put(administrator, SETTINGS_UPDATE), 200);
+
+		assertMatches(put(administrator, SETTINGS_UPDATE.replace("KSYN", "KS")), 400);
+		assertMatches(put(administrator, "{"), 400);
+		assertMatches(put(Map.of(), SETTINGS_UPDATE), 401);
+		assertMatches(put(sessionHeaders(), SETTINGS_UPDATE), 403);
+		assertMatches(put(with(administrator, "X-CSRF-Token", "wrong"), SETTINGS_UPDATE), 403);
+		assertMatches(put(with(administrator, "Origin", "https://evil.example"), SETTINGS_UPDATE), 403);
+		assertMatches(put(administrator, SETTINGS_UPDATE.replace("KSYN", "KOTH")), 409);
+	}
+
+	@ParameterizedTest
+	@MethodSource("failures")
+	void aFailedSettingsUpdateMatchesTheContract(RuntimeException failure, int status) throws Exception {
+		doThrow(failure).when(this.administration).saveAirportSettings(any(), any(), any());
+
+		assertMatches(put(administratorHeaders(), SETTINGS_UPDATE), status);
 	}
 
 	@Test
@@ -176,6 +210,14 @@ class OpenApiContractConformanceTests {
 	}
 
 	@Test
+	void aSessionThatCannotBeCheckedForAnUpdateMatchesTheContract() throws Exception {
+		Map<String, String> headers = sessionHeaders();
+		doThrow(new IllegalStateException("synthetic")).when(this.sessions).check(any(), any());
+
+		assertMatches(put(headers, SETTINGS_UPDATE), 503);
+	}
+
+	@Test
 	void aFailedSessionReadMatchesTheContract() throws Exception {
 		Map<String, String> headers = sessionHeaders();
 		// The real check reads the clock too, which would take the one failure.
@@ -192,17 +234,19 @@ class OpenApiContractConformanceTests {
 		saveSettings("SYN");
 		HttpResponse<String> response = get(SETTINGS_PATH, administratorHeaders());
 		String body = response.body();
-		assertConforms("GET", SETTINGS_PATH, 200, "application/json", body);
 
 		List<String> wrongBodies = List.of(JsonPath.parse(body).put("$.data", "elevation", 12).jsonString(),
 				JsonPath.parse(body).delete("$.data.name").jsonString(),
 				JsonPath.parse(body).set("$.data.createdAt", "yesterday").jsonString());
-		for (String wrong : wrongBodies) {
-			assertThatThrownBy(() -> assertConforms("GET", SETTINGS_PATH, 200, "application/json", wrong))
+		for (String method : List.of("GET", "PUT")) {
+			assertConforms(method, SETTINGS_PATH, 200, "application/json", body);
+			for (String wrong : wrongBodies) {
+				assertThatThrownBy(() -> assertConforms(method, SETTINGS_PATH, 200, "application/json", wrong))
+						.isInstanceOf(AssertionError.class);
+			}
+			assertThatThrownBy(() -> assertConforms(method, SETTINGS_PATH, 201, "application/json", body))
 					.isInstanceOf(AssertionError.class);
 		}
-		assertThatThrownBy(() -> assertConforms("GET", SETTINGS_PATH, 201, "application/json", body))
-				.isInstanceOf(AssertionError.class);
 	}
 
 	/** Fails unless the response has this status and is one the contract allows. */
@@ -254,10 +298,19 @@ class OpenApiContractConformanceTests {
 		return send("GET", path, headers, 0);
 	}
 
+	private HttpResponse<String> put(Map<String, String> headers, String body) throws Exception {
+		return send("PUT", SETTINGS_PATH, with(headers, "Content-Type", "application/json"), body);
+	}
+
 	private HttpResponse<String> send(String method, String path, Map<String, String> headers, int bodySize)
 			throws Exception {
+		return send(method, path, headers, "x".repeat(bodySize));
+	}
+
+	private HttpResponse<String> send(String method, String path, Map<String, String> headers, String body)
+			throws Exception {
 		var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + this.port + path)).method(method,
-				HttpRequest.BodyPublishers.ofString("x".repeat(bodySize)));
+				HttpRequest.BodyPublishers.ofString(body));
 		headers.forEach(request::header);
 		try (var client = HttpClient.newHttpClient()) {
 			return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
