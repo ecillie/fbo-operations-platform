@@ -159,6 +159,8 @@ class AirportSettingsHttpIntegrationTests {
 			icaoCode | "  "
 			icaoCode | "KSY"
 			icaoCode | "KS-N"
+			icaoCode | "KS\\u0131N"
+			icaoCode | "K\\u017FYN"
 			name     |
 			name     | null
 			name     | "  "
@@ -167,7 +169,8 @@ class AirportSettingsHttpIntegrationTests {
 			iataCode | ""
 			iataCode | "  "
 			iataCode | "SY"
-			iataCode | {}
+			iataCode | "S\\u0131N"
+			iataCode | "\\u017FYN"
 			timezone |
 			timezone | null
 			timezone | "  "
@@ -196,6 +199,31 @@ class AirportSettingsHttpIntegrationTests {
 		List<Map<String, Object>> before = storedSettings();
 
 		HttpResponse<String> response = put(headers, body);
+
+		assertRefused(response, 400, "INVALID_REQUEST");
+		assertThat(storedSettings()).isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			icaoCode | 1234
+			icaoCode | true
+			name     | 5
+			name     | true
+			iataCode | 123
+			iataCode | true
+			iataCode | {}
+			timezone | 5
+			timezone | true
+			reason   | 5
+			reason   | true
+			""")
+	void aValueThatIsNotAStringIsRefused(String field, String value) throws Exception {
+		Map<String, String> headers = administratorHeaders();
+		assertSaved(put(headers, body()), "KSYN", "Synthetic Field", null, "America/New_York");
+		List<Map<String, Object>> before = storedSettings();
+
+		HttpResponse<String> response = put(headers, body(field, value));
 
 		assertRefused(response, 400, "INVALID_REQUEST");
 		assertThat(storedSettings()).isEqualTo(before);
