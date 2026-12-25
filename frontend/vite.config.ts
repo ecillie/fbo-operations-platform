@@ -15,7 +15,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
-      // The backend's default allowed origin names this port.
+      // The backend's default allowed origin names this port. strictPort stops Vite from moving
+      // to another one, but does not detect a process on 5173 at a different local address.
       port: 5173,
       strictPort: true,
       // changeOrigin stays off and Origin is forwarded untouched: the backend checks it.
