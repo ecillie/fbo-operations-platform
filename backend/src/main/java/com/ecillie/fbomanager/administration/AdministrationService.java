@@ -13,7 +13,9 @@ public interface AdministrationService {
 
 	/**
 	 * Saves the airport settings and records the change in the same transaction. A
-	 * refused attempt is recorded too.
+	 * refused attempt is recorded too. The first save fixes the airport's ICAO
+	 * code: a later save naming another one is a conflict. Unusable codes, names
+	 * and timezones are validation failures.
 	 *
 	 * @param reason
 	 *            why the settings change: required, stored without leading or

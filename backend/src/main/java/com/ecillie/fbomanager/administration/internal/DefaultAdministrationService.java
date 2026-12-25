@@ -12,6 +12,7 @@ import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
+import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.RepositoryPage;
@@ -56,8 +57,13 @@ public class DefaultAdministrationService implements AdministrationService {
 	public AirportSettings saveAirportSettings(AirportSettings settings, String reason, ActorContext actor) {
 		actor.require(Capability.ADMINISTRATION_WRITE);
 		String statedReason = requireReason(reason);
+		AirportSettingsRules.requireValid(settings);
 		this.repository.lockAirportSettings();
 		AirportSettings previous = this.repository.findAirportSettings().orElse(null);
+		if (previous != null && !previous.icaoCode().equals(settings.icaoCode())) {
+			throw new DomainConflictException("AIRPORT_ALREADY_CONFIGURED",
+					"A different airport is already configured.");
+		}
 		return DomainFailures.translate("ADMINISTRATION_CONFLICT", () -> {
 			AirportSettings saved = this.repository.saveAirportSettings(settings);
 			this.auditLog.record(actor, settingsChanged(previous, saved, statedReason));

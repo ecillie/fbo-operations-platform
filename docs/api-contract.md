@@ -235,11 +235,19 @@ A request with an HTTP method the framework does not know, or a path its firewal
 | Route | Success | Errors |
 | --- | --- | --- |
 | `GET /api/v1/airport-settings` | `200` with the airport settings in the success envelope | `401 AUTHENTICATION_REQUIRED`; `403 CAPABILITY_REQUIRED`; `404 AIRPORT_SETTINGS_NOT_FOUND`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
+| `PUT /api/v1/airport-settings` | `200` with the saved airport settings in the success envelope, on the first save too | `400 REQUEST_VALIDATION_FAILED` or `400 INVALID_REQUEST`; `401 AUTHENTICATION_REQUIRED`; `403 CAPABILITY_REQUIRED`, `403 CSRF_ORIGIN_DENIED`, or `403 CSRF_TOKEN_INVALID`; `409 AIRPORT_ALREADY_CONFIGURED`, `409 ADMINISTRATION_CONFLICT`, or `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`); `415 UNSUPPORTED_MEDIA_TYPE`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
 | `GET /api/v1/openapi.yaml` | `200` with `contracts/openapi/v1.yaml` as packaged with the running backend, as `application/yaml` without the envelope | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
 
-The shared errors listed in section 5.4 apply to both. Neither needs a CSRF token.
+The shared errors listed in section 5.4 apply to all three. Only the `PUT` needs the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers.
 
 Reading the airport settings needs the `ADMINISTRATION_READ` capability, which only the `ADMINISTRATOR` role is seeded with. Any signed-in worker may read the contract. The settings are `icaoCode`, `name`, `iataCode`, `timezone`, `createdAt`, and `updatedAt`; `iataCode` is always present and is `null` when the airport has none.
+
+Saving needs the `ADMINISTRATION_WRITE` capability, which only the `ADMINISTRATOR` role is seeded with. The body holds `icaoCode`, `name`, `iataCode`, `timezone`, and a `reason`; all five are required, and `iataCode` is sent as `null` when the airport has none. The field rules are under `updateAirportSettings` in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml).
+
+- The first save creates the settings; a later one replaces all of them.
+- The ICAO code is permanent once saved. A save naming another one gets `409 AIRPORT_ALREADY_CONFIGURED`, and correcting it needs a direct database change.
+- Saves are not versioned, so the last write wins. The route takes no `Idempotency-Key`.
+- Every accepted save is [audited](security.md#7-security-audit-events) with its reason, including one that changes nothing.
 
 ## 6. Idempotency and explicit retries
 
