@@ -6,6 +6,12 @@
   "engines": {
     "node": "24.x"
   },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b"
+  },
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1"
