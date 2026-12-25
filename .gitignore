@@ -63,6 +63,7 @@ build/
 out/
 !**/src/main/**/build/
 !**/src/test/**/build/
+!/frontend/build/
 
 # Frontend dependencies and test output
 node_modules/
