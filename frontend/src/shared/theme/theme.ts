@@ -3,6 +3,7 @@ import { createTheme } from '@mui/material/styles';
 const zinc = {
   50: '#fafafa',
   400: '#a1a1aa',
+  500: '#71717a',
   800: '#27272a',
   900: '#18181b',
   950: '#09090b',
@@ -58,11 +59,16 @@ export const theme = createTheme({
         root: {
           borderRadius: pill,
           '&.MuiInputBase-multiline': { borderRadius: corner, paddingLeft: 26 },
-          '&:not(.MuiInputBase-adornedStart) > input': { paddingLeft: 26 },
+          '&:not(.MuiInputBase-adornedStart) > :is(input, .MuiSelect-select)': { paddingLeft: 26 },
         },
         // The notch is sized by a hidden copy of the label, so it has to be set in the same type.
-        notchedOutline: { paddingInline: 20, '& legend': label },
+        // The default border is under the 3:1 that a control's boundary needs.
+        notchedOutline: { borderColor: zinc[500], paddingInline: 20, '& legend': label },
       },
+    },
+    // Typography takes `textSecondary` only, and would silently drop the dotted form.
+    MuiTypography: {
+      variants: [{ props: { color: 'text.secondary' }, style: { color: zinc[400] } }],
     },
     MuiFormLabel: { styleOverrides: { root: label } },
     MuiInputLabel: { styleOverrides: { outlined: { left: 12 } } },

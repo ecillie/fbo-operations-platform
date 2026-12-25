@@ -23,8 +23,11 @@ export function AppDialog({
     <Dialog open={open} onClose={onClose} fullWidth>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 2 }}>
         {/* Material UI names the dialog from this element, so the close button stays outside it. */}
-        <DialogTitle>{title}</DialogTitle>
-        <Button color="inherit" onClick={onClose}>
+        {/* The title is made not to shrink, which pushes a long one and Close off a phone. */}
+        <DialogTitle sx={{ flexShrink: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+          {title}
+        </DialogTitle>
+        <Button color="inherit" onClick={onClose} sx={{ flexShrink: 0 }}>
           Close
         </Button>
       </Box>

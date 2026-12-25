@@ -33,7 +33,11 @@ function NavigationList({ onSelect }: { onSelect?: () => void }) {
             component={NavLink}
             to={path}
             onClick={onSelect}
-            sx={{ '&[aria-current="page"]': { color: 'primary.main', bgcolor: 'action.selected' } }}
+            sx={{
+              '&[aria-current="page"]': { color: 'primary.main', bgcolor: 'action.selected' },
+              // The entry spans its panel, so a ring outside it would be cut off at the sides.
+              '&.Mui-focusVisible': { outlineOffset: -2 },
+            }}
           >
             <ListItemText primary={label} />
           </ListItemButton>

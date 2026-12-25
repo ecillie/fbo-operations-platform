@@ -5,7 +5,6 @@ import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
-import Typography from '@mui/material/Typography';
 import { type ReactNode, useId } from 'react';
 
 export type DataTableColumn<Row> = {
@@ -31,15 +30,9 @@ export function DataTable<Row>({
   return (
     // The region takes focus so that the arrow keys can scroll a table wider than the screen.
     <TableContainer component={Paper} role="region" aria-labelledby={captionId} tabIndex={0}>
-      <Table>
-        <Typography
-          component="caption"
-          id={captionId}
-          color="text.secondary"
-          sx={{ captionSide: 'top', textAlign: 'left', px: 2, pt: 2 }}
-        >
-          {caption}
-        </Typography>
+      {/* Table puts captions at the bottom, with a selector that outranks the caption's own. */}
+      <Table sx={{ '& caption': { captionSide: 'top' } }}>
+        <caption id={captionId}>{caption}</caption>
         <TableHead>
           <TableRow>
             {columns.map((column) => (
