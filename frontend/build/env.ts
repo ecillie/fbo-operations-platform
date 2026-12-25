@@ -23,7 +23,7 @@ export function validatePublicEnv(
     return [`${name} ${Object.hasOwn(declared, name) ? 'has an invalid value' : 'is missing'}`];
   });
   if (nodeMode !== undefined && !NODE_MODES.has(nodeMode)) {
-    problems.push(`${SET_BY_VITE} has an invalid value`);
+    problems.push('NODE_ENV in an .env file has an invalid value');
   }
   if (problems.length === 0) return;
   throw new Error(`Invalid public configuration (see build/env.ts): ${problems.join('; ')}.`);
