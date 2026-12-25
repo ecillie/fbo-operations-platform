@@ -36,9 +36,14 @@ jobs:
     needs: source
     uses: ./.github/workflows/checks.yml
 
+  # Not behind `source`: frontend-checks.yml has no direct trigger for PRs into a
+  # release branch, so this also reports on the ones `source` rejects.
+  frontend:
+    uses: ./.github/workflows/frontend-checks.yml
+
   merge:
     name: Merge into release branch
-    needs: checks
+    needs: [checks, frontend]
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     steps:

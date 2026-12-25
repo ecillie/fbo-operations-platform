@@ -1,0 +1,89 @@
+name: Frontend checks
+
+# The merge workflows call this and wait for it, so only the branches they do not
+# cover are listed under pull_request.
+on:
+  pull_request:
+    branches:
+      - "hotfix/**"
+      - Prod
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The job always runs and skips its steps instead: a skipped job would also skip
+  # the merge job that needs it.
+  frontend:
+    name: Frontend verify (Node 24 / pnpm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Test the change detection
+        working-directory: ${{ github.workspace }}
+        run: bash .github/scripts/frontend-changed.test.sh
+
+      # A manual run has no pull-request base, so it runs every check.
+      - name: Detect frontend changes
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(bash .github/scripts/frontend-changed.sh "${BASE_SHA}")"
+          echo "Frontend changed: ${changed}"
+          echo "changed=${changed}" >>"${GITHUB_OUTPUT}"
+
+      - name: Set up pnpm
+        if: steps.changes.outputs.changed != 'false'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Set up Node
+        if: steps.changes.outputs.changed != 'false'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.node-version
+
+      - name: Install dependencies from the lockfile
+        if: steps.changes.outputs.changed != 'false'
+        run: |
+          pnpm --version
+          pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        if: steps.changes.outputs.changed != 'false'
+        run: pnpm typecheck
+
+      - name: Lint
+        if: steps.changes.outputs.changed != 'false'
+        run: pnpm lint
+
+      - name: Check formatting
+        if: steps.changes.outputs.changed != 'false'
+        run: pnpm format:check
+
+      # Coverage is reported, not enforced.
+      - name: Test with a coverage report
+        if: steps.changes.outputs.changed != 'false'
+        run: pnpm coverage
+
+      - name: Build
+        if: steps.changes.outputs.changed != 'false'
+        run: pnpm build

@@ -1,0 +1,41 @@
+import react from '@vitejs/plugin-react';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
+
+import { validatePublicEnv } from './build/env.ts';
+
+export default defineConfig(({ mode }) => {
+  // Vite's default root and env directory: the package directory the scripts run in.
+  const envDir = '.';
+  // Runs for dev, build and test, before Vite puts any variable into the bundle.
+  validatePublicEnv(loadEnv(mode, envDir, 'VITE_'));
+  // Not a VITE_ variable, so it never reaches the browser.
+  const target = loadEnv(mode, envDir, 'FBO_DEV_').FBO_DEV_API_TARGET || 'http://127.0.0.1:8080';
+
+  return {
+    plugins: [react()],
+    server: {
+      // The backend's default allowed origin names this port.
+      port: 5173,
+      strictPort: true,
+      // changeOrigin stays off and Origin is forwarded untouched: the backend checks it.
+      proxy: { '/api': { target }, '/auth': { target } },
+    },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
+      setupFiles: ['./src/shared/testing/setup.ts'],
+      coverage: {
+        // Naming the sources also reports the files that no test imports.
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: [
+          'src/api/generated/**',
+          'src/shared/testing/**',
+          '**/*.test.{ts,tsx}',
+          '**/*.d.ts',
+        ],
+        reporter: ['text'],
+      },
+    },
+  };
+});

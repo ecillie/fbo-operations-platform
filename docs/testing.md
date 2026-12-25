@@ -68,7 +68,7 @@ Migrations are forward-only. Released migrations are never edited and there are 
 
 ## 5. Coverage and flaky tests
 
-Coverage is a backstop, not proof of correctness. CI enforces:
+Coverage is a backstop, not proof of correctness. CI does not enforce these required thresholds yet: it prints a frontend coverage report and measures no backend coverage.
 
 - at least 90% line and 85% branch coverage for backend domain and application packages combined;
 - at least 80% line and 75% branch coverage for backend code overall, excluding generated code, records with no behavior, and configuration explicitly excluded in the build;

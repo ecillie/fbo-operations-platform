@@ -20,9 +20,14 @@ jobs:
       !startsWith(github.event.pull_request.head.ref, 'hotfix/')
     uses: ./.github/workflows/checks.yml
 
+  # No condition: frontend-checks.yml has no direct trigger for PRs into Dev, so this
+  # also covers the back-merge PRs that `checks` skips and `merge` therefore leaves open.
+  frontend:
+    uses: ./.github/workflows/frontend-checks.yml
+
   merge:
     name: Squash merge
-    needs: checks
+    needs: [checks, frontend]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0

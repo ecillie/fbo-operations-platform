@@ -6,8 +6,9 @@ and an append-only fuel ledger. It is not deployable yet; it runs locally and
 in CI.
 
 The backend is Java 25, Spring Boot 4.1 and Spring Modulith on PostgreSQL 18,
-built with the committed Maven Wrapper. The React frontend is designed but not
-built yet. Use JDK 25 and Docker with the Compose plugin.
+built with the committed Maven Wrapper. The React frontend is a scaffold with one
+placeholder page; see its [quick start](frontend/README.md#quick-start), which
+needs Node.js 24. The backend needs JDK 25 and Docker with the Compose plugin.
 
 ## Start the backend
 
@@ -52,6 +53,9 @@ container through Testcontainers), Spring Modulith's module-boundary check and
 the package build. CI runs the same command plus a migration run and a health
 smoke test.
 
+The frontend has its own [commands](frontend/README.md#commands) and CI
+workflow.
+
 ## Branches and releases
 
 Code moves `feature -> Dev -> Release-x.x.x -> Prod`, as in our other
@@ -75,7 +79,7 @@ and setup.
 | `backend/src/main/java/com/ecillie/fbomanager/` | Spring Modulith modules: `shared`, `persistence`, `web` and one per capability |
 | `backend/src/main/resources/db/migration/` | Flyway migrations, the only schema source |
 | `backend/src/test/` | Unit, HTTP and PostgreSQL integration tests |
-| `frontend/` | Frontend architecture notes; the app is not built yet |
+| `frontend/` | React and TypeScript app (scaffold) and its design guide |
 | `docs/` | Guides listed below |
 | `.github/workflows/` | CI and release automation |
 
