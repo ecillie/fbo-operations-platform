@@ -31,10 +31,17 @@ describe('validatePublicEnv', () => {
     }).not.toThrow();
   });
 
-  it('ignores the variable Vite sets itself', () => {
+  it.each(['development', 'production', 'test'])('accepts the Node mode %s set by Vite', (mode) => {
     expect(() => {
-      validatePublicEnv({ VITE_USER_NODE_ENV: 'development' });
+      validatePublicEnv({ VITE_USER_NODE_ENV: mode });
     }).not.toThrow();
+  });
+
+  it('rejects any other Node mode value without printing it', () => {
+    const message = failure({ VITE_USER_NODE_ENV: 'hunter2' });
+
+    expect(message).toContain('VITE_USER_NODE_ENV has an invalid value');
+    expect(message).not.toContain('hunter2');
   });
 
   it('names every undeclared variable without printing its value', () => {
