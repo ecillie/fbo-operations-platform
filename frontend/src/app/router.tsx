@@ -1,4 +1,11 @@
 import { replace, type RouteObject } from 'react-router';
+import {
+  ForbiddenPage,
+  NotFoundPage,
+  PageErrorPage,
+  RootErrorPage,
+  SignInRequiredPage,
+} from './boundaries/BoundaryPages';
 import { PlaceholderPage } from './PlaceholderPage';
 import { AppShell } from './shell/AppShell';
 import { navigation } from './shell/navigation';
@@ -14,9 +21,21 @@ export const routes: RouteObject[] = [
   },
   {
     element: <AppShell />,
-    children: navigation.map(({ path, label }) => ({
-      path,
-      element: <PlaceholderPage title={label} />,
-    })),
+    errorElement: <RootErrorPage />,
+    children: [
+      {
+        // Catches a page's errors below the shell, so the navigation stays usable.
+        errorElement: <PageErrorPage />,
+        children: [
+          ...navigation.map(({ path, label }) => ({
+            path,
+            element: <PlaceholderPage title={label} />,
+          })),
+          { path: '/sign-in-required', element: <SignInRequiredPage /> },
+          { path: '/forbidden', element: <ForbiddenPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
   },
 ];
