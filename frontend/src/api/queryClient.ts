@@ -1,0 +1,41 @@
+import { QueryClient } from '@tanstack/react-query';
+
+import { ApiFailure } from './failure';
+
+const MAX_READ_RETRIES = 2;
+const BASE_DELAY_MS = 1_000;
+const MAX_BACKOFF_MS = 30_000;
+
+// A request never sent and an unreadable answer have other kinds, and a caller's abort is not an
+// ApiFailure, so none of them counts as transient.
+function isTransient({ kind, status }: ApiFailure) {
+  return (
+    kind === 'network' ||
+    kind === 'timeout' ||
+    status === 408 ||
+    status === 429 ||
+    (status !== undefined && status >= 500)
+  );
+}
+
+function retryRead(failureCount: number, error: Error) {
+  return failureCount < MAX_READ_RETRIES && error instanceof ApiFailure && isTransient(error);
+}
+
+/** Exponential backoff, capped and jittered, but never shorter than the server's Retry-After. */
+function readRetryDelay(failureCount: number, error: Error) {
+  const backoff = Math.min(BASE_DELAY_MS * 2 ** failureCount, MAX_BACKOFF_MS);
+  const jittered = backoff * (0.5 + Math.random() / 2);
+  const retryAfterSeconds = error instanceof ApiFailure ? (error.retryAfterSeconds ?? 0) : 0;
+  return Math.max(jittered, retryAfterSeconds * 1_000);
+}
+
+/** The server-state cache, with the retry rules every query and mutation starts from. */
+export function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { retry: retryRead, retryDelay: readRetryDelay },
+      mutations: { retry: false },
+    },
+  });
+}
