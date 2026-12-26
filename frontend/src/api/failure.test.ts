@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { stubContractFetch } from '../shared/testing/contract';
-import { ApiFailure, apiFailureFromResponse } from './index';
+import { ApiFailure, apiFailureFromResponse } from './failure';
 
 const requestId = '0198a6c1-2f31-7b0e-8a44-0242ac120002';
 
@@ -21,7 +21,7 @@ async function failureFor(
   headers?: Record<string, string>,
 ) {
   const fetch = stubContractFetch('/api/v1/airport-settings', method, status, body, headers);
-  return apiFailureFromResponse(await fetch('/'));
+  return apiFailureFromResponse(await fetch('/'), { unsafe: false });
 }
 
 describe('apiFailureFromResponse', () => {
@@ -85,7 +85,7 @@ describe('apiFailureFromResponse', () => {
       headers: { 'X-Request-Id': requestId, 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' },
     });
 
-    const failure = await apiFailureFromResponse(response);
+    const failure = await apiFailureFromResponse(response, { unsafe: false });
 
     expect(failure).toBeInstanceOf(ApiFailure);
     expect(failure).toMatchObject({

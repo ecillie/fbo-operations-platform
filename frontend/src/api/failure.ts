@@ -132,7 +132,7 @@ function kindForStatus(status: number): ApiFailureKind {
  */
 export async function apiFailureFromResponse(
   response: Response,
-  { unsafe = false }: { unsafe?: boolean } = {},
+  { unsafe }: { unsafe: boolean },
 ): Promise<ApiFailure> {
   const { status, headers } = response;
   const envelope = await readEnvelope(response);
