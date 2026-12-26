@@ -110,12 +110,77 @@ function isJson(text: string) {
   }
 }
 
-function sessionMiddleware(
+// One call can override the client's baseUrl, which would take the CSRF token with it.
+function refuseForeignOrigin(request: Request) {
+  if (new URL(request.url).origin !== window.location.origin) {
+    throw new ApiFailure({
+      kind: 'foreign-origin',
+      message: "The request was not sent because its URL is not on the app's own origin",
+    });
+  }
+}
+
+function refuseUnmarkedIdempotencyKey(
+  request: Request,
+  schemaPath: string,
+  idempotentOperations: ReadonlySet<string>,
+) {
+  // Headers ignores casing and already holds both params.header and the headers option.
+  if (
+    request.headers.has('Idempotency-Key') &&
+    !idempotentOperations.has(`${request.method} ${schemaPath}`)
+  ) {
+    throw new ApiFailure({
+      kind: 'idempotency-key-not-allowed',
+      message: 'The request was not sent because its operation takes no Idempotency-Key',
+    });
+  }
+}
+
+/** Puts the CSRF token on an unsafe request, and refuses one that has no token to carry. */
+function addCsrfToken(request: Request, session: SessionProvider) {
+  if (SAFE_METHODS.has(request.method)) {
+    return;
+  }
+  const token = session.getCsrfToken();
+  if (!token) {
+    throw new ApiFailure({
+      kind: 'csrf-token-missing',
+      message: 'The request was not sent because the session has no CSRF token',
+    });
+  }
+  request.headers.set('X-CSRF-Token', token);
+}
+
+/** This request's own time limit, or else the client's. One out of range is refused. */
+function timeLimitFor(request: Request, defaultTimeoutMs: number) {
+  // openapi-fetch copies the options Request does not know onto the Request it builds.
+  const { timeoutMs = defaultTimeoutMs } = request as Request & Pick<RequestInit, 'timeoutMs'>;
+  // Written so that NaN, which fails every comparison, is refused too.
+  if (!(timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS)) {
+    throw new ApiFailure({
+      kind: 'invalid-time-limit',
+      message: `The request was not sent because its timeoutMs is not from 1 to ${MAX_TIMEOUT_MS}`,
+    });
+  }
+  return timeoutMs;
+}
+
+function requestPolicyMiddleware(
   session: SessionProvider,
   defaultTimeoutMs: number,
   idempotentOperations: ReadonlySet<string>,
 ): Middleware {
   const inFlight = new Map<string, { signal: AbortSignal; timer: ReturnType<typeof setTimeout> }>();
+
+  /** Starts the time limit. The signal it returns also follows the caller's own abort. */
+  function armTimeLimit(id: string, callerSignal: AbortSignal, timeoutMs: number) {
+    const controller = new AbortController();
+    callerSignal.addEventListener('abort', () => controller.abort(callerSignal.reason));
+    const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
+    inFlight.set(id, { signal: controller.signal, timer });
+    return controller.signal;
+  }
 
   function settle(id: string) {
     const sent = inFlight.get(id);
@@ -126,53 +191,18 @@ function sessionMiddleware(
 
   return {
     onRequest({ request, schemaPath, id }) {
-      // One call can override the client's baseUrl, which would take the CSRF token with it.
-      if (new URL(request.url).origin !== window.location.origin) {
-        throw new ApiFailure({
-          kind: 'foreign-origin',
-          message: "The request was not sent because its URL is not on the app's own origin",
-        });
-      }
-      // Headers ignores casing and already holds both params.header and the headers option.
-      if (
-        request.headers.has('Idempotency-Key') &&
-        !idempotentOperations.has(`${request.method} ${schemaPath}`)
-      ) {
-        throw new ApiFailure({
-          kind: 'idempotency-key-not-allowed',
-          message: 'The request was not sent because its operation takes no Idempotency-Key',
-        });
-      }
+      refuseForeignOrigin(request);
+      refuseUnmarkedIdempotencyKey(request, schemaPath, idempotentOperations);
       request.headers.set('X-Request-Id', crypto.randomUUID());
-      if (!SAFE_METHODS.has(request.method)) {
-        const token = session.getCsrfToken();
-        if (!token) {
-          throw new ApiFailure({
-            kind: 'csrf-token-missing',
-            message: 'The request was not sent because the session has no CSRF token',
-          });
-        }
-        request.headers.set('X-CSRF-Token', token);
-      }
+      addCsrfToken(request, session);
       // Nothing has been sent yet, so an abort this early is never an unknown outcome.
       request.signal.throwIfAborted();
-
-      // openapi-fetch copies the options Request does not know onto the Request it builds.
-      const { timeoutMs = defaultTimeoutMs } = request as Request & Pick<RequestInit, 'timeoutMs'>;
-      // Written so that NaN, which fails every comparison, is refused too.
-      if (!(timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS)) {
-        throw new ApiFailure({
-          kind: 'invalid-time-limit',
-          message: `The request was not sent because its timeoutMs is not from 1 to ${MAX_TIMEOUT_MS}`,
-        });
-      }
-      const controller = new AbortController();
-      request.signal.addEventListener('abort', () => controller.abort(request.signal.reason));
-      const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
-      inFlight.set(id, { signal: controller.signal, timer });
+      const timeoutMs = timeLimitFor(request, defaultTimeoutMs);
       // A followed redirect would carry the CSRF header to wherever it points.
       const redirect = SAFE_METHODS.has(request.method) ? request.redirect : 'error';
-      return new Request(request, { signal: controller.signal, redirect });
+      // Armed last, so that a refused request leaves no timer behind.
+      const signal = armTimeLimit(id, request.signal, timeoutMs);
+      return new Request(request, { signal, redirect });
     },
     async onResponse({ request, response, options, id }) {
       try {
@@ -223,7 +253,7 @@ export function createApiClientFor(
     credentials: 'same-origin',
     fetch,
   });
-  client.use(sessionMiddleware(session, timeoutMs, idempotentOperations));
+  client.use(requestPolicyMiddleware(session, timeoutMs, idempotentOperations));
   return client;
 }
 
