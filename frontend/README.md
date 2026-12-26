@@ -105,6 +105,8 @@ The session owner passes a `SessionProvider` as `createApiClient({ session })`:
 - `getCsrfToken()` is read for every unsafe request (any method but `GET`, `HEAD`, `OPTIONS`, or `TRACE`) and sent as `X-CSRF-Token`. Without a token the request is not sent and fails with `csrf-token-missing`.
 - `onUnauthorized()` is the 401 reaction. It is called on every 401 response, before the failure is thrown.
 
+Requests go only to the app's own origin: one whose `baseUrl` names another is not sent and fails with `foreign-origin`. A write does not follow a redirect, so a redirect answer fails as `unknown-outcome`.
+
 Requests carry same-origin credentials and a new `X-Request-Id` on every attempt. Each has a 30-second limit, response body included; change it for the client with the `timeoutMs` option of `createApiClient`, or for one request with the `timeoutMs` of that call.
 
 ### Failures

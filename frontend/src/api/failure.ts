@@ -22,6 +22,8 @@ export type ApiFailureKind =
   | (typeof KINDS_BY_STATUS)[keyof typeof KINDS_BY_STATUS]
   // An unsafe request that was not sent, because the session had no CSRF token for it.
   | 'csrf-token-missing'
+  // A request that was not sent, because its URL was not on the app's own origin.
+  | 'foreign-origin'
   // A request that was not sent, because it had an Idempotency-Key its operation does not take.
   | 'idempotency-key-not-allowed'
   // An unsafe request that may have taken effect. It must not be reported as a failed write.

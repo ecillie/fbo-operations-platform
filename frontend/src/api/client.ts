@@ -122,6 +122,13 @@ function sessionMiddleware(
 
   return {
     onRequest({ request, schemaPath, id }) {
+      // One call can override the client's baseUrl, which would take the CSRF token with it.
+      if (new URL(request.url).origin !== window.location.origin) {
+        throw new ApiFailure({
+          kind: 'foreign-origin',
+          message: "The request was not sent because its URL is not on the app's own origin",
+        });
+      }
       // Headers ignores casing and already holds both params.header and the headers option.
       if (
         request.headers.has('Idempotency-Key') &&
@@ -152,7 +159,9 @@ function sessionMiddleware(
       request.signal.addEventListener('abort', () => controller.abort(request.signal.reason));
       const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
       inFlight.set(id, { signal: controller.signal, timer });
-      return new Request(request, { signal: controller.signal });
+      // A followed redirect would carry the CSRF header to wherever it points.
+      const redirect = SAFE_METHODS.has(request.method) ? request.redirect : 'error';
+      return new Request(request, { signal: controller.signal, redirect });
     },
     async onResponse({ request, response, options, id }) {
       try {
@@ -209,8 +218,8 @@ export function createApiClientFor(
 
 /**
  * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, a
- * passed time limit, and an Idempotency-Key on an operation not marked idempotent are thrown as an
- * ApiFailure.
+ * passed time limit, a URL on another origin, and an Idempotency-Key on an operation not marked
+ * idempotent are thrown as an ApiFailure.
  */
 export function createApiClient(options: ApiClientOptions) {
   return createApiClientFor(options, IDEMPOTENT_OPERATIONS);

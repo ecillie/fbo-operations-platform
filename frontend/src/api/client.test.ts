@@ -82,13 +82,27 @@ describe('createApiClient', () => {
     const logout = stubContractFetch('/auth/logout', 'post', 204);
 
     await clientFor(save).client.PUT('/api/v1/airport-settings', { body: update });
-    await clientFor(logout).client.POST('/auth/logout');
+    await clientFor(logout).client.POST('/auth/logout', { redirect: 'follow' });
 
     for (const request of [...sentRequests(save), ...sentRequests(logout)]) {
       expect(request.headers.get('X-CSRF-Token')).toBe(csrfToken);
       expect(request.headers.get('X-Request-Id')).toMatch(requestIdPattern);
       expect(request.credentials).toBe('same-origin');
+      expect(request.redirect).toBe('error');
     }
+  });
+
+  it('sends no write to another origin', async () => {
+    const fetch = stubSave();
+    const { client } = clientFor(fetch);
+
+    const failure = await client
+      .PUT('/api/v1/airport-settings', { body: update, baseUrl: 'https://other.example' })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiFailure);
+    expect(failure).toMatchObject({ kind: 'foreign-origin', status: undefined });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each([undefined, ''])('sends nothing unsafe when the token is %j', async (token) => {
