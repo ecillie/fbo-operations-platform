@@ -1,6 +1,6 @@
 # FBO Manager frontend
 
-The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52) and the app shell (#53): the toolchain, the source boundaries, the navigation shell with ten placeholder route families, the shared primitives, tests, and CI. The rest of this guide is the design that later issues build.
+The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), and the API client (#54): the toolchain, the source boundaries, the navigation shell with ten placeholder route families, the shared primitives, the generated API types and typed client, the server-state defaults, the airport settings query and mutation, tests, and CI. The rest of this guide is the design that later issues build.
 
 The HTTP contract, idempotency, and dashboard polling are in the [API contract](../docs/api-contract.md). The session, CSRF, capability, and browser-storage rules are in [security](../docs/security.md). Frontend test layers are in [testing](../docs/testing.md).
 
@@ -42,8 +42,9 @@ Run these from `frontend/`:
 | `pnpm format:check` | Fails on unformatted files |
 | `pnpm test` | Runs the Vitest tests once |
 | `pnpm coverage` | Runs the tests and prints a coverage report; no threshold is enforced |
+| `pnpm api:generate` | Regenerates the API types from the contract |
 
-CI runs `typecheck`, `lint`, `format:check`, `coverage` and `build` after a frozen-lockfile install; see [CI and release promotion](../docs/ci-promotion.md).
+After a frozen-lockfile install, CI regenerates the API types and fails if they differ from the committed ones (the drift check), then runs `typecheck`, `lint`, `format:check`, `coverage` and `build`; see [CI and release promotion](../docs/ci-promotion.md).
 
 ## Technology
 
@@ -62,15 +63,15 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
 | Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), and Zod are installed. TanStack Query, React Hook Form, the API client, MSW, MUI X Data Grid, and Playwright arrive with the issues that first need them. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form, MSW, MUI X Data Grid, and Playwright arrive with the issues that first need them. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
 ## Source boundaries
 
-Code is grouped into `app/` (bootstrap, providers, router, layouts), `api/` (the generated contract and typed client, empty until #54), `features/`, and `shared/` (domain-neutral UI, formatting, validation, and test utilities). The feature directories are `ramp-operations`, `aircraft-customers`, `parking`, `services`, `fleet-fuel`, `workforce`, `tasks`, and `administration`.
+Code is grouped into `app/` (bootstrap, providers, router, layouts), `api/` (the generated contract types, typed client, and server-state defaults), `features/`, and `shared/` (domain-neutral UI, formatting, validation, and test utilities). The feature directories are `ramp-operations`, `aircraft-customers`, `parking`, `services`, `fleet-fuel`, `workforce`, `tasks`, `administration`, and `airport-settings`.
 
-Dependencies point `app -> feature public entry points -> api client and shared`. A feature never imports another feature, not even its public entry point; a page that needs several features lives in `app/` and composes their entry points. `api` may import `shared`, and `shared` imports only itself. `pnpm lint` enforces these directions. `shared` never collects feature logic, and generated API files are never edited by hand.
+Dependencies point `app -> feature public entry points -> api client and shared`. A feature never imports another feature, not even its public entry point; a page that needs several features lives in `app/` and composes their entry points. `api` may import `shared`, and `shared` imports only itself. `pnpm lint` enforces these directions, with one exception: the contract test helper [`src/shared/testing/contract.ts`](src/shared/testing/contract.ts) may import any local file, so that it can read `contracts/openapi/v1.yaml`. `shared` never collects feature logic, and generated API files are never edited by hand.
 
 Each feature owns its screens but not the rules behind them. Parking keeps no hidden occupancy flag, fleet and fuel display server-calculated balances instead of computing their own, and administration does not duplicate screens that belong to another feature.
 
@@ -89,12 +90,40 @@ There is no Redux, Zustand, or other global store. Browser storage may hold only
 
 ## API client, caching, and mutations
 
-- Generated API types arrive with #54; there is no generator or drift check yet. They will be generated from `contracts/openapi/v1.yaml` (#24) into `frontend/src/api/generated/v1.d.ts` and committed, without needing a running backend, and CI will regenerate them and fail on any difference.
-- `openapi-fetch` is the only HTTP client. It is configured once with session credentials, CSRF on unsafe requests, request IDs, error normalization, and idempotency headers. Components never call `fetch` directly; features wrap typed paths in query and mutation option factories with their own query-key factories.
-- The active ramp board and work queues have a 5-second stale time, poll every 10 seconds while the page is visible, and refresh on focus and reconnect. Detail views use 15 seconds, reference catalogs 5 minutes, and history 1 minute with no polling. Server-sent events and WebSockets are not used.
+No page calls the API yet. `App` sets up the query client; creating the API client waits for a session provider (#55). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
+
+### Generated types
+
+[`src/api/generated/v1.d.ts`](src/api/generated/v1.d.ts) is generated from `contracts/openapi/v1.yaml` (#24) and committed. After a contract change, run `pnpm api:generate` and commit the result; it needs no running backend. CI runs the same command and fails on any difference under `src/api/generated`. Never edit the file by hand.
+
+### Client and session
+
+`openapi-fetch` is the only HTTP client, and `createApiClient` configures it. Components never call `fetch` directly; features wrap typed paths in query and mutation option factories with their own query-key factories.
+
+The session owner passes a `SessionProvider` as `createApiClient({ session })`:
+
+- `getCsrfToken()` is read for every unsafe request (any method but `GET`, `HEAD`, `OPTIONS`, or `TRACE`) and sent as `X-CSRF-Token`. Without a token the request is not sent and fails with `csrf-token-missing`.
+- `onUnauthorized()` is the 401 reaction. It is called on every 401 response, before the failure is thrown.
+
+Requests carry same-origin credentials and a new `X-Request-Id` on every attempt. Each has a 30-second limit, response body included; change it for the client with the `timeoutMs` option of `createApiClient`, or for one request with the `timeoutMs` of that call.
+
+### Failures
+
+A response outside 2xx, a lost or unreadable answer, a passed time limit, and a request the client refuses to send are thrown as an `ApiFailure`. Its `kind` says what happened, and it carries the server's error envelope when there is one. A caller that aborts its own safe request gets the abort, not a failure. An unsafe request that may have taken effect fails as `unknown-outcome`: no usable answer, or a 500, 502, 503, or 504 that the server did not mark as not retryable.
+
+### Retries, offline, and idempotency
+
+- Reads retry at most twice on transient failures (network loss, which includes a timeout; 408; 429; 5xx) with capped, jittered backoff that never waits less than `Retry-After`.
+- Mutations never retry automatically. A save made offline is attempted and fails at once; it is not held and sent on reconnect.
+- The client sends `Idempotency-Key` only to operations the contract marks idempotent, and refuses it on any other with `idempotency-key-not-allowed`. The contract marks none today. For those it will, `createIdempotentAction` makes one key for one user intent, and a user's retry of an unknown outcome sends the same action again.
+
+### Caching
+
+- [`src/api/queryPresets.ts`](src/api/queryPresets.ts) holds the freshness rules. `activeWorkPreset`, for the ramp board and work queues, has a 5-second stale time, polls every 10 seconds while the page is visible, and refetches on focus and reconnect. `detailPreset` is stale after 15 seconds, `referencePreset` after 5 minutes, and `historyPreset` after 1 minute; none of these three polls. Server-sent events and WebSockets are not used.
 - Mutations update the exact detail entry from the response and invalidate only the affected collections and current-state keys, never the whole cache.
-- Reads retry at most twice on transient failures (network, 408, 429, 5xx) with capped, jittered backoff that honors `Retry-After`. Mutations never retry automatically. A user retry reuses the idempotency key only when the endpoint is idempotent and the earlier outcome is unknown.
 - Operational writes are server-confirmed. Visit transitions, parking assignments, task and service transitions, and fuel movements never show optimistic success.
+
+[`src/features/airport-settings`](src/features/airport-settings/index.ts) is the first pair of factories: `airportSettingsQuery`, with the keys in `airportSettingsKeys`, and `updateAirportSettingsMutation`.
 
 ## Presentation rules
 
@@ -121,7 +150,7 @@ There is no Redux, Zustand, or other global store. Browser storage may hold only
 
 ### Shared primitives
 
-Features and `app/` import every primitive from [`src/shared/index.ts`](src/shared/index.ts). The primitives take plain props and know nothing of the API client or the session; #54 maps API outcomes onto the states below.
+Features and `app/` import every primitive from [`src/shared/index.ts`](src/shared/index.ts). The primitives take plain props and know nothing of the API client or the session; a page chooses one of the states below from the outcome, such as the `kind` of an `ApiFailure`.
 
 Layout and theme:
 
@@ -165,10 +194,10 @@ Formatters, in [`src/shared/format`](src/shared/format):
 | Export | Use it for |
 | --- | --- |
 | `formatCalendarDate` | A `YYYY-MM-DD` date as the same calendar day in any zone, such as `Aug 9, 2026`. |
-| `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in; the frontend cannot fetch it until #54. |
+| `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in; `airportSettingsQuery` reads the airport settings, and no page uses it yet. |
 | `formatQuantity` | A quantity string with unit `US_GALLON`, grouped with three decimals, such as `12,500.000 gal`. Any other unit throws. |
 | `formatIdentifier` | A generated ID or natural identifier, such as a tail number, exactly as received. |
 
 The date formatters and `formatQuantity` throw a `RangeError` on input outside the contract, rather than rolling a date over or showing a guess.
 
-Tests: `findAxeViolations` in [`src/shared/testing/axe.ts`](src/shared/testing/axe.ts) runs axe-core under Vitest. It disables color contrast, because jsdom does no layout, so contrast needs a browser check.
+Tests: `findAxeViolations` in [`src/shared/testing/axe.ts`](src/shared/testing/axe.ts) runs axe-core under Vitest. It disables color contrast, because jsdom does no layout, so contrast needs a browser check. `stubContractFetch` in [`src/shared/testing/contract.ts`](src/shared/testing/contract.ts) is a `fetch` stub that first checks its example response against the contract.
