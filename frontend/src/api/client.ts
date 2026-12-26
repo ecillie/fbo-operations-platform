@@ -30,8 +30,6 @@ export interface ApiClientOptions {
    * its own limit with the timeoutMs of that call.
    */
   timeoutMs?: number;
-  /** Stands in for the contract's marked operations, so that a test can add one of its own. */
-  idempotentOperations?: ReadonlySet<string>;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -192,16 +190,13 @@ function sessionMiddleware(
 }
 
 /**
- * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, a
- * passed time limit, and an Idempotency-Key on an operation not marked idempotent are thrown as an
- * ApiFailure.
+ * createApiClient with the set of marked operations given by the caller, so that a test can add one
+ * of its own. index.ts does not export it.
  */
-export function createApiClient({
-  session,
-  fetch,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
-  idempotentOperations = IDEMPOTENT_OPERATIONS,
-}: ApiClientOptions) {
+export function createApiClientFor(
+  { session, fetch, timeoutMs = DEFAULT_TIMEOUT_MS }: ApiClientOptions,
+  idempotentOperations: ReadonlySet<string>,
+) {
   const client = createClient<BrowserPaths<paths>>({
     // The page's own origin, spelled out because Request outside a browser refuses a relative URL.
     baseUrl: window.location.origin,
@@ -210,6 +205,15 @@ export function createApiClient({
   });
   client.use(sessionMiddleware(session, timeoutMs, idempotentOperations));
   return client;
+}
+
+/**
+ * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, a
+ * passed time limit, and an Idempotency-Key on an operation not marked idempotent are thrown as an
+ * ApiFailure.
+ */
+export function createApiClient(options: ApiClientOptions) {
+  return createApiClientFor(options, IDEMPOTENT_OPERATIONS);
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;

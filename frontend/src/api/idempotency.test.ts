@@ -2,7 +2,7 @@ import type { Client } from 'openapi-fetch';
 import { describe, expect, it, vi } from 'vitest';
 
 import { contract, stubContractFetch } from '../shared/testing/contract';
-import type { BrowserPaths } from './client';
+import { createApiClientFor, type BrowserPaths } from './client';
 import { IDEMPOTENT_OPERATIONS } from './idempotency';
 import {
   createApiClient,
@@ -45,11 +45,10 @@ const lose = () => Promise.reject(new TypeError('Failed to fetch'));
 
 function setUp() {
   const fetch = vi.fn<typeof globalThis.fetch>(answer);
-  const client = createApiClient({
-    session,
-    fetch,
-    idempotentOperations: new Set(['POST /api/v1/test-commands']),
-  }) as unknown as Client<BrowserPaths<TestPaths>>;
+  const client = createApiClientFor(
+    { session, fetch },
+    new Set(['POST /api/v1/test-commands']),
+  ) as unknown as Client<BrowserPaths<TestPaths>>;
   const send = (action: IdempotentAction<{ note: string }>) =>
     client.POST('/api/v1/test-commands', {
       params: { header: action.header },
@@ -228,11 +227,7 @@ describe('a key on an operation not marked idempotent', () => {
 
   it.each(cases)('is sent to a marked operation, spelled %s in %s', async (name, way) => {
     const { fetch, sent } = setUp();
-    const client = createApiClient({
-      session,
-      fetch,
-      idempotentOperations: new Set(['POST /auth/logout']),
-    });
+    const client = createApiClientFor({ session, fetch }, new Set(['POST /auth/logout']));
 
     await client.POST('/auth/logout', withKey(name, way));
 
@@ -268,6 +263,11 @@ export function idempotencyKeyTypes(client: ApiClient, standIn: Client<BrowserPa
     client.POST('/auth/logout', {
       // @ts-expect-error -- a contract operation with no header parameters
       params: { header: key },
+    }),
+    createApiClient({
+      session,
+      // @ts-expect-error -- only the contract says which operations are marked
+      idempotentOperations: new Set(['POST /auth/logout']),
     }),
   ];
 }
