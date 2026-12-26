@@ -75,9 +75,15 @@ export default defineConfig(
             { from: element('api'), allow: { to: element(['api', 'shared']) } },
             { from: element('shared'), allow: { to: element('shared') } },
             // The contract test helper reads contracts/openapi/v1.yaml, which is outside every layer.
+            // The plugin has no path for that `?raw` import, so no selector can name the file: allow
+            // local imports, then close the layers again. The later policy wins.
             {
               from: { file: { path: '**/src/shared/testing/contract.ts' } },
               allow: { to: { module: { origin: 'local' } } },
+            },
+            {
+              from: { file: { path: '**/src/shared/testing/contract.ts' } },
+              disallow: { to: element(['app', 'api', 'feature']) },
             },
           ],
         },

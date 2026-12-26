@@ -53,6 +53,15 @@ describe('import boundary policy', { timeout: 30_000 }, () => {
     ['shared', 'a feature', 'src/shared/index.ts', '../features/tasks/index', 'feature'],
     ['api', 'app', 'src/api/index.ts', '../app/router', 'app'],
     ['feature', 'app', 'src/features/parking/index.ts', '../../app/router', 'app'],
+    ['the contract helper', 'app', 'src/shared/testing/contract.ts', '../../app/router', 'app'],
+    ['the contract helper', 'api', 'src/shared/testing/contract.ts', '../../api/index', 'api'],
+    [
+      'the contract helper',
+      'a feature',
+      'src/shared/testing/contract.ts',
+      '../../features/tasks/index',
+      'feature',
+    ],
   ])('forbids %s to import %s', async (_from, _to, filePath, specifier, targetType) => {
     expect(await boundaryReports(filePath, specifier)).toEqual([
       expect.stringContaining(`to elements of type "${targetType}"`),
@@ -75,6 +84,15 @@ describe('import boundary policy', { timeout: 30_000 }, () => {
         'no-restricted-imports',
       ),
     ).toEqual([expect.stringContaining('Use a relative path')]);
+  });
+
+  it('allows the contract helper to import the contract', async () => {
+    expect(
+      await boundaryReports(
+        'src/shared/testing/contract.ts',
+        '../../../../contracts/openapi/v1.yaml?raw',
+      ),
+    ).toEqual([]);
   });
 
   it('allows app to import the public entry point of a feature', async () => {
