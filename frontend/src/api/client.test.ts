@@ -290,6 +290,46 @@ describe('requests with no usable answer', () => {
     await expect(read(clientFor(fetch).client)).resolves.toMatchObject({ kind: 'unavailable' });
   });
 
+  it.each([
+    ['shorter', 5_000],
+    ['longer', 90_000],
+  ])('gives one request a %s limit and leaves the others alone', async (_limit, own) => {
+    vi.useFakeTimers();
+    const clientWide = 10_000;
+    const { client } = clientFor(hangingFetch(), csrfToken, clientWide);
+    const ownSettled = vi.fn();
+    const otherSettled = vi.fn();
+    const limits = [
+      [own, ownSettled],
+      [clientWide, otherSettled],
+    ] as const;
+
+    void client.PUT('/api/v1/airport-settings', { body: update, timeoutMs: own }).catch(ownSettled);
+    void client.GET('/api/v1/airport-settings').catch(otherSettled);
+
+    let elapsed = 0;
+    for (const [limit, settled] of [...limits].sort(([a], [b]) => a - b)) {
+      await vi.advanceTimersByTimeAsync(limit - 1 - elapsed);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledOnce();
+      elapsed = limit;
+    }
+    expect(ownSettled).toHaveBeenCalledWith(expect.objectContaining({ kind: 'unknown-outcome' }));
+    expect(otherSettled).toHaveBeenCalledWith(expect.objectContaining({ kind: 'timeout' }));
+  });
+
+  it('accepts only a number as the time limit of one request', () => {
+    const { client } = clientFor(stubRead());
+
+    // Never called: the type check is the assertion.
+    const misTyped = () =>
+      // @ts-expect-error -- the limit is a number of milliseconds
+      client.GET('/api/v1/airport-settings', { timeoutMs: '90s' });
+
+    expect(misTyped).toBeTypeOf('function');
+  });
+
   it("passes a caller's abort of a read through unchanged", async () => {
     const caller = new AbortController();
     const fetch = hangingFetch();

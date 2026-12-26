@@ -3,6 +3,16 @@ import createClient, { type Middleware } from 'openapi-fetch';
 import { ApiFailure, apiFailureFromResponse } from './failure';
 import type { paths } from './generated/v1.d';
 
+declare global {
+  interface RequestInit {
+    /**
+     * This request's own time limit, in place of the client's. Only the client from createApiClient
+     * reads it; a bare fetch ignores it.
+     */
+    timeoutMs?: number;
+  }
+}
+
 /** The session facts the client needs, supplied by whatever owns the session. */
 export interface SessionProvider {
   /** The current CSRF token, read again for every unsafe request. */
@@ -14,7 +24,10 @@ export interface SessionProvider {
 export interface ApiClientOptions {
   session: SessionProvider;
   fetch?: typeof fetch;
-  /** How long a request may take, response body included, before it is aborted. */
+  /**
+   * How long a request may take, response body included, before it is aborted. One request can set
+   * its own limit with the timeoutMs of that call.
+   */
   timeoutMs?: number;
 }
 
@@ -71,7 +84,7 @@ function isJson(text: string) {
   }
 }
 
-function sessionMiddleware(session: SessionProvider, timeoutMs: number): Middleware {
+function sessionMiddleware(session: SessionProvider, defaultTimeoutMs: number): Middleware {
   const inFlight = new Map<string, { signal: AbortSignal; timer: ReturnType<typeof setTimeout> }>();
 
   function settle(id: string) {
@@ -97,6 +110,8 @@ function sessionMiddleware(session: SessionProvider, timeoutMs: number): Middlew
       // Nothing has been sent yet, so an abort this early is never an unknown outcome.
       request.signal.throwIfAborted();
 
+      // openapi-fetch copies the options Request does not know onto the Request it builds.
+      const { timeoutMs = defaultTimeoutMs } = request as Request & Pick<RequestInit, 'timeoutMs'>;
       const controller = new AbortController();
       request.signal.addEventListener('abort', () => controller.abort(request.signal.reason));
       const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
