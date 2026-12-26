@@ -1,2 +1,5 @@
 engineStrict: true
 saveExact: true
+peerDependencyRules:
+  allowedVersions:
+    'openapi-typescript>typescript': '6'
