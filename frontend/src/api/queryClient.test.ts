@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiFailure, type ApiFailureInit } from './failure';
@@ -109,5 +110,32 @@ describe('mutation retries', () => {
 
     await rejected;
     expect(mutationFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mutations while offline', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it('fails a save at once and does not send it when the network returns', async () => {
+    const client = createQueryClient();
+    // A mounted client is what resumes paused mutations on reconnect.
+    client.mount();
+    onlineManager.setOnline(false);
+    const error = failure({ kind: 'unknown-outcome' });
+    const mutationFn = vi.fn(() => Promise.reject(error));
+    const mutation = client.getMutationCache().build(client, { mutationFn });
+    const rejected = expect(mutation.execute(undefined)).rejects.toBe(error);
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mutationFn).toHaveBeenCalledTimes(1);
+    expect(mutation.state).toMatchObject({ status: 'error', isPaused: false });
+    await rejected;
+
+    onlineManager.setOnline(true);
+    await vi.runAllTimersAsync();
+    expect(mutationFn).toHaveBeenCalledTimes(1);
+    client.unmount();
   });
 });

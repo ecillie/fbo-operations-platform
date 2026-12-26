@@ -35,7 +35,8 @@ export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: { retry: retryRead, retryDelay: readRetryDelay },
-      mutations: { retry: false },
+      // 'always' stops a save made offline from being held and sent later, on reconnect.
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
 }
