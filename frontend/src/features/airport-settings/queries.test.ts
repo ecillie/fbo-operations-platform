@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiFailure, createApiClient, createQueryClient } from '../../api';
 import { stubContractFetch } from '../../shared/testing/contract';
@@ -22,6 +22,10 @@ function queryFor(status: number, body: unknown) {
   const session = { getCsrfToken: () => undefined, onUnauthorized: vi.fn() };
   return { fetch, query: airportSettingsQuery(createApiClient({ session, fetch })) };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('airportSettingsQuery', () => {
   it('returns the airport settings under the key the feature owns', async () => {
@@ -47,7 +51,6 @@ describe('airportSettingsQuery', () => {
     await vi.advanceTimersByTimeAsync(1);
     await cache.fetchQuery(query);
     expect(fetch).toHaveBeenCalledTimes(2);
-    vi.useRealTimers();
   });
 
   it.each([null, {}])('fails as unexpected when a 200 answers %j', async (body) => {
