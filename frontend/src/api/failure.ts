@@ -15,10 +15,18 @@ const KINDS_BY_STATUS = {
   503: 'unavailable',
 } as const;
 
+// The server errors that can follow a write that already took effect.
+const UNCERTAIN_STATUSES = new Set([500, 502, 503, 504]);
+
 export type ApiFailureKind =
   | (typeof KINDS_BY_STATUS)[keyof typeof KINDS_BY_STATUS]
   // An unsafe request that was not sent, because the session had no CSRF token for it.
   | 'csrf-token-missing'
+  // An unsafe request that may have taken effect. It must not be reported as a failed write.
+  | 'unknown-outcome'
+  // A safe request that got no answer: the connection failed, or the time limit passed.
+  | 'network'
+  | 'timeout'
   | 'unexpected';
 
 export interface ApiFailureInit {
@@ -106,19 +114,29 @@ function readRetryAfter(headers: Headers): number | undefined {
   return value !== null && /^\d+$/.test(value) ? Number(value) : undefined;
 }
 
-/** Builds the failure for an error response, consuming its body. */
-export async function apiFailureFromResponse(response: Response): Promise<ApiFailure> {
+function kindForStatus(status: number): ApiFailureKind {
+  return status in KINDS_BY_STATUS
+    ? KINDS_BY_STATUS[status as keyof typeof KINDS_BY_STATUS]
+    : 'unexpected';
+}
+
+/**
+ * Builds the failure for an error response, consuming its body. For an unsafe request, a server
+ * error that the server did not mark as not retryable leaves the outcome unknown.
+ */
+export async function apiFailureFromResponse(
+  response: Response,
+  { unsafe = false }: { unsafe?: boolean } = {},
+): Promise<ApiFailure> {
   const { status, headers } = response;
   const envelope = await readEnvelope(response);
+  const unknown = unsafe && UNCERTAIN_STATUSES.has(status) && envelope?.retryable !== false;
 
   return new ApiFailure({
     message: `The request failed with status ${status}`,
     requestId: headers.get('X-Request-Id') ?? undefined,
     ...envelope,
-    kind:
-      status in KINDS_BY_STATUS
-        ? KINDS_BY_STATUS[status as keyof typeof KINDS_BY_STATUS]
-        : 'unexpected',
+    kind: unknown ? 'unknown-outcome' : kindForStatus(status),
     status,
     retryAfterSeconds: readRetryAfter(headers),
   });

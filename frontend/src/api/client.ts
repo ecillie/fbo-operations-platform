@@ -14,7 +14,14 @@ export interface SessionProvider {
 export interface ApiClientOptions {
   session: SessionProvider;
   fetch?: typeof fetch;
+  /** How long a request may take, response body included, before it is aborted. */
+  timeoutMs?: number;
 }
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+// The abort reason that tells the time limit apart from the caller's own abort.
+const TIMED_OUT = Symbol('timed out');
 
 // The contract requires Origin on some operations. The browser sets it, so callers must not.
 type WithoutOrigin<Operation> = Operation extends {
@@ -32,43 +39,121 @@ type BrowserPaths = {
 // The methods the backend's CSRF rule exempts.
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
-function sessionMiddleware(session: SessionProvider): Middleware {
+/** The failure for a request that was sent and got no usable answer. */
+function lostAnswer(request: Request, safeKind: 'network' | 'timeout' | 'unexpected') {
+  return new ApiFailure({
+    kind: SAFE_METHODS.has(request.method) ? safeKind : 'unknown-outcome',
+    message: 'The request was sent, but no usable answer came back',
+    requestId: request.headers.get('X-Request-Id') ?? undefined,
+  });
+}
+
+/**
+ * What to throw when sending or reading fails. A caller that aborts its own safe request gets
+ * nothing back, so that the abort reaches it unchanged.
+ */
+function transportFailure(request: Request, signal: AbortSignal) {
+  if (signal.reason === TIMED_OUT) {
+    return lostAnswer(request, 'timeout');
+  }
+  if (signal.aborted && SAFE_METHODS.has(request.method)) {
+    return undefined;
+  }
+  return lostAnswer(request, 'network');
+}
+
+function isJson(text: string) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sessionMiddleware(session: SessionProvider, timeoutMs: number): Middleware {
+  const inFlight = new Map<string, { signal: AbortSignal; timer: ReturnType<typeof setTimeout> }>();
+
+  function settle(id: string) {
+    const sent = inFlight.get(id);
+    clearTimeout(sent?.timer);
+    inFlight.delete(id);
+    return sent;
+  }
+
   return {
-    onRequest({ request }) {
+    onRequest({ request, id }) {
       request.headers.set('X-Request-Id', crypto.randomUUID());
-      if (SAFE_METHODS.has(request.method)) {
-        return;
+      if (!SAFE_METHODS.has(request.method)) {
+        const token = session.getCsrfToken();
+        if (!token) {
+          throw new ApiFailure({
+            kind: 'csrf-token-missing',
+            message: 'The request was not sent because the session has no CSRF token',
+          });
+        }
+        request.headers.set('X-CSRF-Token', token);
       }
-      const token = session.getCsrfToken();
-      if (!token) {
-        throw new ApiFailure({
-          kind: 'csrf-token-missing',
-          message: 'The request was not sent because the session has no CSRF token',
-        });
-      }
-      request.headers.set('X-CSRF-Token', token);
+      // Nothing has been sent yet, so an abort this early is never an unknown outcome.
+      request.signal.throwIfAborted();
+
+      const controller = new AbortController();
+      request.signal.addEventListener('abort', () => controller.abort(request.signal.reason));
+      const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
+      inFlight.set(id, { signal: controller.signal, timer });
+      return new Request(request, { signal: controller.signal });
     },
-    async onResponse({ response }) {
-      if (response.ok) {
-        return;
+    async onResponse({ request, response, options, id }) {
+      try {
+        if (!response.ok) {
+          if (response.status === 401) {
+            session.onUnauthorized();
+          }
+          throw await apiFailureFromResponse(response, {
+            unsafe: !SAFE_METHODS.has(request.method),
+          });
+        }
+        if (options.parseAs === 'stream' || response.status === 204 || request.method === 'HEAD') {
+          return;
+        }
+        // Read a copy here, so that the time limit and these checks cover the body too.
+        let body: string;
+        try {
+          body = await response.clone().text();
+        } catch (error) {
+          const signal = inFlight.get(id)?.signal ?? request.signal;
+          throw transportFailure(request, signal) ?? error;
+        }
+        if (options.parseAs === 'json' && !isJson(body)) {
+          throw lostAnswer(request, 'unexpected');
+        }
+      } finally {
+        settle(id);
       }
-      if (response.status === 401) {
-        session.onUnauthorized();
-      }
-      throw await apiFailureFromResponse(response);
+    },
+    onError({ request, id }) {
+      const sent = settle(id);
+      return transportFailure(request, sent?.signal ?? request.signal);
     },
   };
 }
 
-/** The HTTP client for the v1 contract. A response outside 2xx is thrown as an ApiFailure. */
-export function createApiClient({ session, fetch }: ApiClientOptions) {
+/**
+ * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, and a
+ * passed time limit are thrown as an ApiFailure.
+ */
+export function createApiClient({
+  session,
+  fetch,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+}: ApiClientOptions) {
   const client = createClient<BrowserPaths>({
     // The page's own origin, spelled out because Request outside a browser refuses a relative URL.
     baseUrl: window.location.origin,
     credentials: 'same-origin',
     fetch,
   });
-  client.use(sessionMiddleware(session));
+  client.use(sessionMiddleware(session, timeoutMs));
   return client;
 }
 

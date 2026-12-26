@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { contract, stubContractFetch } from '../shared/testing/contract';
-import { ApiFailure, createApiClient, type SessionProvider } from './index';
+import { ApiFailure, createApiClient, type ApiClient, type SessionProvider } from './index';
 
 const csrfToken = '0123456789abcdef'.repeat(4);
 const meta = {
@@ -32,14 +32,15 @@ const requestIdPattern = new RegExp(
 );
 
 function clientFor(
-  fetch: ReturnType<typeof stubContractFetch>,
+  fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>,
   token: string | undefined = csrfToken,
+  timeoutMs?: number,
 ) {
   const session = {
     getCsrfToken: vi.fn<SessionProvider['getCsrfToken']>(() => token),
     onUnauthorized: vi.fn<SessionProvider['onUnauthorized']>(),
   };
-  return { client: createApiClient({ session, fetch }), session };
+  return { client: createApiClient({ session, fetch, timeoutMs }), session };
 }
 
 const sentRequests = (fetch: ReturnType<typeof stubContractFetch>) =>
@@ -136,5 +137,189 @@ describe('createApiClient', () => {
 
     await expect(client.GET('/api/v1/airport-settings')).rejects.toBeInstanceOf(ApiFailure);
     expect(session.onUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+// A fetch that never answers, and rejects with the abort reason as the real one does.
+const hangingFetch = () =>
+  vi.fn<typeof fetch>((input) => {
+    const { signal } = input as Request;
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason as Error));
+    });
+  });
+
+const answeringFetch = (status: number, body: BodyInit | null) =>
+  vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status })));
+
+// Headers arrive, then the body fails the way `breakOff` says.
+const brokenBodyFetch = (breakOff: (signal: AbortSignal, fail: () => void) => void) =>
+  vi.fn<typeof fetch>((input) => {
+    const stream = new ReadableStream({
+      start(controller) {
+        breakOff((input as Request).signal, () => controller.error(new TypeError('terminated')));
+      },
+    });
+    return Promise.resolve(new Response(stream, { status: 200 }));
+  });
+
+describe('requests with no usable answer', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const read = (client: ApiClient, signal?: AbortSignal) =>
+    client.GET('/api/v1/airport-settings', { signal }).catch((error: unknown) => error);
+  const save = (client: ApiClient, signal?: AbortSignal) =>
+    client
+      .PUT('/api/v1/airport-settings', { body: update, signal })
+      .catch((error: unknown) => error);
+
+  const unsafeAndSafe = [
+    ['a read', read, 'network', 'timeout', 'unexpected'],
+    ['a write', save, 'unknown-outcome', 'unknown-outcome', 'unknown-outcome'],
+  ] as const;
+
+  describe.each(unsafeAndSafe)('for %s', (_name, send, lost, late, garbled) => {
+    it.each([
+      ['the default of 30 seconds', undefined, 30_000],
+      ['a shorter limit', 5_000, 5_000],
+      ['a longer limit', 90_000, 90_000],
+    ])('is aborted after %s', async (_limit, timeoutMs, expected) => {
+      vi.useFakeTimers();
+      const fetch = hangingFetch();
+      const settled = vi.fn();
+
+      const result = send(clientFor(fetch, csrfToken, timeoutMs).client);
+      void result.then(settled);
+      await vi.advanceTimersByTimeAsync(expected - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      const failure = await result;
+      expect(failure).toBeInstanceOf(ApiFailure);
+      expect(failure).toMatchObject({ kind: late, status: undefined });
+      expect(sentRequests(fetch)[0]?.signal.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('reports a lost connection', async () => {
+      const fetch = vi.fn<typeof globalThis.fetch>(() =>
+        Promise.reject(new TypeError('Failed to fetch')),
+      );
+
+      const failure = await send(clientFor(fetch).client);
+
+      expect(failure).toBeInstanceOf(ApiFailure);
+      expect(failure).toMatchObject({
+        kind: lost,
+        requestId: sentRequests(fetch)[0]?.headers.get('X-Request-Id'),
+      });
+    });
+
+    it('reports a connection lost in the middle of the body', async () => {
+      const fetch = brokenBodyFetch((_signal, fail) => {
+        fail();
+      });
+
+      await expect(send(clientFor(fetch).client)).resolves.toMatchObject({ kind: lost });
+    });
+
+    it('applies the time limit to the body', async () => {
+      const fetch = brokenBodyFetch((signal, fail) => {
+        signal.addEventListener('abort', fail);
+      });
+
+      await expect(send(clientFor(fetch, csrfToken, 10).client)).resolves.toMatchObject({
+        kind: late,
+      });
+    });
+
+    it.each([
+      ['text that is not JSON', '<html>Sign in</html>'],
+      ['cut-off JSON', '{"data":'],
+      ['an empty body', null],
+    ])('reports a success carrying %s', async (_body, body) => {
+      const failure = await send(clientFor(answeringFetch(200, body)).client);
+
+      expect(failure).toBeInstanceOf(ApiFailure);
+      expect(failure).toMatchObject({ kind: garbled });
+    });
+  });
+
+  it.each([500, 502, 503, 504])(
+    'reports a %i with no readable envelope on a write as unknown',
+    async (status) => {
+      const fetch = answeringFetch(status, '<html>Bad gateway</html>');
+
+      await expect(save(clientFor(fetch).client)).resolves.toMatchObject({
+        kind: 'unknown-outcome',
+        status,
+      });
+    },
+  );
+
+  const envelope = (status: number, code: string, retryable: boolean) => ({
+    error: { status, code, message: `Refused with ${code}.`, retryable, ...meta },
+  });
+
+  it.each([
+    [500, 'INTERNAL_ERROR', false, 'server-error'],
+    [503, 'DATABASE_UNAVAILABLE', true, 'unknown-outcome'],
+    [409, 'CONCURRENT_MODIFICATION', true, 'conflict'],
+    [422, 'TRANSITION_NOT_ALLOWED', false, 'rule-violation'],
+  ])('reports a write answered %i %s, retryable %s, as %s', async (status, code, retry, kind) => {
+    const fetch = stubContractFetch(
+      '/api/v1/airport-settings',
+      'put',
+      status,
+      envelope(status, code, retry),
+    );
+
+    await expect(save(clientFor(fetch).client)).resolves.toMatchObject({
+      kind,
+      status,
+      code,
+      retryable: retry,
+    });
+  });
+
+  it('keeps the status kind for a server error on a read', async () => {
+    const fetch = answeringFetch(503, null);
+
+    await expect(read(clientFor(fetch).client)).resolves.toMatchObject({ kind: 'unavailable' });
+  });
+
+  it("passes a caller's abort of a read through unchanged", async () => {
+    const caller = new AbortController();
+    const fetch = hangingFetch();
+
+    const result = read(clientFor(fetch).client, caller.signal);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    caller.abort();
+
+    const error = await result;
+    expect(error).not.toBeInstanceOf(ApiFailure);
+    expect(error).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('reports a write aborted after it was sent as unknown', async () => {
+    const caller = new AbortController();
+    const fetch = hangingFetch();
+
+    const result = save(clientFor(fetch).client, caller.signal);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    caller.abort();
+
+    await expect(result).resolves.toMatchObject({ kind: 'unknown-outcome' });
+  });
+
+  it('sends nothing for a write aborted beforehand, and does not call it unknown', async () => {
+    const fetch = hangingFetch();
+
+    const error = await save(clientFor(fetch).client, AbortSignal.abort());
+
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

@@ -100,3 +100,30 @@ describe('apiFailureFromResponse', () => {
     expect(failure.retryAfterSeconds).toBeUndefined();
   });
 });
+
+describe('apiFailureFromResponse for an unsafe request', () => {
+  const failureOf = (status: number, body: object | null) =>
+    apiFailureFromResponse(new Response(body && JSON.stringify(body), { status }), {
+      unsafe: true,
+    });
+
+  it.each([500, 502, 503, 504])('leaves the outcome of a bare %i unknown', async (status) => {
+    await expect(failureOf(status, null)).resolves.toMatchObject({
+      kind: 'unknown-outcome',
+      status,
+    });
+  });
+
+  it.each([
+    [500, false, 'server-error'],
+    [503, false, 'unavailable'],
+    [503, true, 'unknown-outcome'],
+    [409, true, 'conflict'],
+    [422, false, 'rule-violation'],
+    [501, true, 'unexpected'],
+  ])('reads a %i marked retryable %s as %s', async (status, retryable, kind) => {
+    const body = { error: error(status, 'ANY_CODE', retryable) };
+
+    await expect(failureOf(status, body)).resolves.toMatchObject({ kind, retryable });
+  });
+});
