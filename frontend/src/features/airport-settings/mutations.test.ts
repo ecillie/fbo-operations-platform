@@ -107,6 +107,54 @@ describe('updateAirportSettingsMutation', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  const uncertain = {
+    error: {
+      status: 503,
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'The database did not answer.',
+      ...meta,
+      retryable: true,
+    },
+  };
+
+  it('invalidates the cached settings and what it names after an unknown outcome', async () => {
+    const { fetch, cache, save } = setUp(503, uncertain, [['ramp-board']]);
+    cache.setQueryData(airportSettingsKeys.detail(), previous);
+    cache.setQueryData(['ramp-board'], 'board');
+    cache.setQueryData(['unrelated'], 'kept');
+
+    await expect(save()).rejects.toMatchObject({ kind: 'unknown-outcome', status: 503 });
+
+    expect(cache.getQueryData(airportSettingsKeys.detail())).toEqual(previous);
+    expect(cache.getQueryState(airportSettingsKeys.detail())?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(['ramp-board'])?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(['unrelated'])?.isInvalidated).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the settings are cached', previous],
+    ['the first read is still in flight', undefined],
+  ])('refetches active settings at once after an unknown outcome when %s', async (_, cached) => {
+    const { cache, save } = setUp(503, uncertain);
+    if (cached) {
+      cache.setQueryData(airportSettingsKeys.detail(), cached);
+    }
+    // Never answers, so the save must not wait for it.
+    const queryFn = vi.fn(() => new Promise<typeof previous>(() => {}));
+    new QueryObserver(cache, {
+      queryKey: airportSettingsKeys.detail(),
+      queryFn,
+      staleTime: Infinity,
+    }).subscribe(() => {});
+    const readsBefore = queryFn.mock.calls.length;
+
+    await expect(save()).rejects.toMatchObject({ kind: 'unknown-outcome' });
+
+    expect(queryFn).toHaveBeenCalledTimes(readsBefore + 1);
+    cache.clear();
+  });
+
   it('refetches at once an active polling query that it names', async () => {
     vi.useFakeTimers();
     const { cache, save } = setUp(200, { data: saved, meta }, [['ramp-board']]);
