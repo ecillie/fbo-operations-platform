@@ -25,6 +25,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('importing the API layer', () => {
+  it('registers no window listener', async () => {
+    // A fresh module graph, so that the modules' top-level code runs again under the spy.
+    vi.resetModules();
+    const addEventListener = vi.spyOn(window, 'addEventListener');
+
+    await import('.');
+
+    expect(addEventListener).not.toHaveBeenCalled();
+  });
+});
+
 describe('query retries', () => {
   it.each([
     ['network loss', failure({ kind: 'network' })],
