@@ -26,6 +26,8 @@ export type ApiFailureKind =
   | 'foreign-origin'
   // A request that was not sent, because it had an Idempotency-Key its operation does not take.
   | 'idempotency-key-not-allowed'
+  // A request that was not sent, because its time limit was outside the accepted range.
+  | 'invalid-time-limit'
   // An unsafe request that may have taken effect. It must not be reported as a failed write.
   | 'unknown-outcome'
   // A safe request that got no answer: the connection failed, or the time limit passed.

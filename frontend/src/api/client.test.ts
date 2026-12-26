@@ -333,6 +333,45 @@ describe('requests with no usable answer', () => {
     expect(otherSettled).toHaveBeenCalledWith(expect.objectContaining({ kind: 'timeout' }));
   });
 
+  const unusableLimits = [0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648];
+  const refused = {
+    kind: 'invalid-time-limit',
+    message: expect.stringContaining('timeoutMs') as unknown,
+  };
+
+  it.each(unusableLimits)('sends nothing when the client is given %d ms', async (timeoutMs) => {
+    const fetch = stubRead();
+
+    const failure = await read(clientFor(fetch, csrfToken, timeoutMs).client);
+
+    expect(failure).toBeInstanceOf(ApiFailure);
+    expect(failure).toMatchObject(refused);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(unusableLimits)('sends nothing when one request is given %d ms', async (timeoutMs) => {
+    const fetch = stubSave();
+
+    const failure = await clientFor(fetch)
+      .client.PUT('/api/v1/airport-settings', { body: update, timeoutMs })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiFailure);
+    expect(failure).toMatchObject(refused);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 2_147_483_647])('accepts %d ms', async (timeoutMs) => {
+    vi.useFakeTimers();
+    const fetch = stubRead();
+
+    const { data } = await clientFor(fetch, csrfToken, timeoutMs).client.GET(
+      '/api/v1/airport-settings',
+    );
+
+    expect(data).toEqual(settings);
+  });
+
   it('accepts only a number as the time limit of one request', () => {
     const { client } = clientFor(stubRead());
 

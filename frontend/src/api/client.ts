@@ -27,12 +27,16 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
   /**
    * How long a request may take, response body included, before it is aborted. One request can set
-   * its own limit with the timeoutMs of that call.
+   * its own limit with the timeoutMs of that call. Either limit is from 1 to 2147483647
+   * milliseconds; a request with any other is not sent.
    */
   timeoutMs?: number;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+
+// The longest delay a timer holds. It fires at once when given a longer one.
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 // The abort reason that tells the time limit apart from the caller's own abort.
 const TIMED_OUT = Symbol('timed out');
@@ -155,6 +159,13 @@ function sessionMiddleware(
 
       // openapi-fetch copies the options Request does not know onto the Request it builds.
       const { timeoutMs = defaultTimeoutMs } = request as Request & Pick<RequestInit, 'timeoutMs'>;
+      // Written so that NaN, which fails every comparison, is refused too.
+      if (!(timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS)) {
+        throw new ApiFailure({
+          kind: 'invalid-time-limit',
+          message: `The request was not sent because its timeoutMs is not from 1 to ${MAX_TIMEOUT_MS}`,
+        });
+      }
       const controller = new AbortController();
       request.signal.addEventListener('abort', () => controller.abort(request.signal.reason));
       const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
@@ -218,8 +229,8 @@ export function createApiClientFor(
 
 /**
  * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, a
- * passed time limit, a URL on another origin, and an Idempotency-Key on an operation not marked
- * idempotent are thrown as an ApiFailure.
+ * passed time limit, a time limit outside the accepted range, a URL on another origin, and an
+ * Idempotency-Key on an operation not marked idempotent are thrown as an ApiFailure.
  */
 export function createApiClient(options: ApiClientOptions) {
   return createApiClientFor(options, IDEMPOTENT_OPERATIONS);
