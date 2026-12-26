@@ -76,7 +76,29 @@ describe('stubContractFetch', () => {
   });
 
   it('refuses a status the contract does not declare', () => {
-    expect(() => stubRead(422, {})).toThrow('declares no 422 response');
+    expect(() => stubRead(418, {})).toThrow('declares no 418 response');
+  });
+
+  it.each([422, 429])('checks an undeclared %i against the shared error schema', async (status) => {
+    const error = {
+      status,
+      code: 'REFUSED_REQUEST',
+      message: 'The request was refused.',
+      requestId: settings.meta.requestId,
+      timestamp: settings.meta.timestamp,
+      retryable: false,
+    };
+
+    const response = await stubRead(status, { error })('/');
+
+    expect(response.status).toBe(status);
+    expect(() => stubRead(status, {})).toThrow("body must have required property 'error'");
+  });
+
+  it('adds the headers it is given', async () => {
+    const fetch = stubContractFetch('/auth/logout', 'post', 204, undefined, { 'Retry-After': '3' });
+
+    expect((await fetch('/')).headers.get('Retry-After')).toBe('3');
   });
 
   it('refuses a body where the contract declares none', () => {

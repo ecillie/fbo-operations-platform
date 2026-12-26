@@ -23,8 +23,18 @@ export const contract = parse(contractSource) as Contract;
 // also carry a pattern.
 const ajv = new Ajv({ strict: false, validateFormats: false, allErrors: true });
 
+// The API documents these two, but no operation declares them yet, so their bodies are checked
+// against the shared error schema.
+const UNDECLARED_ERRORS = [422, 429];
+const sharedError: ResponseObject = {
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
+};
+
 function findResponse(path: string, method: Method, status: number): ResponseObject {
-  const response = contract.paths[path]?.[method]?.responses[status];
+  const operation = contract.paths[path]?.[method];
+  const response =
+    operation?.responses[status] ??
+    (operation && UNDECLARED_ERRORS.includes(status) ? sharedError : undefined);
   if (!response) {
     throw new Error(`The contract declares no ${status} response for ${method} ${path}`);
   }
@@ -35,8 +45,15 @@ function findResponse(path: string, method: Method, status: number): ResponseObj
 /**
  * A fetch that answers every call with `body`, after checking it against the contract's schema for
  * that operation and status. Leave `body` out for a response the contract gives no body.
+ * `extraHeaders` go on the response unchecked.
  */
-export function stubContractFetch(path: string, method: Method, status: number, body?: unknown) {
+export function stubContractFetch(
+  path: string,
+  method: Method,
+  status: number,
+  body?: unknown,
+  extraHeaders: Record<string, string> = {},
+) {
   const schema = findResponse(path, method, status).content?.['application/json']?.schema;
   const example = `The example for ${method} ${path} ${status}`;
 
@@ -52,6 +69,9 @@ export function stubContractFetch(path: string, method: Method, status: number, 
   }
 
   const payload = schema ? JSON.stringify(body) : null;
-  const headers = new Headers(schema ? { 'Content-Type': 'application/json' } : {});
+  const headers = new Headers(extraHeaders);
+  if (schema) {
+    headers.set('Content-Type', 'application/json');
+  }
   return vi.fn<typeof fetch>(() => Promise.resolve(new Response(payload, { status, headers })));
 }
