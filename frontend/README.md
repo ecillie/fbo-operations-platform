@@ -115,6 +115,8 @@ Requests carry same-origin credentials and a new `X-Request-Id` on every attempt
 
 A response outside 2xx, a lost or unreadable answer, a passed time limit, and a request the client refuses to send are thrown as an `ApiFailure`. Its `kind` says what happened, and it carries the server's error envelope when there is one. A caller that aborts its own safe request gets the abort, not a failure. An unsafe request that may have taken effect fails as `unknown-outcome`: no usable answer, or a 500, 502, 503, or 504 that the server did not mark as not retryable.
 
+Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`. A success without the response envelope, such as `null` or `{}`, fails as `unexpected`, or as `unknown-outcome` when `unsafe` is true.
+
 ### Retries, offline, and idempotency
 
 - Reads retry at most twice on transient failures (network loss, which includes a timeout; 408; 429; 5xx) with capped, jittered backoff that never waits less than `Retry-After`.

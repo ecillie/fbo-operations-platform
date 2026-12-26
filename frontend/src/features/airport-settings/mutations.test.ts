@@ -107,6 +107,24 @@ describe('updateAirportSettingsMutation', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([null, {}])(
+    'fails as an unknown outcome and invalidates the settings when a 200 answers %j',
+    async (body) => {
+      const fetch = vi.fn(() => Promise.resolve(Response.json(body)));
+      const session = { getCsrfToken: () => csrfToken, onUnauthorized: vi.fn() };
+      const cache = createQueryClient();
+      const options = updateAirportSettingsMutation(createApiClient({ session, fetch }), cache);
+      cache.setQueryData(airportSettingsKeys.detail(), previous);
+
+      await expect(
+        cache.getMutationCache().build(cache, options).execute(request),
+      ).rejects.toMatchObject({ kind: 'unknown-outcome', status: 200 });
+
+      expect(cache.getQueryData(airportSettingsKeys.detail())).toEqual(previous);
+      expect(cache.getQueryState(airportSettingsKeys.detail())?.isInvalidated).toBe(true);
+    },
+  );
+
   const uncertain = {
     error: {
       status: 503,

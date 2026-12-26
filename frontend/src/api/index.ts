@@ -5,6 +5,7 @@ export type Schemas = components['schemas'];
 
 export { createApiClient } from './client';
 export type { ApiClient, ApiClientOptions, SessionProvider } from './client';
+export { unwrapEnvelope } from './envelope';
 export { ApiFailure, apiFailureFromResponse } from './failure';
 export type { ApiFailureInit, ApiFailureKind, FieldError } from './failure';
 export { createIdempotentAction } from './idempotency';

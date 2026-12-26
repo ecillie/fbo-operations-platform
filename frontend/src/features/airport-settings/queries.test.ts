@@ -50,6 +50,17 @@ describe('airportSettingsQuery', () => {
     vi.useRealTimers();
   });
 
+  it.each([null, {}])('fails as unexpected when a 200 answers %j', async (body) => {
+    const fetch = vi.fn(() => Promise.resolve(Response.json(body)));
+    const session = { getCsrfToken: () => undefined, onUnauthorized: vi.fn() };
+    const query = airportSettingsQuery(createApiClient({ session, fetch }));
+
+    await expect(createQueryClient().fetchQuery({ ...query, retry: false })).rejects.toMatchObject({
+      kind: 'unexpected',
+      status: 200,
+    });
+  });
+
   it('fails as not found, without retrying, when no settings are recorded', async () => {
     const { fetch, query } = queryFor(404, {
       error: {
