@@ -15,7 +15,11 @@ const KINDS_BY_STATUS = {
   503: 'unavailable',
 } as const;
 
-export type ApiFailureKind = (typeof KINDS_BY_STATUS)[keyof typeof KINDS_BY_STATUS] | 'unexpected';
+export type ApiFailureKind =
+  | (typeof KINDS_BY_STATUS)[keyof typeof KINDS_BY_STATUS]
+  // An unsafe request that was not sent, because the session had no CSRF token for it.
+  | 'csrf-token-missing'
+  | 'unexpected';
 
 export interface ApiFailureInit {
   kind: ApiFailureKind;
