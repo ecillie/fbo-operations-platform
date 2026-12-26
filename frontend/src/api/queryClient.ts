@@ -1,6 +1,19 @@
-import { QueryClient } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 
 import { ApiFailure } from './failure';
+
+// TanStack Query listens only for visibilitychange, which a visible window that regains focus does
+// not fire. A hidden page still counts as unfocused, and a return to the tab that fires both events
+// joins the fetch already running.
+focusManager.setEventListener((onFocus) => {
+  const listener = () => onFocus();
+  window.addEventListener('visibilitychange', listener);
+  window.addEventListener('focus', listener);
+  return () => {
+    window.removeEventListener('visibilitychange', listener);
+    window.removeEventListener('focus', listener);
+  };
+});
 
 const MAX_READ_RETRIES = 2;
 const BASE_DELAY_MS = 1_000;

@@ -75,6 +75,40 @@ describe('activeWorkPreset', () => {
     unsubscribe();
   });
 
+  it('refetches at once when the visible window regains focus, even while still fresh', async () => {
+    const { queryFn, unsubscribe } = await watch(activeWorkPreset);
+
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    unsubscribe();
+  });
+
+  it('does not refetch on focus while the page is hidden', async () => {
+    const { queryFn, unsubscribe } = await watch(activeWorkPreset);
+
+    await setVisibility('hidden');
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('refetches once when a return to the tab fires both visibility and focus', async () => {
+    const { queryFn, unsubscribe } = await watch(activeWorkPreset);
+
+    await setVisibility('hidden');
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    window.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    unsubscribe();
+  });
+
   it('refetches at once when the network reconnects, even while still fresh', async () => {
     const { queryFn, unsubscribe } = await watch(activeWorkPreset);
 
