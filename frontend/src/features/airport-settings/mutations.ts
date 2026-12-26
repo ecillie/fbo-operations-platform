@@ -1,7 +1,6 @@
 import { mutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
-import { type ApiClient, ApiFailure } from '../../api';
-import type { components } from '../../api/generated/v1.d';
+import { type ApiClient, ApiFailure, type Schemas } from '../../api';
 import { airportSettingsKeys } from './queries';
 
 export function updateAirportSettingsMutation(
@@ -10,7 +9,7 @@ export function updateAirportSettingsMutation(
   { alsoRefetch = [] }: { alsoRefetch?: readonly QueryKey[] } = {},
 ) {
   return mutationOptions({
-    mutationFn: async (body: components['schemas']['AirportSettingsRequest']) => {
+    mutationFn: async (body: Schemas['AirportSettingsRequest']) => {
       const { data } = await client.PUT('/api/v1/airport-settings', { body });
       // The client throws for every response outside 2xx, so a result here has its body.
       return data!.data;

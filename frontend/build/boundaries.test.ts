@@ -68,6 +68,19 @@ describe('import boundary policy', { timeout: 30_000 }, () => {
     ]);
   });
 
+  it.each([
+    ['feature', 'src/features/parking/index.ts', '../../api/generated/v1.d'],
+    ['app', 'src/app/router.tsx', '../api/generated/v1.d'],
+  ])('forbids %s to import an internal file of api', async (_from, filePath, specifier) => {
+    expect(await boundaryReports(filePath, specifier)).toEqual([
+      expect.stringContaining('to elements of type "api"'),
+    ]);
+  });
+
+  it('allows a feature to import the public entry point of api', async () => {
+    expect(await boundaryReports('src/features/parking/index.ts', '../../api/index')).toEqual([]);
+  });
+
   it('forbids app to import an internal file of a feature', async () => {
     const specifier = `../${probeDir!.slice('src/'.length)}/internal`;
 

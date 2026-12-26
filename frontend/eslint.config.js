@@ -7,6 +7,8 @@ import tseslint from 'typescript-eslint';
 const SOURCES = 'src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
 
 const element = (type) => ({ element: { type } });
+// The only file of `api` that the layers above it may import.
+const apiEntryPoint = { element: { type: 'api', fileInternalPath: 'index.ts' } };
 
 export default defineConfig(
   globalIgnores(['dist/', 'coverage/', 'src/api/generated/']),
@@ -53,7 +55,8 @@ export default defineConfig(
               from: element('app'),
               allow: {
                 to: [
-                  element(['app', 'api', 'shared']),
+                  element(['app', 'shared']),
+                  apiEntryPoint,
                   { element: { type: 'feature', fileInternalPath: 'index.ts' } },
                 ],
               },
@@ -62,7 +65,8 @@ export default defineConfig(
               from: element('feature'),
               allow: {
                 to: [
-                  element(['api', 'shared']),
+                  element('shared'),
+                  apiEntryPoint,
                   {
                     element: {
                       type: 'feature',

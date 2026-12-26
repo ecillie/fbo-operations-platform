@@ -1,3 +1,8 @@
+import type { components } from './generated/v1.d';
+
+/** The schemas of the HTTP contract, by name: `Schemas['AirportSettingsRequest']`. */
+export type Schemas = components['schemas'];
+
 export { createApiClient } from './client';
 export type { ApiClient, ApiClientOptions, SessionProvider } from './client';
 export { ApiFailure, apiFailureFromResponse } from './failure';
