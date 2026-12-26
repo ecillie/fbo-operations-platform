@@ -1,8 +1,9 @@
 import type { Client } from 'openapi-fetch';
 import { describe, expect, it, vi } from 'vitest';
 
-import { stubContractFetch } from '../shared/testing/contract';
+import { contract, stubContractFetch } from '../shared/testing/contract';
 import type { BrowserPaths } from './client';
+import { IDEMPOTENT_OPERATIONS } from './idempotency';
 import {
   createApiClient,
   createIdempotentAction,
@@ -44,7 +45,11 @@ const lose = () => Promise.reject(new TypeError('Failed to fetch'));
 
 function setUp() {
   const fetch = vi.fn<typeof globalThis.fetch>(answer);
-  const client = createApiClient({ session, fetch }) as unknown as Client<BrowserPaths<TestPaths>>;
+  const client = createApiClient({
+    session,
+    fetch,
+    idempotentOperations: new Set(['POST /api/v1/test-commands']),
+  }) as unknown as Client<BrowserPaths<TestPaths>>;
   const send = (action: IdempotentAction<{ note: string }>) =>
     client.POST('/api/v1/test-commands', {
       params: { header: action.header },
@@ -123,6 +128,112 @@ describe('an operation not marked idempotent', () => {
     }
     expect(save).toHaveBeenCalledOnce();
     expect(logout).toHaveBeenCalledOnce();
+  });
+});
+
+interface Parameter {
+  $ref?: string;
+  in?: string;
+  name?: string;
+}
+
+interface DeclaredContract {
+  paths: Record<string, object>;
+  components: { parameters?: Record<string, Parameter> };
+}
+
+/** The operations of a contract that declare an Idempotency-Key header parameter. */
+function markedOperations({ paths, components }: DeclaredContract) {
+  const isKey = (parameter: Parameter) => {
+    const shared = parameter.$ref?.replace('#/components/parameters/', '');
+    const { in: location, name } = (shared && components.parameters?.[shared]) || parameter;
+    return location === 'header' && name?.toLowerCase() === 'idempotency-key';
+  };
+  return Object.entries(paths).flatMap(([path, item]) => {
+    const { parameters = [], ...members } = item as { parameters?: Parameter[] };
+    return Object.entries(members as Record<string, { parameters?: Parameter[] }>)
+      .filter(([, operation]) => [...parameters, ...(operation.parameters ?? [])].some(isKey))
+      .map(([method]) => `${method.toUpperCase()} ${path}`);
+  });
+}
+
+describe('the marked operations', () => {
+  it('are the ones the contract declares an Idempotency-Key header on', () => {
+    expect([...IDEMPOTENT_OPERATIONS].sort()).toEqual(
+      markedOperations(contract as unknown as DeclaredContract).sort(),
+    );
+  });
+
+  // The contract marks none yet, so the comparison above needs this to mean anything.
+  it('are found whether the parameter is inline, shared, or declared on the path', () => {
+    const key = { in: 'header', name: 'Idempotency-Key' };
+    const shared = { $ref: '#/components/parameters/Key' };
+
+    const found = markedOperations({
+      paths: {
+        '/inline': { post: { parameters: [key] }, get: {} },
+        '/shared': { put: { parameters: [shared] } },
+        '/path': { parameters: [shared], post: {} },
+      },
+      components: { parameters: { Key: key } },
+    });
+
+    expect(found).toEqual(['POST /inline', 'PUT /shared', 'POST /path']);
+  });
+});
+
+describe('a key on an operation not marked idempotent', () => {
+  const spellings = ['Idempotency-Key', 'idempotency-key', 'IDEMPOTENCY-KEY'];
+  const ways = ['params.header', 'headers'] as const;
+  const cases = spellings.flatMap((name) => ways.map((way) => [name, way] as const));
+
+  const withKey = (name: string, way: (typeof ways)[number]) => {
+    const header = { [name]: 'key-0123456789abcdef' };
+    // The types refuse some of these, and the point here is what happens when they do not.
+    return (way === 'headers' ? { headers: header } : { params: { header } }) as object;
+  };
+
+  it.each(cases)('is never sent, spelled %s in %s', async (name, way) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(answer);
+    const client = createApiClient({ session, fetch });
+    const standIn = client as unknown as Client<BrowserPaths<TestPaths>>;
+    const body = {
+      icaoCode: 'KSYN',
+      name: 'Synthetic Field',
+      iataCode: null,
+      timezone: 'America/New_York',
+      reason: 'Initial setup of the airport.',
+    };
+    const refused = { name: 'ApiFailure', kind: 'idempotency-key-not-allowed' };
+
+    await expect(
+      client.PUT('/api/v1/airport-settings', { body, ...withKey(name, way) }),
+    ).rejects.toMatchObject(refused);
+    await expect(client.POST('/auth/logout', withKey(name, way))).rejects.toMatchObject(refused);
+    await expect(client.GET('/api/v1/airport-settings', withKey(name, way))).rejects.toMatchObject(
+      refused,
+    );
+    // Marked only in the tests that say so.
+    await expect(
+      standIn.POST('/api/v1/test-commands', {
+        body: { note: 'first' },
+        ...(withKey(name, way) as { params: { header: { 'Idempotency-Key': string } } }),
+      }),
+    ).rejects.toMatchObject(refused);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(cases)('is sent to a marked operation, spelled %s in %s', async (name, way) => {
+    const { fetch, sent } = setUp();
+    const client = createApiClient({
+      session,
+      fetch,
+      idempotentOperations: new Set(['POST /auth/logout']),
+    });
+
+    await client.POST('/auth/logout', withKey(name, way));
+
+    expect(sent('Idempotency-Key')).toEqual(['key-0123456789abcdef']);
   });
 });
 

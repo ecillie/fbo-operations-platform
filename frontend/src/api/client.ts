@@ -2,6 +2,7 @@ import createClient, { type Middleware } from 'openapi-fetch';
 
 import { ApiFailure, apiFailureFromResponse } from './failure';
 import type { paths } from './generated/v1.d';
+import { IDEMPOTENT_OPERATIONS } from './idempotency';
 
 declare global {
   interface RequestInit {
@@ -29,6 +30,8 @@ export interface ApiClientOptions {
    * its own limit with the timeoutMs of that call.
    */
   timeoutMs?: number;
+  /** Stands in for the contract's marked operations, so that a test can add one of its own. */
+  idempotentOperations?: ReadonlySet<string>;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -105,7 +108,11 @@ function isJson(text: string) {
   }
 }
 
-function sessionMiddleware(session: SessionProvider, defaultTimeoutMs: number): Middleware {
+function sessionMiddleware(
+  session: SessionProvider,
+  defaultTimeoutMs: number,
+  idempotentOperations: ReadonlySet<string>,
+): Middleware {
   const inFlight = new Map<string, { signal: AbortSignal; timer: ReturnType<typeof setTimeout> }>();
 
   function settle(id: string) {
@@ -116,7 +123,17 @@ function sessionMiddleware(session: SessionProvider, defaultTimeoutMs: number): 
   }
 
   return {
-    onRequest({ request, id }) {
+    onRequest({ request, schemaPath, id }) {
+      // Headers ignores casing and already holds both params.header and the headers option.
+      if (
+        request.headers.has('Idempotency-Key') &&
+        !idempotentOperations.has(`${request.method} ${schemaPath}`)
+      ) {
+        throw new ApiFailure({
+          kind: 'idempotency-key-not-allowed',
+          message: 'The request was not sent because its operation takes no Idempotency-Key',
+        });
+      }
       request.headers.set('X-Request-Id', crypto.randomUUID());
       if (!SAFE_METHODS.has(request.method)) {
         const token = session.getCsrfToken();
@@ -175,13 +192,15 @@ function sessionMiddleware(session: SessionProvider, defaultTimeoutMs: number): 
 }
 
 /**
- * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, and a
- * passed time limit are thrown as an ApiFailure.
+ * The HTTP client for the v1 contract. A response outside 2xx, a lost or unreadable answer, a
+ * passed time limit, and an Idempotency-Key on an operation not marked idempotent are thrown as an
+ * ApiFailure.
  */
 export function createApiClient({
   session,
   fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  idempotentOperations = IDEMPOTENT_OPERATIONS,
 }: ApiClientOptions) {
   const client = createClient<BrowserPaths<paths>>({
     // The page's own origin, spelled out because Request outside a browser refuses a relative URL.
@@ -189,7 +208,7 @@ export function createApiClient({
     credentials: 'same-origin',
     fetch,
   });
-  client.use(sessionMiddleware(session, timeoutMs));
+  client.use(sessionMiddleware(session, timeoutMs, idempotentOperations));
   return client;
 }
 
