@@ -2,16 +2,34 @@ import type { Client } from 'openapi-fetch';
 import { describe, expect, it, vi } from 'vitest';
 
 import { stubContractFetch } from '../shared/testing/contract';
-import { createApiClient, createIdempotentAction, type IdempotentAction } from './index';
+import type { BrowserPaths } from './client';
+import {
+  createApiClient,
+  createIdempotentAction,
+  type ApiClient,
+  type IdempotentAction,
+} from './index';
 
-// No contract operation is marked idempotent yet, so this one stands in, typed as a marked one
-// would be generated.
+// No contract operation is marked idempotent yet, so these stand in, typed as they would be
+// generated.
 interface TestPaths {
   '/api/v1/test-commands': {
     post: {
       parameters: { header: { 'Idempotency-Key': string } };
       requestBody: { content: { 'application/json': { note: string } } };
       responses: { 201: { content: { 'application/json': { note: string } } } };
+    };
+  };
+  '/api/v1/test-tasks': {
+    post: {
+      parameters: { header: { Origin: string; 'Idempotency-Key'?: string } };
+      responses: { 204: { content?: never } };
+    };
+  };
+  '/api/v1/test-notes': {
+    put: {
+      parameters: { header: { 'If-Match': string } };
+      responses: { 204: { content?: never } };
     };
   };
 }
@@ -26,7 +44,7 @@ const lose = () => Promise.reject(new TypeError('Failed to fetch'));
 
 function setUp() {
   const fetch = vi.fn<typeof globalThis.fetch>(answer);
-  const client = createApiClient({ session, fetch }) as unknown as Client<TestPaths>;
+  const client = createApiClient({ session, fetch }) as unknown as Client<BrowserPaths<TestPaths>>;
   const send = (action: IdempotentAction<{ note: string }>) =>
     client.POST('/api/v1/test-commands', {
       params: { header: action.header },
@@ -72,7 +90,7 @@ describe('createIdempotentAction', () => {
 });
 
 describe('an operation not marked idempotent', () => {
-  it('sends no key', async () => {
+  it('adds no key to a save or a logout that passes none', async () => {
     const save = stubContractFetch('/api/v1/airport-settings', 'put', 200, {
       data: {
         icaoCode: 'KSYN',
@@ -107,3 +125,35 @@ describe('an operation not marked idempotent', () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 });
+
+// Checked by typecheck and never called. An unused ts-expect-error fails it.
+export function idempotencyKeyTypes(client: ApiClient, standIn: Client<BrowserPaths<TestPaths>>) {
+  const key = { 'Idempotency-Key': 'key-0123456789abcdef' };
+  const version = { 'If-Match': '"1"' };
+  const body = {
+    icaoCode: 'KSYN',
+    name: 'Synthetic Field',
+    iataCode: null,
+    timezone: 'America/New_York',
+    reason: 'Initial setup of the airport.',
+  };
+
+  return [
+    standIn.POST('/api/v1/test-commands', { params: { header: key }, body: { note: 'first' } }),
+    standIn.POST('/api/v1/test-tasks', { params: { header: key } }),
+    standIn.PUT('/api/v1/test-notes', { params: { header: version } }),
+    standIn.PUT('/api/v1/test-notes', {
+      // @ts-expect-error -- other header parameters, no key declared
+      params: { header: { ...version, ...key } },
+    }),
+    client.PUT('/api/v1/airport-settings', {
+      // @ts-expect-error -- a contract operation with other header parameters
+      params: { header: { 'X-Request-Id': 'request-0123456789', ...key } },
+      body,
+    }),
+    client.POST('/auth/logout', {
+      // @ts-expect-error -- a contract operation with no header parameters
+      params: { header: key },
+    }),
+  ];
+}

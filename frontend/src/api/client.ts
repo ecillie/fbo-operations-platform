@@ -45,8 +45,29 @@ type WithoutOrigin<Operation> = Operation extends {
     }
   : Operation;
 
-type BrowserPaths = {
-  [Path in keyof paths]: { [Member in keyof paths[Path]]: WithoutOrigin<paths[Path][Member]> };
+// openapi-fetch lets a header object carry members its operation does not declare, so an operation
+// that is not marked idempotent has to declare the key as never to refuse it.
+type OnlyDeclaredKey<Header> = Header extends unknown
+  ? 'Idempotency-Key' extends keyof Header
+    ? Header
+    : Header & { 'Idempotency-Key'?: never }
+  : never;
+
+type WithOnlyDeclaredKey<Operation> = Operation extends { parameters: infer Parameters }
+  ? Omit<Operation, 'parameters'> & {
+      parameters: {
+        [Location in keyof Parameters]: Location extends 'header'
+          ? OnlyDeclaredKey<Parameters[Location]>
+          : Parameters[Location];
+      };
+    }
+  : Operation;
+
+/** The paths as browser code may call them. */
+export type BrowserPaths<Paths> = {
+  [Path in keyof Paths]: {
+    [Member in keyof Paths[Path]]: WithOnlyDeclaredKey<WithoutOrigin<Paths[Path][Member]>>;
+  };
 };
 
 // The methods the backend's CSRF rule exempts.
@@ -162,7 +183,7 @@ export function createApiClient({
   fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 }: ApiClientOptions) {
-  const client = createClient<BrowserPaths>({
+  const client = createClient<BrowserPaths<paths>>({
     // The page's own origin, spelled out because Request outside a browser refuses a relative URL.
     baseUrl: window.location.origin,
     credentials: 'same-origin',
