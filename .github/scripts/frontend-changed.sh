@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Prints "false" when HEAD leaves the frontend as it was at the given base commit, so
-# frontend-checks.yml can skip its check steps. Prints "true" otherwise, including whenever
-# it cannot tell. Test: .github/scripts/frontend-changed.test.sh
+# Prints "false" when HEAD leaves the frontend and the API contract it is generated from as
+# they were at the given base commit, so frontend-checks.yml can skip its check steps.
+# Prints "true" otherwise, including whenever it cannot tell.
+# Test: .github/scripts/frontend-changed.test.sh
 set -uo pipefail
 
 base="${1:-}"
@@ -21,6 +22,7 @@ fi
 # A file moved out of these paths still counts: its old path is gone.
 if git diff --quiet "${base}" HEAD -- \
   ':(top)frontend' \
+  ':(top)contracts/openapi/v1.yaml' \
   ':(top).github/workflows/frontend-checks.yml' \
   ':(top).github/scripts/frontend-changed.sh' \
   ':(top).github/scripts/frontend-changed.test.sh'; then
