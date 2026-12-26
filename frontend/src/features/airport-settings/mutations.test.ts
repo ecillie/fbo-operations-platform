@@ -2,32 +2,15 @@ import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { activeWorkPreset, ApiFailure, createApiClient, createQueryClient } from '../../api';
+import { saveRequest as request, settingsResponse } from '../../shared/testing/airportSettings';
 import { stubContractFetch } from '../../shared/testing/contract';
 import { airportSettingsKeys, updateAirportSettingsMutation } from './index';
 
-const meta = {
-  requestId: '0198a6c1-2f31-7b0e-8a44-0242ac120002',
-  timestamp: '2026-08-09T14:03:27.131Z',
-};
-const saved = {
-  icaoCode: 'KSYN',
-  name: 'Synthetic Field',
-  iataCode: null,
-  timezone: 'America/New_York',
-  createdAt: '2026-08-09T14:03:27.125Z',
-  updatedAt: '2026-08-09T14:03:27.125Z',
-};
+const { data: saved, meta } = settingsResponse;
 const previous = { ...saved, name: 'Old Field' };
-const request = {
-  icaoCode: 'KSYN',
-  name: 'Synthetic Field',
-  iataCode: null,
-  timezone: 'America/New_York',
-  reason: 'Initial setup of the airport.',
-};
 const csrfToken = 'a'.repeat(64);
 
-function setUp(status = 200, body: unknown = { data: saved, meta }, alsoRefetch?: string[][]) {
+function setUp(status = 200, body: unknown = settingsResponse, alsoRefetch?: string[][]) {
   const fetch = stubContractFetch('/api/v1/airport-settings', 'put', status, body);
   const session = { getCsrfToken: () => csrfToken, onUnauthorized: vi.fn() };
   const cache = createQueryClient();
@@ -175,7 +158,7 @@ describe('updateAirportSettingsMutation', () => {
 
   it('refetches at once an active polling query that it names', async () => {
     vi.useFakeTimers();
-    const { cache, save } = setUp(200, { data: saved, meta }, [['ramp-board']]);
+    const { cache, save } = setUp(200, settingsResponse, [['ramp-board']]);
     const watch = (key: string) => {
       const queryFn = vi.fn(() => Promise.resolve(key));
       new QueryObserver(cache, { ...activeWorkPreset, queryKey: [key], queryFn }).subscribe(

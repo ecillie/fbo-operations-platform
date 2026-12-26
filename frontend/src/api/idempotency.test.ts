@@ -1,6 +1,7 @@
 import type { Client } from 'openapi-fetch';
 import { describe, expect, it, vi } from 'vitest';
 
+import { saveRequest, settingsResponse } from '../shared/testing/airportSettings';
 import { contract, stubContractFetch } from '../shared/testing/contract';
 import { createApiClientFor, type BrowserPaths } from './client';
 import { IDEMPOTENT_OPERATIONS } from './idempotency';
@@ -95,30 +96,11 @@ describe('createIdempotentAction', () => {
 
 describe('an operation not marked idempotent', () => {
   it('adds no key to a save or a logout that passes none', async () => {
-    const save = stubContractFetch('/api/v1/airport-settings', 'put', 200, {
-      data: {
-        icaoCode: 'KSYN',
-        name: 'Synthetic Field',
-        iataCode: null,
-        timezone: 'America/New_York',
-        createdAt: '2026-08-09T14:03:27.125Z',
-        updatedAt: '2026-08-09T14:03:27.125Z',
-      },
-      meta: {
-        requestId: '0198a6c1-2f31-7b0e-8a44-0242ac120002',
-        timestamp: '2026-08-09T14:18:02.511Z',
-      },
-    });
+    const save = stubContractFetch('/api/v1/airport-settings', 'put', 200, settingsResponse);
     const logout = stubContractFetch('/auth/logout', 'post', 204);
 
     await createApiClient({ session, fetch: save }).PUT('/api/v1/airport-settings', {
-      body: {
-        icaoCode: 'KSYN',
-        name: 'Synthetic Field',
-        iataCode: null,
-        timezone: 'America/New_York',
-        reason: 'Initial setup of the airport.',
-      },
+      body: saveRequest,
     });
     await createApiClient({ session, fetch: logout }).POST('/auth/logout');
 
@@ -199,17 +181,10 @@ describe('a key on an operation not marked idempotent', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(answer);
     const client = createApiClient({ session, fetch });
     const standIn = client as unknown as Client<BrowserPaths<TestPaths>>;
-    const body = {
-      icaoCode: 'KSYN',
-      name: 'Synthetic Field',
-      iataCode: null,
-      timezone: 'America/New_York',
-      reason: 'Initial setup of the airport.',
-    };
     const refused = { name: 'ApiFailure', kind: 'idempotency-key-not-allowed' };
 
     await expect(
-      client.PUT('/api/v1/airport-settings', { body, ...withKey(name, way) }),
+      client.PUT('/api/v1/airport-settings', { body: saveRequest, ...withKey(name, way) }),
     ).rejects.toMatchObject(refused);
     await expect(client.POST('/auth/logout', withKey(name, way))).rejects.toMatchObject(refused);
     await expect(client.GET('/api/v1/airport-settings', withKey(name, way))).rejects.toMatchObject(
@@ -239,13 +214,6 @@ describe('a key on an operation not marked idempotent', () => {
 export function idempotencyKeyTypes(client: ApiClient, standIn: Client<BrowserPaths<TestPaths>>) {
   const key = { 'Idempotency-Key': 'key-0123456789abcdef' };
   const version = { 'If-Match': '"1"' };
-  const body = {
-    icaoCode: 'KSYN',
-    name: 'Synthetic Field',
-    iataCode: null,
-    timezone: 'America/New_York',
-    reason: 'Initial setup of the airport.',
-  };
 
   return [
     standIn.POST('/api/v1/test-commands', { params: { header: key }, body: { note: 'first' } }),
@@ -258,7 +226,7 @@ export function idempotencyKeyTypes(client: ApiClient, standIn: Client<BrowserPa
     client.PUT('/api/v1/airport-settings', {
       // @ts-expect-error -- a contract operation with other header parameters
       params: { header: { 'X-Request-Id': 'request-0123456789', ...key } },
-      body,
+      body: saveRequest,
     }),
     client.POST('/auth/logout', {
       // @ts-expect-error -- a contract operation with no header parameters
