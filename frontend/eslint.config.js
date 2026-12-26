@@ -74,6 +74,11 @@ export default defineConfig(
             },
             { from: element('api'), allow: { to: element(['api', 'shared']) } },
             { from: element('shared'), allow: { to: element('shared') } },
+            // The contract test helper reads contracts/openapi/v1.yaml, which is outside every layer.
+            {
+              from: { file: { path: '**/src/shared/testing/contract.ts' } },
+              allow: { to: { module: { origin: 'local' } } },
+            },
           ],
         },
       ],
