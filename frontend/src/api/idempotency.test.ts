@@ -190,7 +190,10 @@ describe('a key on an operation not marked idempotent', () => {
   const withKey = (name: string, way: (typeof ways)[number]) => {
     const header = { [name]: 'key-0123456789abcdef' };
     // The types refuse some of these, and the point here is what happens when they do not.
-    return (way === 'headers' ? { headers: header } : { params: { header } }) as object;
+    return (way === 'headers' ? { headers: header } : { params: { header } }) as Record<
+      string,
+      unknown
+    >;
   };
 
   it.each(cases)('is never sent, spelled %s in %s', async (name, way) => {
