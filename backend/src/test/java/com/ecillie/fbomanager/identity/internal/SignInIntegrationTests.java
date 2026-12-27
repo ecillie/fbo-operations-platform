@@ -165,7 +165,7 @@ class SignInIntegrationTests {
 	@Test
 	void everyRefusedIdentityGetsTheSameAnswerAsAForgedCallback() throws Exception {
 		HttpResponse<String> forged = refused(CALLBACK_PATH + "?code=synthetic&state=synthetic", "SIGN_IN_REJECTED");
-		assertThat(forged.body()).contains("\"status\":401", "\"code\":\"SIGN_IN_FAILED\"", "\"requestId\":");
+		assertThat(forged.body()).isEmpty();
 
 		this.jdbc.sql("UPDATE workers SET is_active = FALSE WHERE worker_id = :id").param("id", this.workerId).update();
 		HttpResponse<String> inactive = refused(signInAtTheProvider(), "IDENTITY_NOT_ACCEPTED");
@@ -230,8 +230,8 @@ class SignInIntegrationTests {
 			this.jdbc.sql("ALTER TABLE audit_events DROP CONSTRAINT synthetic_block_ck").update();
 		}
 
-		assertThat(response.statusCode()).isEqualTo(503);
-		assertThat(response.body()).contains("\"code\":\"SIGN_IN_UNAVAILABLE\"");
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=unavailable");
 		assertThat(this.browser.cookies).isEmpty();
 		assertThat(SignInFixture.sessions(this.jdbc)).isEqualTo(before);
 		assertThat(SignInFixture.events(this.jdbc, response)).singleElement()
@@ -266,7 +266,8 @@ class SignInIntegrationTests {
 
 		HttpResponse<String> response = this.browser.get(callback);
 
-		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=failed");
 		assertThat(response.headers().allValues("Set-Cookie")).noneMatch(cookie -> cookie.contains("fbo_session"));
 		assertThat(SignInFixture.sessions(this.jdbc)).isEqualTo(before);
 		assertThat(SignInFixture.events(this.jdbc, response)).singleElement()
@@ -277,8 +278,8 @@ class SignInIntegrationTests {
 		return response;
 	}
 
-	private static String comparable(HttpResponse<String> response) {
-		return response.body().replaceAll("\"(requestId|timestamp)\":\"[^\"]+\"", "\"$1\":\"\"");
+	private static List<Object> comparable(HttpResponse<String> response) {
+		return List.of(response.statusCode(), response.headers().allValues("Location"), response.body());
 	}
 
 	static final class HttpSessionCounter implements HttpSessionListener {

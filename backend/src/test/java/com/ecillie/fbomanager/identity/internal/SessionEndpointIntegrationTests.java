@@ -183,7 +183,8 @@ class SessionEndpointIntegrationTests {
 
 	@Test
 	void logoutEndsTheSessionWhileTheProviderIsDown() throws Exception {
-		assertThat(new Browser(this.port).get("/auth/login").statusCode()).isEqualTo(503);
+		assertThat(new Browser(this.port).get("/auth/login").headers().firstValue("Location"))
+				.hasValue("/sign-in-required?reason=unavailable");
 		String token = fetchToken();
 
 		HttpResponse<String> response = send("POST", LOGOUT_PATH, ORIGIN, token);

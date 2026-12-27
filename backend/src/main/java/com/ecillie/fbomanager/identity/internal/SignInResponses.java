@@ -1,7 +1,6 @@
 package com.ecillie.fbomanager.identity.internal;
 
 import com.ecillie.fbomanager.identity.internal.SessionService.CreatedSession;
-import com.ecillie.fbomanager.web.ApiException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -9,18 +8,19 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.util.matcher.RequestMatcher;
-import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.client.ResourceAccessException;
 
-/** Answers the browser at each end of a sign-in, and records the failures. */
+/**
+ * Answers the browser at each end of a sign-in, and records the failures. The
+ * browser is on a full-page navigation, so every answer is a redirect.
+ */
 final class SignInResponses {
 
 	private static final Logger LOG = LoggerFactory.getLogger(SignInResponses.class);
@@ -30,13 +30,15 @@ final class SignInResponses {
 	private static final String NOT_LINKED = "IDENTITY_NOT_ACCEPTED";
 	private static final String UNAVAILABLE = "SIGN_IN_UNAVAILABLE";
 
+	// All that the browser is told about a failure.
+	private static final String FAILED_LOCATION = "/sign-in-required?reason=failed";
+	private static final String UNAVAILABLE_LOCATION = "/sign-in-required?reason=unavailable";
+
 	private final SignInService signIns;
-	private final HandlerExceptionResolver exceptionResolver;
 	private final RequestMatcher callback;
 
-	SignInResponses(SignInService signIns, HandlerExceptionResolver exceptionResolver, RequestMatcher callback) {
+	SignInResponses(SignInService signIns, RequestMatcher callback) {
 		this.signIns = signIns;
-		this.exceptionResolver = exceptionResolver;
 		this.callback = callback;
 	}
 
@@ -52,29 +54,32 @@ final class SignInResponses {
 		} catch (RuntimeException failure) {
 			logFailure(failure);
 			this.signIns.recordFailure(subject, network, UNAVAILABLE);
-			unavailable(request, response);
+			redirect(response, UNAVAILABLE_LOCATION);
 			return;
 		}
 		if (session.isEmpty()) {
 			this.signIns.recordFailure(subject, network, NOT_LINKED);
-			refuse(request, response);
+			redirect(response, FAILED_LOCATION);
 			return;
 		}
 		BrowserCookies.setSession(response, session.get().value());
-		// Not sendRedirect, which builds an absolute URL from the Host header.
-		response.setStatus(HttpServletResponse.SC_FOUND);
-		response.setHeader(HttpHeaders.LOCATION, PendingSignIns.returnTo(request));
+		redirect(response, PendingSignIns.returnTo(request));
 	}
 
 	/** The callback was refused before a subject was known. */
-	void rejected(HttpServletRequest request, HttpServletResponse response, AuthenticationException ignored) {
-		reject(request, response);
+	void rejected(HttpServletRequest request, HttpServletResponse response, AuthenticationException failure) {
+		if (providerUnreachable(failure)) {
+			logFailure(failure);
+			reject(request, response, UNAVAILABLE_LOCATION);
+			return;
+		}
+		reject(request, response, FAILED_LOCATION);
 	}
 
 	/** The redirect to the provider could not be built. */
 	void notStarted(HttpServletRequest request, HttpServletResponse response, AuthenticationException failure) {
 		logFailure(failure.getCause());
-		unavailable(request, response);
+		redirect(response, UNAVAILABLE_LOCATION);
 	}
 
 	/**
@@ -93,24 +98,28 @@ final class SignInResponses {
 			chain.doFilter(request, response);
 		} catch (RuntimeException failure) {
 			logFailure(failure);
-			reject(request, response);
+			reject(request, response, FAILED_LOCATION);
 		}
 	}
 
-	private void reject(HttpServletRequest request, HttpServletResponse response) {
+	private void reject(HttpServletRequest request, HttpServletResponse response, String location) {
 		this.signIns.recordFailure(null, NetworkClass.of(request), REJECTED);
-		refuse(request, response);
+		redirect(response, location);
 	}
 
-	private void refuse(HttpServletRequest request, HttpServletResponse response) {
-		this.exceptionResolver.resolveException(request, response, null,
-				new ApiException(HttpStatus.UNAUTHORIZED, "SIGN_IN_FAILED", "Sign-in failed."));
+	private static void redirect(HttpServletResponse response, String location) {
+		// Not sendRedirect, which builds an absolute URL from the Host header.
+		response.setStatus(HttpServletResponse.SC_FOUND);
+		response.setHeader(HttpHeaders.LOCATION, location);
 	}
 
-	private void unavailable(HttpServletRequest request, HttpServletResponse response) {
-		this.exceptionResolver.resolveException(request, response, null,
-				new ApiException(HttpStatus.SERVICE_UNAVAILABLE, UNAVAILABLE, "Sign-in is temporarily unavailable.",
-						true, Map.of(), null));
+	private static boolean providerUnreachable(Throwable failure) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof ResourceAccessException) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void logFailure(Throwable failure) {

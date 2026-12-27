@@ -143,9 +143,20 @@ class SignInTokenValidationTests {
 		assertRefused(this.browser.get(CALLBACK_PATH));
 	}
 
+	// The token endpoint drops the connection; the audit record is a refusal's.
+	@Test
+	void aProviderThatCannotBeReachedForTheTokenIsUnavailable() throws Exception {
+		assertFailed(callBackWith(nonce -> null), "unavailable");
+	}
+
 	private void assertRefused(HttpResponse<String> response) {
-		assertThat(response.statusCode()).isEqualTo(401);
-		assertThat(response.body()).contains("\"code\":\"SIGN_IN_FAILED\"", "\"message\":\"Sign-in failed.\"");
+		assertFailed(response, "failed");
+	}
+
+	private void assertFailed(HttpResponse<String> response, String reason) {
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=" + reason);
+		assertThat(response.body()).isEmpty();
 		assertThat(this.browser.cookies).doesNotContainKey("__Host-fbo_session");
 		assertThat(this.jdbc.sql("""
 				SELECT count(*) FROM application_sessions JOIN worker_identities USING (worker_id)
@@ -230,7 +241,12 @@ class SignInTokenValidationTests {
 
 	private static void answer(HttpServer server, String path, Supplier<String> body) {
 		server.createContext(path, exchange -> {
-			byte[] bytes = body.get().getBytes(StandardCharsets.UTF_8);
+			String answer = body.get();
+			if (answer == null) {
+				exchange.close();
+				return;
+			}
+			byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", "application/json");
 			exchange.sendResponseHeaders(200, bytes.length);
 			try (exchange) {

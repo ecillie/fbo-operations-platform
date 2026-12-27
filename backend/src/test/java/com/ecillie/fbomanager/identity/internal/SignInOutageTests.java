@@ -29,22 +29,22 @@ class SignInOutageTests {
 	private int port;
 
 	@Test
-	void loginAnswersInTheErrorFormatWhenTheProviderIsDown() throws Exception {
+	void loginRedirectsToTheSignInScreenWhenTheProviderIsDown() throws Exception {
 		HttpResponse<String> response = get("/auth/login");
 
-		assertThat(response.statusCode()).isEqualTo(503);
-		assertThat(response.headers().firstValue("Content-Type")).hasValue("application/json");
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=unavailable");
 		assertThat(response.headers().firstValue("X-Request-Id")).isPresent();
 		assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
-		assertThat(response.body()).contains("\"code\":\"SIGN_IN_UNAVAILABLE\"", "\"retryable\":true");
+		assertThat(response.body()).isEmpty();
 	}
 
 	@Test
 	void aFailedCallbackIsStillRefusedWhenItsAuditRowCannotBeStored(CapturedOutput output) throws Exception {
 		HttpResponse<String> response = get("/login/oauth2/code/fbo?code=synthetic&state=synthetic");
 
-		assertThat(response.statusCode()).isEqualTo(401);
-		assertThat(response.body()).contains("\"code\":\"SIGN_IN_FAILED\"");
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=failed");
 		assertThat(output).contains("A denial audit event was not confirmed as stored");
 	}
 
