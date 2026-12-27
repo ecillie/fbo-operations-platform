@@ -63,7 +63,7 @@ final class SignInResponses {
 		BrowserCookies.setSession(response, session.get().value());
 		// Not sendRedirect, which builds an absolute URL from the Host header.
 		response.setStatus(HttpServletResponse.SC_FOUND);
-		response.setHeader(HttpHeaders.LOCATION, "/");
+		response.setHeader(HttpHeaders.LOCATION, PendingSignIns.returnTo(request));
 	}
 
 	/** The callback was refused before a subject was known. */

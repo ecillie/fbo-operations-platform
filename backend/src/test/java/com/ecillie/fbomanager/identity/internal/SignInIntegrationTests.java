@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -128,6 +130,27 @@ class SignInIntegrationTests {
 	}
 
 	@Test
+	void aSignInReturnsToTheLocalRouteItStartedWith() throws Exception {
+		HttpResponse<String> response = this.browser
+				.get(signInAtTheProvider("/auth/login?returnTo=%2Fcustomers%2F42%3Ftab%3Dopen%26page%3D2"));
+
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/customers/42?tab=open&page=2");
+		assertThat(this.browser.cookies).containsOnlyKeys("__Host-fbo_session");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"https%3A%2F%2Fexample.test%2F", "%2F%2Fexample.test", "%2F%5Cexample.test",
+			"%2F%09%2Fexample.test", "%2Fcustomers%0D%0ASet-Cookie%3A%20a%3Db"})
+	void aSignInNeverReturnsToARouteThatIsNotLocal(String returnTo) throws Exception {
+		HttpResponse<String> response = this.browser.get(signInAtTheProvider("/auth/login?returnTo=" + returnTo));
+
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/");
+		assertThat(this.browser.cookies).containsOnlyKeys("__Host-fbo_session");
+	}
+
+	@Test
 	void aSignInLeavesTwoAuditRows() throws Exception {
 		HttpResponse<String> response = this.browser.get(signInAtTheProvider());
 
@@ -226,7 +249,15 @@ class SignInIntegrationTests {
 
 	/** The callback as the provider sends it, without the host it names. */
 	private String signInAtTheProvider() throws Exception {
-		URI callback = KeycloakProvider.signIn(this.browser.login());
+		return atTheProvider(this.browser.login());
+	}
+
+	private String signInAtTheProvider(String login) throws Exception {
+		return atTheProvider(URI.create(this.browser.get(login).headers().firstValue("Location").orElseThrow()));
+	}
+
+	private static String atTheProvider(URI authorizationRequest) throws Exception {
+		URI callback = KeycloakProvider.signIn(authorizationRequest);
 		return callback.getRawPath() + "?" + callback.getRawQuery();
 	}
 
