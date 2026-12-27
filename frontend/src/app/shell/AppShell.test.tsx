@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppTheme, CapabilitiesProvider, PageHeading } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubWindowWidth } from '../../shared/testing/matchMedia';
+import { StubSession } from '../session/StubSession';
 import { AppShell } from './AppShell';
 import { navigation } from './navigation';
 
@@ -30,9 +31,11 @@ function renderShell() {
     user: userEvent.setup(),
     ...render(
       <AppTheme>
-        <CapabilitiesProvider capabilities={everyCapability}>
-          <RouterProvider router={router} />
-        </CapabilitiesProvider>
+        <StubSession status="signed-in">
+          <CapabilitiesProvider capabilities={everyCapability}>
+            <RouterProvider router={router} />
+          </CapabilitiesProvider>
+        </StubSession>
       </AppTheme>,
     ),
   };

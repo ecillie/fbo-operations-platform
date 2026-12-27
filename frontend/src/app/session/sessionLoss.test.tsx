@@ -40,12 +40,23 @@ const signedOut = () =>
   stubContractFetch('/api/v1/session', 'get', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
 
 const refusedSave = (code: string) =>
-  stubContractFetch('/auth/logout', 'post', 403, refusal(403, code));
+  stubContractFetch('/api/v1/airport-settings', 'put', 403, refusal(403, code));
 
 // Stands in for a page that saves: the placeholder pages send nothing yet.
 function Save() {
   const { api } = useSession();
-  return <button onClick={() => void api.POST('/auth/logout').catch(() => {})}>Save</button>;
+  const body = {
+    icaoCode: 'KTEB',
+    name: 'Teterboro',
+    iataCode: null,
+    timezone: 'America/New_York',
+    reason: 'Test save',
+  };
+  return (
+    <button onClick={() => void api.PUT('/api/v1/airport-settings', { body }).catch(() => {})}>
+      Save
+    </button>
+  );
 }
 
 /** The app with a save button, answering session reads and saves from two separate stubs. */
@@ -87,7 +98,12 @@ describe('a session lost mid-work', () => {
     queryClient.setQueryData(['customers'], ['cached']);
     reads.mockImplementation(signedOut());
     saves.mockImplementation(
-      stubContractFetch('/auth/logout', 'post', 401, refusal(401, 'AUTHENTICATION_REQUIRED')),
+      stubContractFetch(
+        '/api/v1/airport-settings',
+        'put',
+        401,
+        refusal(401, 'AUTHENTICATION_REQUIRED'),
+      ),
     );
 
     await user.click(save());
@@ -111,7 +127,12 @@ describe('a session lost mid-work', () => {
     const { user, queryClient, reads, saves } = await renderApp();
     queryClient.setQueryData(['customers'], ['cached']);
     saves.mockImplementation(
-      stubContractFetch('/auth/logout', 'post', 401, refusal(401, 'AUTHENTICATION_REQUIRED')),
+      stubContractFetch(
+        '/api/v1/airport-settings',
+        'put',
+        401,
+        refusal(401, 'AUTHENTICATION_REQUIRED'),
+      ),
     );
 
     await user.click(save());

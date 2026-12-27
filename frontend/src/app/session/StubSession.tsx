@@ -35,7 +35,14 @@ export function StubSession({
   const session: SessionContextValue['session'] =
     status === 'signed-in' ? { status, workerId: '1', role: 'VIEWER', capabilities } : { status };
   return (
-    <SessionContext.Provider value={{ session, api, refresh: () => Promise.resolve() }}>
+    <SessionContext.Provider
+      value={{
+        session,
+        api,
+        refresh: () => Promise.resolve(),
+        signOut: () => Promise.resolve(),
+      }}
+    >
       {children}
     </SessionContext.Provider>
   );

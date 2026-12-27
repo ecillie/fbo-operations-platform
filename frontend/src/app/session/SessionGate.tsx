@@ -25,22 +25,53 @@ function useSessionState() {
   if (data && !hadSession) {
     setHadSession(true);
   }
-  const ended = data === null && hadSession;
+  const [signOutPhase, setSignOutPhase] = useState<'none' | 'pending' | 'done'>('none');
+  if (data && signOutPhase === 'done') {
+    setSignOutPhase('none');
+  }
+  const lost = data === null && hadSession;
 
   // An effect, so that the signed-in pages are gone before their data is.
   useEffect(() => {
-    if (ended) {
+    if (lost) {
       queryClient.removeQueries({
         predicate: ({ queryKey }) => queryKey[0] !== sessionQueryKey[0],
       });
       queryClient.getMutationCache().clear();
     }
-  }, [ended, queryClient]);
+  }, [lost, queryClient]);
+
+  async function signOut() {
+    // Set before sending, so that a read finding no session meanwhile does not say "session ended".
+    setSignOutPhase('pending');
+    try {
+      await api.POST('/auth/logout').catch(async (error: unknown) => {
+        if (!(error instanceof ApiFailure && error.kind === 'unauthenticated')) {
+          throw error;
+        }
+        // A rotated cookie is refused too, so only a read can say the session is gone.
+        await refreshSession(queryClient);
+        if (queryClient.getQueryData(sessionQueryKey)) {
+          throw error;
+        }
+      });
+    } catch (error) {
+      setSignOutPhase('none');
+      throw error;
+    }
+    // A read still running could bring the old session back.
+    await queryClient.cancelQueries({ queryKey: sessionQueryKey });
+    queryClient.setQueryData(sessionQueryKey, null);
+    setSignOutPhase('done');
+  }
 
   // A confirmed answer wins over a later failed read, so the app stays up through one.
   let state: SessionState;
   if (data === null) {
-    state = { status: 'signed-out', ended };
+    state =
+      signOutPhase === 'none'
+        ? { status: 'signed-out', ended: lost }
+        : { status: 'signed-out', byChoice: true };
   } else if (data) {
     const { workerId, role, capabilities } = data;
     state = { status: 'signed-in', workerId, role, capabilities };
@@ -57,6 +88,7 @@ function useSessionState() {
     state,
     api,
     refresh: () => refreshSession(queryClient),
+    signOut,
     staleToken,
     dismissStaleToken: () => setStaleToken(false),
   };
@@ -64,7 +96,7 @@ function useSessionState() {
 
 /** Holds back its children until the session is read, and supplies it to them. */
 export function SessionGate({ children }: { children: ReactNode }) {
-  const { state, api, refresh, staleToken, dismissStaleToken } = useSessionState();
+  const { state, api, refresh, signOut, staleToken, dismissStaleToken } = useSessionState();
 
   if (state.status === 'loading') {
     return (
@@ -86,7 +118,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     );
   }
   return (
-    <SessionContext.Provider value={{ session: state, api, refresh }}>
+    <SessionContext.Provider value={{ session: state, api, refresh, signOut }}>
       {children}
       {staleToken && state.status === 'signed-in' && (
         // In a portal added now, so that an open dialog does not hide it from assistive technology.

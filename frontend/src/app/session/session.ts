@@ -15,8 +15,11 @@ export type SignedInSession = { status: 'signed-in' } & Pick<
   'workerId' | 'role' | 'capabilities'
 >;
 
-/** Nobody is signed in. `ended` is set when this page had a session and lost it. */
-export type SignedOutSession = { status: 'signed-out'; ended?: boolean };
+/**
+ * Nobody is signed in. `byChoice` is set when the worker signed out on this page, and `ended` when
+ * the page lost its session otherwise.
+ */
+export type SignedOutSession = { status: 'signed-out'; ended?: boolean; byChoice?: boolean };
 
 export type SessionState =
   | { status: 'loading' }
@@ -62,14 +65,14 @@ export function createSessionApiClient(
     },
   });
   api.use({
-    async onResponse({ response }) {
+    async onResponse({ response, schemaPath }) {
       if (await isStaleCsrfToken(response)) {
-        onStaleToken?.(false);
+        // Signing out saves nothing and reports its own failure.
+        const report = schemaPath === '/auth/logout' ? undefined : onStaleToken;
+        report?.(false);
         // Not joined to a running read, which may have started before the token changed. Not
         // awaited, so that the request's time limit does not run over it.
-        void queryClient
-          .refetchQueries({ queryKey: sessionQueryKey })
-          .then(() => onStaleToken?.(true));
+        void queryClient.refetchQueries({ queryKey: sessionQueryKey }).then(() => report?.(true));
       }
     },
   });
@@ -109,6 +112,8 @@ export interface SessionContextValue {
   session: SignedInSession | SignedOutSession;
   api: ApiClient;
   refresh: () => Promise<void>;
+  /** Ends the session on the server. Rejects, still signed in, when the server does not confirm. */
+  signOut: () => Promise<void>;
 }
 
 export const SessionContext = createContext<SessionContextValue | undefined>(undefined);

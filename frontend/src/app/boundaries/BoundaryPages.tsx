@@ -35,25 +35,30 @@ export function SignInRequiredPage() {
   const [params] = useSearchParams();
   const returnTo = localRoute(params.get('returnTo'));
   const failure = signInFailures.get(params.get('reason') ?? '');
-  const notice =
-    failure ??
-    (session.status === 'signed-out' && session.ended
-      ? 'Your session ended. Sign in again to continue.'
-      : undefined);
+  const signedOut = session.status === 'signed-out' && session.byChoice;
+  let notice = failure;
+  if (!notice && signedOut) {
+    notice =
+      'Your identity provider may still have you signed in, so signing in again might not ask for your password.';
+  } else if (!notice && session.status === 'signed-out' && session.ended) {
+    notice = 'Your session ended. Sign in again to continue.';
+  }
 
   if (session.status === 'signed-in') {
     return <Navigate to={returnTo ?? '/operations'} replace />;
   }
   return (
     <Box component="main" sx={{ p: 3 }}>
-      <PageHeading title="Sign-in required" />
+      <PageHeading title={signedOut ? 'Signed out' : 'Sign-in required'} />
       {notice && (
         <Alert severity={failure ? 'error' : 'info'} sx={{ mb: 2 }}>
           {notice}
         </Alert>
       )}
       <Typography color="textSecondary" gutterBottom>
-        You need to sign in to use FBO Manager.
+        {signedOut
+          ? 'You are signed out of FBO Manager.'
+          : 'You need to sign in to use FBO Manager.'}
       </Typography>
       {/* A plain link, because signing in leaves the app for the backend. */}
       <Button variant="contained" href={signInHref(returnTo)}>
