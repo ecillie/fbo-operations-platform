@@ -7,6 +7,7 @@ import {
   SignInRequiredPage,
 } from './boundaries/BoundaryPages';
 import { PlaceholderPage } from './PlaceholderPage';
+import { RequireSession } from './session/RequireSession';
 import { AppShell } from './shell/AppShell';
 import { navigation } from './shell/navigation';
 
@@ -19,21 +20,26 @@ export const routes: RouteObject[] = [
     element: <></>,
     hydrateFallbackElement: <></>,
   },
+  { path: '/sign-in-required', element: <SignInRequiredPage />, errorElement: <RootErrorPage /> },
   {
-    element: <AppShell />,
-    errorElement: <RootErrorPage />,
+    element: <RequireSession />,
     children: [
       {
-        // Catches a page's errors below the shell, so the navigation stays usable.
-        errorElement: <PageErrorPage />,
+        element: <AppShell />,
+        errorElement: <RootErrorPage />,
         children: [
-          ...navigation.map(({ path, label }) => ({
-            path,
-            element: <PlaceholderPage title={label} />,
-          })),
-          { path: '/sign-in-required', element: <SignInRequiredPage /> },
-          { path: '/forbidden', element: <ForbiddenPage /> },
-          { path: '*', element: <NotFoundPage /> },
+          {
+            // Catches a page's errors below the shell, so the navigation stays usable.
+            errorElement: <PageErrorPage />,
+            children: [
+              ...navigation.map(({ path, label }) => ({
+                path,
+                element: <PlaceholderPage title={label} />,
+              })),
+              { path: '/forbidden', element: <ForbiddenPage /> },
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
         ],
       },
     ],

@@ -8,6 +8,7 @@ import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubWindowWidth } from '../../shared/testing/matchMedia';
 import { routes } from '../router';
+import { StubSession } from '../session/StubSession';
 
 const failure = 'fuel ledger exploded';
 
@@ -29,7 +30,11 @@ const brokenFuel = () => breakRoute(routes, (route) => route.path === '/fuel');
 const brokenShell = () =>
   breakRoute(routes, (route) => Boolean(route.errorElement && route.element));
 
-function renderAt(path: string, tree: RouteObject[] = routes) {
+function renderAt(
+  path: string,
+  tree: RouteObject[] = routes,
+  status: 'signed-in' | 'signed-out' = 'signed-in',
+) {
   // A wide window, so the navigation is the permanent sidebar.
   stubWindowWidth(1280);
   const router = createMemoryRouter(tree, { initialEntries: [path] });
@@ -37,9 +42,11 @@ function renderAt(path: string, tree: RouteObject[] = routes) {
     router,
     user: userEvent.setup(),
     ...render(
-      <AppTheme>
-        <RouterProvider router={router} />
-      </AppTheme>,
+      <StubSession status={status}>
+        <AppTheme>
+          <RouterProvider router={router} />
+        </AppTheme>
+      </StubSession>,
     ),
   };
 }
@@ -78,10 +85,10 @@ describe('boundaries', () => {
   });
 
   it.each([
-    ['/sign-in-required', 'Sign-in required'],
-    ['/forbidden', 'Access denied'],
-  ])('shows the screen at %s and stays there', async (path, title) => {
-    const { router, baseElement } = renderAt(path);
+    ['/sign-in-required', 'Sign-in required', 'signed-out'],
+    ['/forbidden', 'Access denied', 'signed-in'],
+  ] as const)('shows the screen at %s and stays there', async (path, title, status) => {
+    const { router, baseElement } = renderAt(path, routes, status);
 
     expect(heading(title)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(path);

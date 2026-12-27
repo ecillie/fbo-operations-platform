@@ -8,11 +8,20 @@ import { stubContractFetch } from '../shared/testing/contract';
 import { stubWindowWidth } from '../shared/testing/matchMedia';
 import { App } from './App';
 import { routes } from './router';
+import { StubSession } from './session/StubSession';
 import { navigation } from './shell/navigation';
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  return { router, user: userEvent.setup(), ...render(<RouterProvider router={router} />) };
+  return {
+    router,
+    user: userEvent.setup(),
+    ...render(
+      <StubSession status="signed-in">
+        <RouterProvider router={router} />
+      </StubSession>,
+    ),
+  };
 }
 
 const heading = (name: string) => screen.getByRole('heading', { level: 1, name });

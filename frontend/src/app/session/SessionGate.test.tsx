@@ -166,7 +166,7 @@ describe('SessionGate', () => {
       await screen.findByRole('heading', { level: 1, name: 'Sign-in required' }),
     ).toBeInTheDocument();
     expect(router.state.location.search).toBe('?reason=failed');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your session could not be checked/)).not.toBeInTheDocument();
     expect(fetchStub).toHaveBeenCalledTimes(1);
   });
 

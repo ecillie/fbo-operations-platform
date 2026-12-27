@@ -1,9 +1,19 @@
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
-import { Link as RouterLink } from 'react-router';
+import { Link as RouterLink, Navigate, useSearchParams } from 'react-router';
 
 import { PageHeading } from '../../shared';
+import { useSession } from '../session/session';
+import { localRoute, signInHref } from '../session/signIn';
+
+// The reasons the backend gives when it sends a failed sign-in here.
+const signInFailures = new Map([
+  ['failed', 'Sign-in did not succeed. Try again, or ask an administrator to check your account.'],
+  ['unavailable', 'Sign-in is unavailable right now. Try again in a moment.'],
+]);
 
 export function NotFoundPage() {
   return (
@@ -19,12 +29,32 @@ export function NotFoundPage() {
   );
 }
 
+// Outside the shell, so it brings its own main landmark.
 export function SignInRequiredPage() {
+  const { session } = useSession();
+  const [params] = useSearchParams();
+  const returnTo = localRoute(params.get('returnTo'));
+  const failure = signInFailures.get(params.get('reason') ?? '');
+
+  if (session.status === 'signed-in') {
+    return <Navigate to={returnTo ?? '/operations'} replace />;
+  }
   return (
-    <>
+    <Box component="main" sx={{ p: 3 }}>
       <PageHeading title="Sign-in required" />
-      <Typography color="textSecondary">You need to sign in to see this page.</Typography>
-    </>
+      {failure && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {failure}
+        </Alert>
+      )}
+      <Typography color="textSecondary" gutterBottom>
+        You need to sign in to use FBO Manager.
+      </Typography>
+      {/* A plain link, because signing in leaves the app for the backend. */}
+      <Button variant="contained" href={signInHref(returnTo)}>
+        Sign in
+      </Button>
+    </Box>
   );
 }
 
