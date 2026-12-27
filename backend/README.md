@@ -52,6 +52,12 @@ In `.env`, replace `replace-with-local-password` (the application's password) an
 
 The application also needs the sign-in settings: `FBO_OIDC_ISSUER`, `FBO_OIDC_CLIENT_ID`, `FBO_OIDC_CLIENT_SECRET`, `FBO_OIDC_REDIRECT_URI`, `FBO_SESSION_KEY`, and `FBO_SESSION_PREVIOUS_KEY` (empty unless you are rotating keys). The values in `.env.example` are synthetic dummies that match the local Keycloak realm, so they work unchanged. If your `.env` predates them, copy those six lines from `.env.example`.
 
+The local callback is on the frontend's origin, `http://localhost:5173`, and the frontend's development server forwards it to the backend. If your `.env` still has the callback on port 8080, set `FBO_OIDC_REDIRECT_URI` to the value in `.env.example` and export it again. A Keycloak container created before this change keeps the old redirect URI, so recreate it to import the realm again:
+
+```bash
+docker compose --env-file .env up --detach --wait --force-recreate keycloak
+```
+
 Start the pinned database and the local identity provider, and wait for their health checks:
 
 ```bash
@@ -150,12 +156,12 @@ A value that a worker or identity service rejects is reported with that service'
 
 ### Sign in
 
-With the service running and the administrator created:
+With the service running, the administrator created, and the [frontend's development server](../frontend/README.md#quick-start) running:
 
-1. Open `http://localhost:8080/auth/login`. Use `localhost`, not `127.0.0.1`: the cookies belong to the host that set them, and the provider returns to `localhost`.
+1. Open `http://localhost:5173/auth/login`. Use `localhost`, not `127.0.0.1`: the cookies belong to the host that set them, and the provider returns to `localhost`.
 2. Sign in to Keycloak as `fbo-test-user` with the password `replace-with-local-test-password`.
-3. The callback sets the `__Host-fbo_session` cookie and redirects to `/`. The backend serves no page there, so expect a JSON `404`.
-4. Open `http://localhost:8080/api/v1/session` to see the worker ID, role, capabilities, and CSRF token.
+3. The callback sets the `__Host-fbo_session` cookie and redirects to `/`, which opens the app.
+4. Open `http://localhost:5173/api/v1/session` to see the worker ID, role, capabilities, and CSRF token.
 
 The cookies are `Secure`. A browser that does not treat `http://localhost` as a secure origin does not keep them, and sign-in then fails with `SIGN_IN_FAILED`. The [API contract](../docs/api-contract.md#54-authentication-sessions-and-csrf) describes the endpoints, including logout.
 
@@ -378,7 +384,7 @@ The conventions are exercised by `ApiConventionHttpIntegrationTests` through a t
 | `FBO_OIDC_ISSUER` | local realm in `.env.example` | OIDC issuer URL: `https`, or `http` on a loopback host, with no credentials, query, or fragment |
 | `FBO_OIDC_CLIENT_ID` | dummy in `.env.example` | Client ID registered at the provider |
 | `FBO_OIDC_CLIENT_SECRET` | dummy in `.env.example` | Required secret of that client |
-| `FBO_OIDC_REDIRECT_URI` | `http://localhost:8080/login/oauth2/code/fbo` in `.env.example` | Callback URL registered at the provider; its path is where the backend receives the callback. Same URL rules as the issuer, but a query is allowed |
+| `FBO_OIDC_REDIRECT_URI` | `http://localhost:5173/login/oauth2/code/fbo` in `.env.example` | Callback URL registered at the provider; its path is where the backend receives the callback. Same URL rules as the issuer, but a query is allowed |
 | `FBO_SESSION_KEY` | dummy in `.env.example` | Required secret: base64 of at least 32 bytes, for example from `openssl rand -base64 32`. It keys the session hashes and CSRF tokens |
 | `FBO_SESSION_PREVIOUS_KEY` | empty | The key being replaced, so that its sessions and CSRF tokens are still accepted |
 

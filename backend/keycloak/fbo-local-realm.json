@@ -13,7 +13,7 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:8080/login/oauth2/code/fbo"],
+      "redirectUris": ["http://localhost:5173/login/oauth2/code/fbo"],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       }
