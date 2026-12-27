@@ -189,14 +189,19 @@ The backend owns the session. The browser holds only the `__Host-fbo_session` co
 
 | Route | Success | Errors |
 | --- | --- | --- |
-| `GET /auth/login` | `302` to the provider, with a 10-minute `__Host-fbo_sign_in` cookie | `503 SIGN_IN_UNAVAILABLE` (retryable): the provider cannot be discovered |
-| `GET` on the path of `FBO_OIDC_REDIRECT_URI` (`/login/oauth2/code/fbo` locally), the callback | `302` to `/`, with the session cookie | `401 SIGN_IN_FAILED`; `503 SIGN_IN_UNAVAILABLE` (retryable): the session or its audit event cannot be stored |
+| `GET /auth/login`, with an optional `returnTo` query parameter | `302` to the provider, with a 10-minute `__Host-fbo_sign_in` cookie | `302` to `/sign-in-required?reason=unavailable`: the provider cannot be discovered |
+| `GET` on the path of `FBO_OIDC_REDIRECT_URI` (`/login/oauth2/code/fbo` locally), the callback | `302` to the `returnTo` route or `/`, with the session cookie | `302` to `/sign-in-required?reason=failed` or `/sign-in-required?reason=unavailable` |
 | `GET /api/v1/session` | `200` with the worker's session | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
 | `POST /auth/logout` | `204` with no body; the session is revoked and the cookie cleared | `401 AUTHENTICATION_REQUIRED`; `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID`; `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`) or `409 IDENTITY_CONFLICT`; `500 INTERNAL_ERROR` or `500 PERSISTENCE_FAILURE`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
 
 The table lists each route's own errors. Under `/api/v1`, the session route and the routes in section 5.5 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
 
-`SIGN_IN_FAILED` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker. A pending sign-in is held in server memory, so a restart ends it.
+Both sign-in routes are full-page navigations, so they answer a failure with a redirect and not with the error envelope:
+
+- `/sign-in-required?reason=failed` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker.
+- `/sign-in-required?reason=unavailable` means a later attempt may succeed: the provider cannot be discovered when signing in starts, or cannot be reached while the code is exchanged, or the session or its audit event cannot be stored.
+
+`returnTo` names the local route to open after signing in. It is used when it is at most 512 characters of visible ASCII that start with one `/`, not `//`, and hold no backslash. Any other value is ignored, without an error, and the sign-in returns to `/`. The route is held with the pending sign-in, which is in server memory, so a restart ends it.
 
 If a logout cannot be stored, the response is a `409`, `500`, or `503` error envelope, and the session and cookie stay. Logout does not end the provider's own session.
 

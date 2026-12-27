@@ -163,7 +163,7 @@ With the service running, the administrator created, and the [frontend's develop
 3. The callback sets the `__Host-fbo_session` cookie and redirects to `/`, which opens the app.
 4. Open `http://localhost:5173/api/v1/session` to see the worker ID, role, capabilities, and CSRF token.
 
-The cookies are `Secure`. A browser that does not treat `http://localhost` as a secure origin does not keep them, and sign-in then fails with `SIGN_IN_FAILED`. The [API contract](../docs/api-contract.md#54-authentication-sessions-and-csrf) describes the endpoints, including logout.
+The cookies are `Secure`. A browser that does not treat `http://localhost` as a secure origin does not keep them, and sign-in then ends at `/sign-in-required?reason=failed`. The [API contract](../docs/api-contract.md#54-authentication-sessions-and-csrf) describes the endpoints, including logout.
 
 The realm in [`keycloak/fbo-local-realm.json`](keycloak/fbo-local-realm.json) is for local development only. It is imported into a new container, so recreate the container after editing the file.
 
@@ -475,8 +475,8 @@ The application log omits error message text ([Logging](#logging-and-correlation
 - **The database container exits with `FBO_DATABASE_USERNAME must differ from the database owner`:** `.env` still has the old values. The half-initialized volume will not run the init script again, so follow [Upgrading an existing local volume](#upgrading-an-existing-local-volume).
 - **`password authentication failed for user "fbo_runtime"`, or `role "fbo_runtime" does not exist`:** the local volume predates the runtime role; see [Upgrading an existing local volume](#upgrading-an-existing-local-volume).
 - **Startup fails right after the context warning, with no cause in the log:** a sign-in or session setting may be missing or invalid. The JSON log does not name it. Check the six `FBO_OIDC_*` and `FBO_SESSION_*` values.
-- **`/auth/login` returns `503 SIGN_IN_UNAVAILABLE`:** the provider cannot be reached at `FBO_OIDC_ISSUER`. Check that the `keycloak` service is healthy.
-- **Sign-in returns `401 SIGN_IN_FAILED`:** the subject has no enabled link to an active worker, the client settings do not match the provider, or the sign-in expired (10 minutes) or the service restarted before it finished. Start again at `/auth/login`.
+- **Sign-in ends at `/sign-in-required?reason=unavailable`:** the provider cannot be reached at `FBO_OIDC_ISSUER`, or the session or its audit event cannot be stored. Check that the `keycloak` and database services are healthy.
+- **Sign-in ends at `/sign-in-required?reason=failed`:** the subject has no enabled link to an active worker, the client settings do not match the provider, or the sign-in expired (10 minutes) or the service restarted before it finished. Start again at `/auth/login`.
 - **Port 5432, 8080, or 8081 is already allocated:** stop the conflicting process or change the matching environment variable. Keep API and management bindings distinct. Keycloak's port 8180 is fixed in `compose.yaml`; the `FBO_OIDC_ISSUER` value in `.env.example` uses the same port.
 - **Docker cannot connect to the daemon:** start Docker Desktop/Engine, then rerun the Compose command.
 - **Liveness is up but readiness is down:** inspect `docker compose --env-file .env ps`, verify PostgreSQL is healthy, and confirm the JDBC URL, user, password, and mapped port agree.
