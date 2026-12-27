@@ -22,7 +22,7 @@ const meta = {
 
 const signedIn = (csrfToken = token) =>
   stubContractFetch('/api/v1/session', 'get', 200, {
-    data: { workerId: '7', role: 'DISPATCHER', capabilities: ['VISITS_READ'], csrfToken },
+    data: { workerId: '7', role: 'DISPATCHER', capabilities: ['OPERATIONS_READ'], csrfToken },
     meta,
   });
 
@@ -105,7 +105,7 @@ describe('SessionGate', () => {
       status: 'signed-in',
       workerId: '7',
       role: 'DISPATCHER',
-      capabilities: ['VISITS_READ'],
+      capabilities: ['OPERATIONS_READ'],
     });
   });
 
