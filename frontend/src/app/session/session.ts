@@ -15,10 +15,13 @@ export type SignedInSession = { status: 'signed-in' } & Pick<
   'workerId' | 'role' | 'capabilities'
 >;
 
+/** Nobody is signed in. `ended` is set when this page had a session and lost it. */
+export type SignedOutSession = { status: 'signed-out'; ended?: boolean };
+
 export type SessionState =
   | { status: 'loading' }
   | SignedInSession
-  | { status: 'signed-out' }
+  | SignedOutSession
   | { status: 'unavailable'; requestId?: string };
 
 /** The key of the session in the query cache. Its data is `null` when nobody is signed in. */
@@ -29,9 +32,28 @@ export function refreshSession(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: sessionQueryKey }, { cancelRefetch: false });
 }
 
-/** The API client of the app: its session facts come from the query cache. */
-export function createSessionApiClient(queryClient: QueryClient) {
-  return createApiClient({
+async function isStaleCsrfToken(response: Response) {
+  if (response.status !== 403) {
+    return false;
+  }
+  // Must not throw: the client's own handling of the response would then never run.
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => undefined)) as { error?: { code?: unknown } } | undefined;
+  return body?.error?.code === 'CSRF_TOKEN_INVALID';
+}
+
+/**
+ * The API client of the app: its session facts come from the query cache. A request refused for a
+ * stale CSRF token reads the session again and is not sent again. `onStaleToken` is called with
+ * `false` when that read starts and with `true` when it is over.
+ */
+export function createSessionApiClient(
+  queryClient: QueryClient,
+  onStaleToken?: (reread: boolean) => void,
+) {
+  const api = createApiClient({
     session: {
       getCsrfToken: () =>
         queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey)?.csrfToken,
@@ -39,6 +61,19 @@ export function createSessionApiClient(queryClient: QueryClient) {
       onUnauthorized: () => void refreshSession(queryClient),
     },
   });
+  api.use({
+    async onResponse({ response }) {
+      if (await isStaleCsrfToken(response)) {
+        onStaleToken?.(false);
+        // Not joined to a running read, which may have started before the token changed. Not
+        // awaited, so that the request's time limit does not run over it.
+        void queryClient
+          .refetchQueries({ queryKey: sessionQueryKey })
+          .then(() => onStaleToken?.(true));
+      }
+    },
+  });
+  return api;
 }
 
 async function readSession(api: ApiClient, signal: AbortSignal) {
@@ -71,7 +106,7 @@ export function sessionQuery(api: ApiClient, queryClient: QueryClient) {
 }
 
 export interface SessionContextValue {
-  session: SignedInSession | { status: 'signed-out' };
+  session: SignedInSession | SignedOutSession;
   api: ApiClient;
   refresh: () => Promise<void>;
 }

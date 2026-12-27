@@ -35,6 +35,11 @@ export function SignInRequiredPage() {
   const [params] = useSearchParams();
   const returnTo = localRoute(params.get('returnTo'));
   const failure = signInFailures.get(params.get('reason') ?? '');
+  const notice =
+    failure ??
+    (session.status === 'signed-out' && session.ended
+      ? 'Your session ended. Sign in again to continue.'
+      : undefined);
 
   if (session.status === 'signed-in') {
     return <Navigate to={returnTo ?? '/operations'} replace />;
@@ -42,9 +47,9 @@ export function SignInRequiredPage() {
   return (
     <Box component="main" sx={{ p: 3 }}>
       <PageHeading title="Sign-in required" />
-      {failure && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {failure}
+      {notice && (
+        <Alert severity={failure ? 'error' : 'info'} sx={{ mb: 2 }}>
+          {notice}
         </Alert>
       )}
       <Typography color="textSecondary" gutterBottom>
