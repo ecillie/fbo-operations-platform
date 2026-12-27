@@ -67,6 +67,14 @@ jobs:
           pnpm --version
           pnpm install --frozen-lockfile
 
+      # Intent-to-add makes the diff report a generated file that was never committed.
+      - name: Check the generated API types for drift
+        if: steps.changes.outputs.changed != 'false'
+        run: |
+          pnpm api:generate
+          git add --intent-to-add src/api/generated
+          git diff --exit-code -- src/api/generated
+
       - name: Typecheck
         if: steps.changes.outputs.changed != 'false'
         run: pnpm typecheck

@@ -51,6 +51,9 @@ expect "a backend-only change skips the checks" false "${base}"
 change frontend/src/app.ts
 expect "a frontend change runs the checks" true "${base}"
 
+change contracts/openapi/v1.yaml
+expect "a contract-only change runs the checks" true "${base}"
+
 change .github/workflows/frontend-checks.yml
 expect "a change to the workflow runs the checks" true "${base}"
 
