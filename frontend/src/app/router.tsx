@@ -1,4 +1,4 @@
-import { replace, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import {
   ForbiddenPage,
   NotFoundPage,
@@ -9,35 +9,45 @@ import {
 import { PlaceholderPage } from './PlaceholderPage';
 import { RequireSession } from './session/RequireSession';
 import { AppShell } from './shell/AppShell';
+import { HomeRedirect } from './shell/HomeRedirect';
 import { navigation } from './shell/navigation';
+import { RequireCapability } from './shell/RequireCapability';
+import { SessionCapabilities } from './shell/SessionCapabilities';
 
 export const routes: RouteObject[] = [
   // Outside the shell, so the shell first mounts on the destination and does not take the
   // redirect for a navigation that should move focus.
-  {
-    path: '/',
-    loader: () => replace('/operations'),
-    element: <></>,
-    hydrateFallbackElement: <></>,
-  },
+  { path: '/', element: <HomeRedirect /> },
   { path: '/sign-in-required', element: <SignInRequiredPage />, errorElement: <RootErrorPage /> },
   {
     element: <RequireSession />,
     children: [
       {
-        element: <AppShell />,
-        errorElement: <RootErrorPage />,
+        element: <SessionCapabilities />,
         children: [
           {
-            // Catches a page's errors below the shell, so the navigation stays usable.
-            errorElement: <PageErrorPage />,
+            element: <AppShell />,
+            errorElement: <RootErrorPage />,
             children: [
-              ...navigation.map(({ path, label }) => ({
-                path,
-                element: <PlaceholderPage title={label} />,
-              })),
-              { path: '/forbidden', element: <ForbiddenPage /> },
-              { path: '*', element: <NotFoundPage /> },
+              {
+                // Catches a page's errors below the shell, so the navigation stays usable.
+                errorElement: <PageErrorPage />,
+                children: [
+                  ...navigation.map(({ path, label, capability }) => {
+                    const page = <PlaceholderPage title={label} />;
+                    return {
+                      path,
+                      element: capability ? (
+                        <RequireCapability capability={capability}>{page}</RequireCapability>
+                      ) : (
+                        page
+                      ),
+                    };
+                  }),
+                  { path: '/forbidden', element: <ForbiddenPage /> },
+                  { path: '*', element: <NotFoundPage /> },
+                ],
+              },
             ],
           },
         ],

@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,13 +12,15 @@ import { routes } from './router';
 import { StubSession } from './session/StubSession';
 import { navigation } from './shell/navigation';
 
-function renderAt(path: string) {
+type Capabilities = ComponentProps<typeof StubSession>['capabilities'];
+
+function renderAt(path: string, capabilities?: Capabilities) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   return {
     router,
     user: userEvent.setup(),
     ...render(
-      <StubSession status="signed-in">
+      <StubSession status="signed-in" capabilities={capabilities}>
         <RouterProvider router={router} />
       </StubSession>,
     ),
@@ -45,7 +48,12 @@ describe('routes', () => {
     vi.stubGlobal(
       'fetch',
       stubContractFetch('/api/v1/session', 'get', 200, {
-        data: { workerId: '1', role: 'VIEWER', capabilities: [], csrfToken: 'a'.repeat(64) },
+        data: {
+          workerId: '1',
+          role: 'VIEWER',
+          capabilities: ['OPERATIONS_READ'],
+          csrfToken: 'a'.repeat(64),
+        },
         meta: {
           requestId: '0198a6c1-2f31-7b0e-8a44-0242ac120002',
           timestamp: '2026-08-09T14:18:02.511Z',
@@ -96,5 +104,60 @@ describe('routes', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(heading('Parking')).toHaveFocus());
+  });
+});
+
+const gated = navigation.filter(({ capability }) => capability);
+
+const linkLabels = () =>
+  within(screen.getByRole('navigation', { name: 'Main' }))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+
+describe('capabilities', () => {
+  it.each(gated)(
+    'leaves $label out of the navigation and forbids $path without its capability',
+    ({ path, label, capability }) => {
+      stubWindowWidth(1280);
+      const others = gated.flatMap((section) =>
+        section.capability && section.capability !== capability ? [section.capability] : [],
+      );
+      const { router } = renderAt(path, others);
+
+      expect(heading('Access denied')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(path);
+      expect(screen.queryByText('There is nothing here yet.')).not.toBeInTheDocument();
+      expect(linkLabels()).toEqual(
+        navigation.filter((section) => section.label !== label).map((section) => section.label),
+      );
+    },
+  );
+
+  it('shows Customers to a worker with no capability, in both navigations', async () => {
+    const { user } = renderAt('/customers', []);
+
+    expect(heading('Customers')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+
+    expect(linkLabels()).toEqual(['Customers']);
+  });
+
+  it('leaves an unreadable section out of the narrow navigation', async () => {
+    const { user } = renderAt('/customers', ['FUEL_READ']);
+
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+
+    expect(linkLabels()).toEqual(['Customers', 'Fuel']);
+  });
+
+  it.each([
+    [['OPERATIONS_READ', 'AIRCRAFT_READ'], 'Operations'],
+    [['AIRCRAFT_READ'], 'Aircraft'],
+    [['FUEL_READ'], 'Customers'],
+  ] as const)('opens the root address, for %j, on %s', async (capabilities, title) => {
+    stubWindowWidth(1280);
+    renderAt('/', [...capabilities]);
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 });
