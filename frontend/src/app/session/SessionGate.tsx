@@ -2,7 +2,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Portal from '@mui/material/Portal';
 import Snackbar from '@mui/material/Snackbar';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { ApiFailure } from '../../api';
@@ -30,6 +30,17 @@ function useSessionState() {
     setSignOutPhase('none');
   }
   const lost = data === null && hadSession;
+
+  // A session can end, or its capabilities change, while the window is in the background.
+  useEffect(
+    () =>
+      focusManager.subscribe((focused) => {
+        if (focused) {
+          void refreshSession(queryClient);
+        }
+      }),
+    [queryClient],
+  );
 
   // An effect, so that the signed-in pages are gone before their data is.
   useEffect(() => {

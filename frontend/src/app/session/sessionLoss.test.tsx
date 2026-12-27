@@ -19,9 +19,9 @@ const meta = {
   timestamp: '2026-08-09T14:18:02.511Z',
 };
 
-const signedIn = (csrfToken = 'a'.repeat(64)) =>
+const signedIn = (csrfToken = 'a'.repeat(64), capabilities: string[] = []) =>
   stubContractFetch('/api/v1/session', 'get', 200, {
-    data: { workerId: '7', role: 'VIEWER', capabilities: [], csrfToken },
+    data: { workerId: '7', role: 'VIEWER', capabilities, csrfToken },
     meta,
   });
 
@@ -60,8 +60,8 @@ function Save() {
 }
 
 /** The app with a save button, answering session reads and saves from two separate stubs. */
-async function renderApp(path = '/operations') {
-  const reads = signedIn();
+async function renderApp(path = '/operations', capabilities: string[] = []) {
+  const reads = signedIn(undefined, capabilities);
   const saves = refusedSave('CSRF_TOKEN_INVALID');
   const fetchStub = vi.fn<typeof fetch>((input, init) =>
     (input as Request).method === 'GET' ? reads(input, init) : saves(input, init),
@@ -177,6 +177,74 @@ describe('a save refused for a stale CSRF token', () => {
     await settle();
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(reads).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+});
+
+const focusWindow = () =>
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+    return Promise.resolve();
+  });
+const sectionLink = () => screen.queryByRole('link', { name: 'Operations' });
+const forbidden = () => screen.findByRole('heading', { level: 1, name: 'Access denied' });
+
+describe('a re-read of the session', () => {
+  it.each([
+    ['a forbidden answer', (user: ReturnType<typeof userEvent.setup>) => user.click(save())],
+    ['window focus', () => focusWindow()],
+  ])('after %s shows changed capabilities without a reload', async (_, ask) => {
+    const { user, router, reads, saves } = await renderApp('/operations', ['OPERATIONS_READ']);
+    saves.mockImplementation(refusedSave('ACCESS_DENIED'));
+    expect(sectionLink()).toBeInTheDocument();
+    reads.mockImplementation(signedIn());
+
+    await ask(user);
+
+    expect(await forbidden()).toBeInTheDocument();
+    expect(sectionLink()).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/operations');
+  });
+
+  it('on focus shows "session ended" for a session that ended elsewhere', async () => {
+    const { reads } = await renderApp();
+    reads.mockImplementation(signedOut());
+
+    await focusWindow();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your session ended');
+  });
+
+  it.each([
+    ['another focus', () => focusWindow()],
+    ['a forbidden answer', (user: ReturnType<typeof userEvent.setup>) => user.click(save())],
+  ])('asked for by %s during a running read happens after it, once', async (_, ask) => {
+    const { user, reads, saves } = await renderApp('/operations', ['OPERATIONS_READ']);
+    saves.mockImplementation(refusedSave('ACCESS_DENIED'));
+    // A read that never answers: only a read made after it can show the change.
+    reads.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    await focusWindow();
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    reads.mockImplementation(signedIn());
+
+    await ask(user);
+
+    expect(await forbidden()).toBeInTheDocument();
+    await settle();
+    expect(reads).toHaveBeenCalledTimes(3);
+  });
+
+  it('is not repeated when the read itself is forbidden', async () => {
+    const { reads } = await renderApp();
+    reads.mockImplementation(
+      stubContractFetch('/api/v1/session', 'get', 403, refusal(403, 'ACCESS_DENIED')),
+    );
+
+    await focusWindow();
+    await settle();
+    await settle();
+
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 });

@@ -30,9 +30,13 @@ export type SessionState =
 /** The key of the session in the query cache. Its data is `null` when nobody is signed in. */
 export const sessionQueryKey = ['session'] as const;
 
-/** Reads the session again. A read already running is joined, not restarted. */
-export function refreshSession(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: sessionQueryKey }, { cancelRefetch: false });
+/**
+ * Reads the session again. A read already running is cancelled, so that the answer is from after
+ * this call. The session read must not ask for this itself: it would restart without end.
+ */
+export async function refreshSession(queryClient: QueryClient) {
+  await queryClient.cancelQueries({ queryKey: sessionQueryKey });
+  await queryClient.invalidateQueries({ queryKey: sessionQueryKey });
 }
 
 async function isStaleCsrfToken(response: Response) {
@@ -48,9 +52,9 @@ async function isStaleCsrfToken(response: Response) {
 }
 
 /**
- * The API client of the app: its session facts come from the query cache. A request refused for a
- * stale CSRF token reads the session again and is not sent again. `onStaleToken` is called with
- * `false` when that read starts and with `true` when it is over.
+ * The API client of the app: its session facts come from the query cache. A request refused with
+ * 401 or 403 reads the session again. One refused for a stale CSRF token is not sent again, and
+ * `onStaleToken` is called with `false` when that read starts and with `true` when it is over.
  */
 export function createSessionApiClient(
   queryClient: QueryClient,
@@ -60,20 +64,23 @@ export function createSessionApiClient(
     session: {
       getCsrfToken: () =>
         queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey)?.csrfToken,
-      // Also called for the session read's own 401, which must not restart itself without end.
-      onUnauthorized: () => void refreshSession(queryClient),
+      // Left to the middleware below, which knows what was refused.
+      onUnauthorized: () => {},
     },
   });
   api.use({
     async onResponse({ response, schemaPath }) {
-      if (await isStaleCsrfToken(response)) {
-        // Signing out saves nothing and reports its own failure.
-        const report = schemaPath === '/auth/logout' ? undefined : onStaleToken;
-        report?.(false);
-        // Not joined to a running read, which may have started before the token changed. Not
-        // awaited, so that the request's time limit does not run over it.
-        void queryClient.refetchQueries({ queryKey: sessionQueryKey }).then(() => report?.(true));
+      const refused = response.status === 401 || response.status === 403;
+      // The session read handles its own refusals.
+      if (!refused || schemaPath === '/api/v1/session') {
+        return;
       }
+      // Signing out saves nothing and reports its own failure.
+      const stale = schemaPath !== '/auth/logout' && (await isStaleCsrfToken(response));
+      const report = stale ? onStaleToken : undefined;
+      report?.(false);
+      // Not awaited, so that the request's time limit does not run over it.
+      void refreshSession(queryClient).then(() => report?.(true));
     },
   });
   return api;
@@ -105,6 +112,8 @@ export function sessionQuery(api: ApiClient, queryClient: QueryClient) {
     },
     // 'always' lets a read made offline fail, where it would otherwise wait with no answer.
     networkMode: 'always',
+    // SessionGate reads on focus itself: this refetch would join a read already running.
+    refetchOnWindowFocus: false,
   });
 }
 
