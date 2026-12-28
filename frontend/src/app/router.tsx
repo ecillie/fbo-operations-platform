@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
-import { Navigate, type RouteObject } from 'react-router';
+import { type ReactNode, useState } from 'react';
+import { Navigate, type RouteObject, useMatch } from 'react-router';
 
-import type { Capability } from '../shared';
+import { type Capability, useCan } from '../shared';
 import { AirportSettingsRoute } from './AirportSettingsRoute';
 import {
   ForbiddenPage,
@@ -25,6 +25,25 @@ const sectionPages: Partial<Record<string, ReactNode>> = {
   '/administration': <Navigate to={airportSettingsPath} replace />,
 };
 
+/**
+ * The shell, except on a first load of the administration address: that redirects before the shell
+ * mounts, so the shell does not take it for a navigation that should move focus. Once shown, the
+ * shell stays mounted, and choosing Administration in its menu redirects inside it.
+ */
+function ShellAfterRedirect() {
+  const onAdministration = useMatch('/administration') !== null;
+  const canAdminister = useCan()('ADMINISTRATION_READ');
+  const [shellShown, setShellShown] = useState(false);
+
+  if (!shellShown) {
+    if (onAdministration && canAdminister) {
+      return <Navigate to={airportSettingsPath} replace />;
+    }
+    setShellShown(true);
+  }
+  return <AppShell />;
+}
+
 const guarded = (page: ReactNode, capability?: Capability) =>
   capability ? <RequireCapability capability={capability}>{page}</RequireCapability> : page;
 
@@ -40,7 +59,7 @@ export const routes: RouteObject[] = [
         element: <SessionCapabilities />,
         children: [
           {
-            element: <AppShell />,
+            element: <ShellAfterRedirect />,
             errorElement: <RootErrorPage />,
             children: [
               {

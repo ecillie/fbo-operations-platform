@@ -187,6 +187,27 @@ describe('administration', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/customers'));
   });
 
+  it('leaves focus alone on a direct load, and still moves it from the menu later', async () => {
+    const { router, user } = renderRoutes(airportFetch(['ADMINISTRATION_READ']), '/administration');
+    expect(await screen.findByText('KSYN')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(settingsPath);
+    // Replaced, so Back does not return to the redirect.
+    expect(router.state.historyAction).toBe('REPLACE');
+
+    await user.tab();
+
+    const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
+    expect(skipLink).toHaveFocus();
+
+    await user.click(screen.getByRole('link', { name: 'Customers' }));
+    await waitFor(() => expect(heading('Customers')).toHaveFocus());
+    await user.click(screen.getByRole('link', { name: 'Administration' }));
+
+    await waitFor(() => expect(heading('Airport settings')).toHaveFocus());
+    // The same shell throughout: choosing Administration did not remount it.
+    expect(skipLink).toBeInTheDocument();
+  });
+
   it('forbids the airport settings without administration read', async () => {
     const fetchStub = airportFetch(['OPERATIONS_READ']);
     const { router } = renderRoutes(fetchStub, settingsPath);
