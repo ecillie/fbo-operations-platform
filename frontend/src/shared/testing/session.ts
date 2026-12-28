@@ -9,11 +9,19 @@ export const requestId = meta.requestId;
 
 export const csrfToken = 'a'.repeat(64);
 
-const worker = { workerId: '7', role: 'VIEWER', capabilities: [] as string[], csrfToken };
+// Narrow types, so that a test can check this against the client's own session type.
+export const sessionData = {
+  workerId: '7',
+  role: 'VIEWER' as const,
+  capabilities: [] as never[],
+  csrfToken,
+};
 
 /** A session read that finds a worker signed in. */
-export const signedInRead = (fields: Partial<typeof worker> = {}) =>
-  stubContractFetch('/api/v1/session', 'get', 200, { data: { ...worker, ...fields }, meta });
+export const signedInRead = (
+  fields: Partial<Record<keyof typeof sessionData, string | string[]>> = {},
+) =>
+  stubContractFetch('/api/v1/session', 'get', 200, { data: { ...sessionData, ...fields }, meta });
 
 export const refusal = (status: number, code: string) => ({
   error: { status, code, message: 'The request was refused', retryable: false, ...meta },

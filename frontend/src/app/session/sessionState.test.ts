@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiFailure } from '../../api';
+import { sessionData } from '../../shared/testing/session';
 import { type SessionFacts, toSessionState } from './sessionState';
 
-const session = {
-  workerId: '7',
-  role: 'VIEWER',
-  capabilities: [],
-  csrfToken: 'a'.repeat(64),
-} satisfies SessionFacts['data'];
+const session = sessionData satisfies SessionFacts['data'];
 
 const facts = (overrides: Partial<SessionFacts>): SessionFacts => ({
   data: undefined,
