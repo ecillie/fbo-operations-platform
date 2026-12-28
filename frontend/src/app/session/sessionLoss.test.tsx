@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -49,6 +49,33 @@ function Page({ renders }: { renders: [string, unknown][] }) {
   );
 }
 
+// Stands in for a feature's save, which writes the server's answer into the cache it was given.
+function CachedSave({ answer }: { answer: Promise<string[]> }) {
+  const queryClient = useQueryClient();
+  const { mutate } = useMutation({
+    mutationFn: () => answer,
+    onSuccess: (saved) => queryClient.setQueryData(['customers'], saved),
+  });
+  return <button onClick={() => mutate()}>Save to cache</button>;
+}
+
+/** The app with a save that answers only when `finish` is called. */
+async function renderPendingSave() {
+  let finish = () => {};
+  const answer = new Promise<string[]>((resolve) => {
+    finish = () => resolve(['saved by worker 7']);
+  });
+  const reads = signedInRead();
+  const view = renderRoutes(reads, '/operations', { beside: <CachedSave answer={answer} /> });
+  await screen.findByRole('navigation', { name: 'Main' });
+  await view.user.click(screen.getByRole('button', { name: 'Save to cache' }));
+  const finishSave = async () => {
+    finish();
+    await settle();
+  };
+  return { ...view, reads, finishSave };
+}
+
 /** The app with a save button, answering session reads and saves from two separate stubs. */
 async function renderApp(path = '/operations', capabilities: string[] = []) {
   const reads = signedInRead({ capabilities });
@@ -81,9 +108,10 @@ afterEach(() => {
 
 describe('a session lost mid-work', () => {
   it('clears cached data and shows one "session ended" message on the sign-in screen', async () => {
-    const { user, router, queryClient, reads, saves, baseElement } =
+    const { user, router, queryClient, pagesCache, reads, saves, baseElement } =
       await renderApp('/customers?tab=open');
-    queryClient.setQueryData(['customers'], ['cached']);
+    const cache = pagesCache();
+    cache.setQueryData(['customers'], ['cached']);
     reads.mockImplementation(signedOut());
     saves.mockImplementation(
       stubContractFetch(
@@ -105,15 +133,17 @@ describe('a session lost mid-work', () => {
       '/customers?tab=open',
     );
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    await waitFor(() => expect(queryClient.getQueryData(['customers'])).toBeUndefined());
-    expect(queryClient.getMutationCache().getAll()).toEqual([]);
+    await waitFor(() => expect(cache.getQueryData(['customers'])).toBeUndefined());
+    expect(cache.getMutationCache().getAll()).toEqual([]);
+    expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
     expect(queryClient.getQueryData(['session'])).toBeNull();
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
   });
 
   it('keeps the app and its cached data when the re-read finds the session', async () => {
-    const { user, queryClient, reads, saves } = await renderApp();
-    queryClient.setQueryData(['customers'], ['cached']);
+    const { user, pagesCache, reads, saves } = await renderApp();
+    const cache = pagesCache();
+    cache.setQueryData(['customers'], ['cached']);
     saves.mockImplementation(
       stubContractFetch(
         '/api/v1/airport-settings',
@@ -128,18 +158,52 @@ describe('a session lost mid-work', () => {
     await settle();
 
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
-    expect(queryClient.getQueryData(['customers'])).toEqual(['cached']);
+    expect(pagesCache()).toBe(cache);
+    expect(cache.getQueryData(['customers'])).toEqual(['cached']);
+  });
+
+  it('keeps the same cache when a later read fails', async () => {
+    const { pagesCache, reads } = await renderApp();
+    const cache = pagesCache();
+    cache.setQueryData(['customers'], ['cached']);
+    reads.mockImplementation(() => Promise.reject(new TypeError('offline')));
+
+    await focusWindow();
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(4));
+    await settle();
+
+    expect(pagesCache()).toBe(cache);
+    expect(cache.getQueryData(['customers'])).toEqual(['cached']);
+  });
+
+  it('keeps nothing of a save that finishes afterwards', async () => {
+    const { pagesCache, reads, finishSave } = await renderPendingSave();
+    reads.mockImplementation(signedOut());
+    await focusWindow();
+    await screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
+
+    await finishSave();
+
+    expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
+    expect(pagesCache().getMutationCache().getAll()).toEqual([]);
+
+    reads.mockImplementation(otherWorker());
+    await focusWindow();
+
+    expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
+    expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
   });
 });
 
 describe('a change straight from one worker to another', () => {
   it('drops everything kept for the first worker before showing the second', async () => {
-    const { user, queryClient, reads, renders } = await renderApp('/operations', [
+    const { user, queryClient, pagesCache, reads, renders } = await renderApp('/operations', [
       'OPERATIONS_READ',
     ]);
-    queryClient.setQueryData(['customers'], ['cached']);
-    const mutations = queryClient.getMutationCache();
-    await mutations.build(queryClient, { mutationFn: () => Promise.resolve() }).execute(undefined);
+    const cache = pagesCache();
+    cache.setQueryData(['customers'], ['cached']);
+    const mutations = cache.getMutationCache();
+    await mutations.build(cache, { mutationFn: () => Promise.resolve() }).execute(undefined);
     await user.type(screen.getByRole('textbox', { name: 'Draft' }), 'unsent');
     reads.mockImplementation(otherWorker());
 
@@ -148,12 +212,25 @@ describe('a change straight from one worker to another', () => {
     expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
     expect(screen.queryByText('Viewer')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('');
-    expect(queryClient.getQueryData(['customers'])).toBeUndefined();
+    expect(cache.getQueryData(['customers'])).toBeUndefined();
     expect(mutations.getAll()).toEqual([]);
+    expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
     expect(queryClient.getQueryData(['session'])).toMatchObject({ workerId: '8' });
     const second = renders.filter(([workerId]) => workerId === '8');
     expect(second.length).toBeGreaterThan(0);
     expect(second.every(([, cached]) => cached === undefined)).toBe(true);
+  });
+
+  it('shows the second worker nothing of a save the first one left running', async () => {
+    const { pagesCache, reads, finishSave } = await renderPendingSave();
+    reads.mockImplementation(otherWorker());
+    await focusWindow();
+    expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
+
+    await finishSave();
+
+    expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
+    expect(pagesCache().getMutationCache().getAll()).toEqual([]);
   });
 
   it("does not tell the second worker about the first one's refused save", async () => {

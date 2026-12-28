@@ -2,20 +2,18 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Portal from '@mui/material/Portal';
 import Snackbar from '@mui/material/Snackbar';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { LoadingState, PageHeading, UnavailableState } from '../../shared';
 import { refreshSession, SessionContext, sessionQuery } from './session';
 import { toSessionState } from './sessionState';
 import {
-  ClearCachedData,
-  useCacheOwner,
   useLostSession,
-  usePurgeOnLoss,
   useRefreshOnFocus,
   useSessionApiClient,
   useSignOut,
+  useWorkerCache,
 } from './useSessionLifecycle';
 
 function useSessionState() {
@@ -24,32 +22,33 @@ function useSessionState() {
   const { data, error } = useQuery(sessionQuery(api, queryClient));
   const lost = useLostSession(data);
   const { signOutPhase, signOut } = useSignOut(api, !!data);
-  const { replaced, releaseCache } = useCacheOwner(data);
+  const { pagesClient, pagesKey } = useWorkerCache(data);
   useRefreshOnFocus();
-  usePurgeOnLoss(lost);
 
   return {
-    state: toSessionState({ data, error, lost, replaced, signOutPhase }),
+    state: toSessionState({ data, error, lost, signOutPhase }),
     api,
     refresh: () => refreshSession(queryClient),
     signOut,
-    replaced,
-    releaseCache,
+    pagesClient,
+    pagesKey,
     staleToken: isStaleTokenFor(data?.workerId),
     dismissStaleToken,
   };
 }
 
-/** Holds back its children until the session is read, and supplies it to them. */
+/**
+ * Holds back its children until the session is read, and supplies it to them, with a query cache
+ * of the signed-in worker's own.
+ */
 export function SessionGate({ children }: { children: ReactNode }) {
-  const { state, api, refresh, signOut, replaced, releaseCache, staleToken, dismissStaleToken } =
+  const { state, api, refresh, signOut, pagesClient, pagesKey, staleToken, dismissStaleToken } =
     useSessionState();
 
   if (state.status === 'loading') {
     return (
       <Box component="main" sx={{ p: 3 }}>
         <LoadingState message="Loading FBO Manager" />
-        {replaced && <ClearCachedData onCleared={releaseCache} />}
       </Box>
     );
   }
@@ -67,7 +66,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }
   return (
     <SessionContext.Provider value={{ session: state, api, refresh, signOut }}>
-      {children}
+      <QueryClientProvider key={pagesKey} client={pagesClient}>
+        {children}
+      </QueryClientProvider>
       {staleToken && state.status === 'signed-in' && (
         // In a portal added now, so that an open dialog does not hide it from assistive technology.
         <Portal>

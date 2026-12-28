@@ -121,7 +121,7 @@ Any other reason shows the plain screen.
 
 ### A lost session and a stale CSRF token
 
-When a page that was signed in finds no session, it goes to the sign-in screen with "Your session ended. Sign in again to continue." and keeps the current route as `returnTo`. Cached queries and mutations other than the session are removed. Expired, revoked, and inactive sessions look the same. They are removed too when the page goes straight from one signed-in worker to another.
+When a page that was signed in finds no session, it goes to the sign-in screen with "Your session ended. Sign in again to continue." and keeps the current route as `returnTo`. The worker's cached queries and mutations are dropped. Expired, revoked, and inactive sessions look the same. They are dropped too when the page goes straight from one signed-in worker to another.
 
 A save refused with 403 `CSRF_TOKEN_INVALID` is not sent again. The session is read again for a new token, and then, if the worker is still signed in, a warning says "Your change was not saved. Try again."
 
@@ -144,7 +144,7 @@ Component tests cover these flows with a stubbed `fetch` or session. Browser tes
 
 ## API client, caching, and mutations
 
-No feature page calls the API yet; the app itself calls it to read the session and to sign out. `App` sets up the query client, and `SessionGate` creates the API client with [`createSessionApiClient`](src/app/session/session.ts). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
+No feature page calls the API yet; the app itself calls it to read the session and to sign out. `App` sets up the query client that holds the session, and `SessionGate` creates the API client with [`createSessionApiClient`](src/app/session/session.ts). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
 
 ### Generated types
 
@@ -180,6 +180,7 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 ### Caching
 
 - [`src/api/queryPresets.ts`](src/api/queryPresets.ts) holds the freshness rules. `activeWorkPreset`, for the ramp board and work queues, has a 5-second stale time, polls every 10 seconds while the page is visible, and refetches on focus and reconnect. `detailPreset` is stale after 15 seconds, `referencePreset` after 5 minutes, and `historyPreset` after 1 minute; none of these three polls. Server-sent events and WebSockets are not used.
+- Each signed-in worker has a query cache of their own, which `SessionGate` gives to the pages; `useQueryClient` returns it. It is dropped when another worker signs in or the session is lost, so a save that finishes afterwards writes into a cache nothing reads. A later session read that fails, or finds the same worker, keeps it.
 - Mutations update the exact detail entry from the response and invalidate only the affected collections and current-state keys, never the whole cache.
 - Operational writes are server-confirmed. Visit transitions, parking assignments, task and service transitions, and fuel movements never show optimistic success.
 

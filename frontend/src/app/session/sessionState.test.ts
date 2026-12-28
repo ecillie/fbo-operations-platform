@@ -10,7 +10,6 @@ const facts = (overrides: Partial<SessionFacts>): SessionFacts => ({
   data: undefined,
   error: null,
   lost: false,
-  replaced: false,
   signOutPhase: 'none',
   ...overrides,
 });
@@ -32,12 +31,6 @@ describe('toSessionState', () => {
   it('stays signed in when a later read fails', () => {
     const error = new Error('offline');
     expect(toSessionState(facts({ data: session, error }))).toMatchObject({ status: 'signed-in' });
-  });
-
-  it('is loading while another worker takes over the cache', () => {
-    expect(toSessionState(facts({ data: session, replaced: true }))).toEqual({
-      status: 'loading',
-    });
   });
 
   it.each([

@@ -10,28 +10,16 @@ export interface SessionFacts {
   error: Error | null;
   /** The page had a session and now finds none. */
   lost: boolean;
-  /** Another worker signed in over the one whose data the cache holds. */
-  replaced: boolean;
   signOutPhase: SignOutPhase;
 }
 
 /** A confirmed answer wins over a later failed read, so the app stays up through one. */
-export function toSessionState({
-  data,
-  error,
-  lost,
-  replaced,
-  signOutPhase,
-}: SessionFacts): SessionState {
+export function toSessionState({ data, error, lost, signOutPhase }: SessionFacts): SessionState {
   if (data === null) {
     if (signOutPhase !== 'none') {
       return { status: 'signed-out', reason: 'by-choice' };
     }
     return { status: 'signed-out', reason: lost ? 'ended' : undefined };
-  }
-  if (replaced) {
-    // Keeps the pages off the screen until the cache is clear, and remounts them.
-    return { status: 'loading' };
   }
   if (data) {
     const { workerId, role, capabilities } = data;

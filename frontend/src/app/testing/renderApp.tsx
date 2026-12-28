@@ -1,7 +1,7 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { type QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { vi } from 'vitest';
@@ -12,20 +12,44 @@ import { stubWindowWidth } from '../../shared/testing/matchMedia';
 import { routes } from '../router';
 import { SessionGate } from '../session/SessionGate';
 
-/** The session gate around `content`, reading through `fetchStub`. */
+// Reports the cache that whatever is below the gate reads and writes.
+function CacheProbe({ onCache }: { onCache: (cache: QueryClient) => void }) {
+  const cache = useQueryClient();
+  useEffect(() => onCache(cache), [cache, onCache]);
+  return null;
+}
+
+/**
+ * The session gate around `content`, reading through `fetchStub`. `queryClient` holds the session,
+ * and `pagesCache` answers the cache the gate gives to `content` at the time of the call.
+ */
 export function renderGate(content: ReactNode, fetchStub: typeof fetch) {
   vi.stubGlobal('fetch', fetchStub);
   const queryClient = createQueryClient();
   const defaults = queryClient.getDefaultOptions();
   // The real retry rules, without their backoff.
   queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retryDelay: 0 } });
+  let latest: QueryClient | undefined;
+  const onCache = (cache: QueryClient) => {
+    latest = cache;
+  };
+  const pagesCache = () => {
+    if (!latest) {
+      throw new Error('Nothing is rendered below the gate yet');
+    }
+    return latest;
+  };
   return {
     queryClient,
+    pagesCache,
     user: userEvent.setup(),
     ...render(
       <QueryClientProvider client={queryClient}>
         <AppTheme>
-          <SessionGate>{content}</SessionGate>
+          <SessionGate>
+            <CacheProbe onCache={onCache} />
+            {content}
+          </SessionGate>
         </AppTheme>
       </QueryClientProvider>,
     ),

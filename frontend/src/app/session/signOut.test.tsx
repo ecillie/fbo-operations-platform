@@ -24,8 +24,9 @@ async function renderApp({ width = 1280, logout = confirmed() } = {}) {
   const logouts = logout;
   const view = renderRoutes(splitFetch(reads, logouts), '/operations?tab=open', { width });
   await screen.findByRole('navigation', { name: 'Main' });
-  view.queryClient.setQueryData(['customers'], ['cached']);
-  return { ...view, reads, logouts };
+  const cache = view.pagesCache();
+  cache.setQueryData(['customers'], ['cached']);
+  return { ...view, cache, reads, logouts };
 }
 
 const signOutButton = () => screen.getByRole('button', { name: 'Sign out' });
@@ -51,9 +52,8 @@ describe('a confirmed sign-out', () => {
     ['204', confirmed],
     ['401', alreadySignedOut],
   ])('on %s clears the session and cached data', async (status, logout) => {
-    const { user, router, queryClient, reads, logouts, baseElement } = await renderApp({
-      logout: logout(),
-    });
+    const { user, router, queryClient, pagesCache, cache, reads, logouts, baseElement } =
+      await renderApp({ logout: logout() });
     if (status === '401') {
       reads.mockImplementation(sessionGone());
     }
@@ -67,8 +67,9 @@ describe('a confirmed sign-out', () => {
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth/login');
     expect(router.state.location.search).toBe('');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    await waitFor(() => expect(queryClient.getQueryData(['customers'])).toBeUndefined());
-    expect(queryClient.getMutationCache().getAll()).toEqual([]);
+    await waitFor(() => expect(cache.getQueryData(['customers'])).toBeUndefined());
+    expect(cache.getMutationCache().getAll()).toEqual([]);
+    expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
     expect(queryClient.getQueryData(['session'])).toBeNull();
     expect((logouts.mock.calls[0][0] as Request).headers.get('X-CSRF-Token')).toBe(csrfToken);
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
@@ -126,11 +127,11 @@ describe('a confirmed sign-out', () => {
 describe('a sign-out the server does not confirm', () => {
   const failed = 'Sign out did not work. You are still signed in.';
 
-  async function expectStillSignedIn(queryClient: ReturnType<typeof createQueryClient>) {
+  async function expectStillSignedIn(cache: ReturnType<typeof createQueryClient>) {
     expect(await screen.findByRole('alert')).toHaveTextContent(failed);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
-    expect(queryClient.getQueryData(['customers'])).toEqual(['cached']);
+    expect(cache.getQueryData(['customers'])).toEqual(['cached']);
     expect(signOutButton()).toBeEnabled();
   }
 
@@ -141,11 +142,11 @@ describe('a sign-out the server does not confirm', () => {
     ['500', () => refused(500, 'INTERNAL_ERROR')],
     ['401 with the session still there', alreadySignedOut],
   ])('stays signed in after %s, and retries', async (_name, logout) => {
-    const { user, queryClient, logouts, baseElement } = await renderApp({ logout: logout() });
+    const { user, cache, logouts, baseElement } = await renderApp({ logout: logout() });
 
     await user.click(signOutButton());
 
-    await expectStillSignedIn(queryClient);
+    await expectStillSignedIn(cache);
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
 
     logouts.mockImplementation(confirmed());
@@ -156,7 +157,7 @@ describe('a sign-out the server does not confirm', () => {
   });
 
   it('stays signed in when no answer comes in time', async () => {
-    const { queryClient, logouts } = await renderApp();
+    const { cache, logouts } = await renderApp();
     logouts.mockImplementation(
       (input) =>
         new Promise((_resolve, reject) => {
@@ -170,6 +171,6 @@ describe('a sign-out the server does not confirm', () => {
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     vi.useRealTimers();
 
-    await expectStillSignedIn(queryClient);
+    await expectStillSignedIn(cache);
   });
 });
