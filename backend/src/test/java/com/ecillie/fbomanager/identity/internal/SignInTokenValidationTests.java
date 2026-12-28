@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -62,6 +64,9 @@ class SignInTokenValidationTests {
 	private static final String ISSUER = "http://127.0.0.1:" + PROVIDER.getAddress().getPort();
 
 	private static volatile String tokenResponse;
+	private static volatile int tokenStatus;
+	private static volatile String keysResponse;
+	private static volatile int keysStatus;
 
 	@Container
 	static final PostgreSQLContainer POSTGRES = SignInFixture.postgres();
@@ -85,6 +90,9 @@ class SignInTokenValidationTests {
 	@BeforeEach
 	void linkAWorker() {
 		this.browser = new Browser(this.port);
+		tokenStatus = 200;
+		keysStatus = 200;
+		keysResponse = new JWKSet(PROVIDER_KEY.toPublicJWK()).toString();
 		this.jdbc.sql("DELETE FROM worker_identities").update();
 		SignInFixture.link(this.jdbc, ISSUER, SUBJECT, SignInFixture.worker(this.jdbc));
 	}
@@ -96,7 +104,7 @@ class SignInTokenValidationTests {
 
 	@Test
 	void aValidTokenSignsTheWorkerIn() throws Exception {
-		HttpResponse<String> response = callBackWith(nonce -> withIdToken(signed(claims(nonce).build(), PROVIDER_KEY)));
+		HttpResponse<String> response = callBackWithAValidToken();
 
 		assertThat(response.statusCode()).isEqualTo(302);
 		assertThat(this.browser.cookies).containsOnlyKeys("__Host-fbo_session");
@@ -149,6 +157,44 @@ class SignInTokenValidationTests {
 		assertFailed(callBackWith(nonce -> null), "unavailable");
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = {500, 502, 503, 504})
+	void aServerErrorFromTheTokenEndpointIsUnavailable(int status) throws Exception {
+		tokenStatus = status;
+
+		assertFailed(callBackWith(nonce -> "synthetic"), "unavailable");
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {400, 401, 403, 404})
+	void aClientErrorFromTheTokenEndpointIsRefused(int status) throws Exception {
+		tokenStatus = status;
+
+		assertRefused(callBackWith(nonce -> "{\"error\":\"invalid_grant\"}"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {500, 503})
+	void aServerErrorFromTheKeyEndpointIsUnavailable(int status) throws Exception {
+		keysStatus = status;
+
+		assertFailed(callBackWithAValidToken(), "unavailable");
+	}
+
+	@Test
+	void aProviderThatCannotBeReachedForItsKeysIsUnavailable() throws Exception {
+		keysResponse = null;
+
+		assertFailed(callBackWithAValidToken(), "unavailable");
+	}
+
+	@Test
+	void aClientErrorFromTheKeyEndpointIsRefused() throws Exception {
+		keysStatus = 404;
+
+		assertRefused(callBackWithAValidToken());
+	}
+
 	private void assertRefused(HttpResponse<String> response) {
 		assertFailed(response, "failed");
 	}
@@ -171,6 +217,10 @@ class SignInTokenValidationTests {
 		Map<String, String> request = SignInFixture.query(this.browser.login());
 		tokenResponse = response.apply(request.get("nonce"));
 		return this.browser.get(CALLBACK_PATH + "?code=synthetic&state=" + encode(request.get("state")));
+	}
+
+	private HttpResponse<String> callBackWithAValidToken() throws Exception {
+		return callBackWith(nonce -> withIdToken(signed(claims(nonce).build(), PROVIDER_KEY)));
 	}
 
 	private static Arguments invalid(String name, Function<String, String> response) {
@@ -229,9 +279,9 @@ class SignInTokenValidationTests {
 					{"issuer":"%1$s","authorization_endpoint":"%1$s/authorize","token_endpoint":"%1$s/token",
 					"jwks_uri":"%1$s/keys","subject_types_supported":["public"],"response_types_supported":["code"],
 					"id_token_signing_alg_values_supported":["RS256"]}
-					""".formatted(issuer));
-			answer(server, "/keys", () -> new JWKSet(PROVIDER_KEY.toPublicJWK()).toString());
-			answer(server, "/token", () -> tokenResponse);
+					""".formatted(issuer), () -> 200);
+			answer(server, "/keys", () -> keysResponse, () -> keysStatus);
+			answer(server, "/token", () -> tokenResponse, () -> tokenStatus);
 			server.start();
 			return server;
 		} catch (IOException exception) {
@@ -239,7 +289,8 @@ class SignInTokenValidationTests {
 		}
 	}
 
-	private static void answer(HttpServer server, String path, Supplier<String> body) {
+	// A null body drops the connection.
+	private static void answer(HttpServer server, String path, Supplier<String> body, IntSupplier status) {
 		server.createContext(path, exchange -> {
 			String answer = body.get();
 			if (answer == null) {
@@ -248,7 +299,7 @@ class SignInTokenValidationTests {
 			}
 			byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", "application/json");
-			exchange.sendResponseHeaders(200, bytes.length);
+			exchange.sendResponseHeaders(status.getAsInt(), bytes.length);
 			try (exchange) {
 				exchange.getResponseBody().write(bytes);
 			}

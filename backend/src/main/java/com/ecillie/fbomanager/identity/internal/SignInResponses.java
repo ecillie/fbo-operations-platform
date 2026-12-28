@@ -15,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 /**
@@ -113,9 +114,10 @@ final class SignInResponses {
 		response.setHeader(HttpHeaders.LOCATION, location);
 	}
 
+	// No answer, or a 5xx one: trying again may work.
 	private static boolean providerUnreachable(Throwable failure) {
 		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-			if (cause instanceof ResourceAccessException) {
+			if (cause instanceof ResourceAccessException || cause instanceof HttpServerErrorException) {
 				return true;
 			}
 		}

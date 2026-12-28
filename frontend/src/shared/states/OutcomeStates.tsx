@@ -10,7 +10,7 @@ function OutcomeAlert({
   action,
   children,
 }: {
-  severity: 'info' | 'warning';
+  severity: 'info' | 'success' | 'warning';
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -22,6 +22,10 @@ function OutcomeAlert({
       </div>
     </Alert>
   );
+}
+
+export function SavedState() {
+  return <OutcomeAlert severity="success">Saved</OutcomeAlert>;
 }
 
 export function ConflictState({ onReload }: { onReload: () => void }) {

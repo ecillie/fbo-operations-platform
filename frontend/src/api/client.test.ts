@@ -127,9 +127,34 @@ describe('createApiClient', () => {
       expect(session.onRefused).toHaveBeenCalledExactlyOnceWith(
         failure,
         '/api/v1/airport-settings',
+        undefined,
       );
     },
   );
+
+  it('reports a refusal with the sender at the time of sending', async () => {
+    const fetch = stubContractFetch(
+      '/api/v1/airport-settings',
+      'put',
+      403,
+      refusal(403, 'CSRF_TOKEN_INVALID'),
+    );
+    let sender = '7';
+    const onRefused = vi.fn<SessionProvider['onRefused']>();
+    const client = createApiClient({
+      session: { getCsrfToken: () => csrfToken, getSender: () => sender, onRefused },
+      fetch: (input, init) => {
+        sender = '8';
+        return fetch(input, init);
+      },
+    });
+
+    const failure = await client
+      .PUT('/api/v1/airport-settings', { body: update })
+      .catch((error: unknown) => error);
+
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith(failure, '/api/v1/airport-settings', '7');
+  });
 
   it('throws other failures without reporting them as a refusal', async () => {
     const fetch = stubContractFetch(

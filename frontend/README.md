@@ -1,6 +1,6 @@
 # FBO Manager frontend
 
-The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), the API client (#54), and sign-in and the session (#55): the toolchain, the source boundaries, the navigation shell with ten placeholder route families, the shared primitives, the generated API types and typed client, the server-state defaults, the airport settings query and mutation, the sign-in screen, capability gating, sign-out, tests, and CI. The rest of this guide is the design that later issues build.
+The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), the API client (#54), sign-in and the session (#55), and airport settings (#56): the toolchain, the source boundaries, the navigation shell with ten route families, nine of them placeholders, the airport settings screen under Administration, the shared primitives, the generated API types and typed client, the server-state defaults, the sign-in screen, capability gating, sign-out, tests, and CI. The rest of this guide is the design that later issues build.
 
 The HTTP contract, idempotency, and dashboard polling are in the [API contract](../docs/api-contract.md). The session, CSRF, capability, and browser-storage rules are in [security](../docs/security.md). Frontend test layers are in [testing](../docs/testing.md).
 
@@ -63,7 +63,7 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
 | Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form and MUI X Data Grid arrive with the issues that first need them. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), React Hook Form, Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. MUI X Data Grid arrives with the first issue that needs it. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
@@ -96,7 +96,7 @@ The code is in [`src/app/session`](src/app/session). The server side of these ro
 
 [`SessionGate`](src/app/session/SessionGate.tsx) wraps the router and reads `GET /api/v1/session` before any page or navigation is shown. A 401 means signed out. Any other failure of the first read, after the [read retries](#retries-offline-and-idempotency), shows "FBO Manager is unavailable" with a Retry button. A later read that fails for another reason leaves the signed-in app up.
 
-Below the gate, [`useSession()`](src/app/session/session.ts) gives the session (never the CSRF token), the API client, `refresh`, and `signOut`. A feature cannot import `app/`, so a page there passes the client to the feature's query and mutation factories; no page does yet.
+Below the gate, [`useSession()`](src/app/session/session.ts) gives the session (never the CSRF token), the API client, `refresh`, and `signOut`. A feature cannot import `app/`, so a component in `app/` passes the client to the feature's page, which gives it to the feature's query and mutation factories. [`AirportSettingsRoute`](src/app/AirportSettingsRoute.tsx) does this for the airport settings page.
 
 The session is read again:
 
@@ -144,7 +144,7 @@ Component tests cover these flows with a stubbed `fetch` or session. Browser tes
 
 ## API client, caching, and mutations
 
-No feature page calls the API yet; the app itself calls it to read the session and to sign out. `App` sets up the query client that holds the session, and `SessionGate` creates the API client with [`createSessionApiClient`](src/app/session/session.ts). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
+The airport settings page is the first feature page to call the API; the app itself calls it to read the session and to sign out. `App` sets up the query client that holds the session, and `SessionGate` creates the API client with [`createSessionApiClient`](src/app/session/session.ts). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
 
 ### Generated types
 
@@ -157,7 +157,8 @@ No feature page calls the API yet; the app itself calls it to read the session a
 The session owner passes a `SessionProvider` as `createApiClient({ session })`:
 
 - `getCsrfToken()` is read for every unsafe request (any method but `GET`, `HEAD`, `OPTIONS`, or `TRACE`) and sent as `X-CSRF-Token`. Without a token the request is not sent and fails with `csrf-token-missing`.
-- `onRefused(failure, schemaPath)` is the 401 and 403 reaction. It is called on every such response with the `ApiFailure` and the contract path of the request, just before the failure is thrown, and it is not awaited.
+- `getSender()` is optional and says who is sending. It is read once for every request, when it is sent.
+- `onRefused(failure, schemaPath, sender)` is the 401 and 403 reaction. It is called on every such response with the `ApiFailure`, the contract path of the request, and what `getSender` gave when the request was sent (`undefined` without one), just before the failure is thrown, and it is not awaited. The session can be another worker's by the time the refusal arrives.
 
 A session [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf) affects both. A parallel request still holding the old cookie gets a 401, so the app reads `GET /api/v1/session` again before treating the session as lost. `createSessionApiClient` does this in `onRefused`, for 403 too; see [Sign-in and session](#sign-in-and-session).
 
@@ -184,7 +185,7 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 - Mutations update the exact detail entry from the response and invalidate only the affected collections and current-state keys, never the whole cache.
 - Operational writes are server-confirmed. Visit transitions, parking assignments, task and service transitions, and fuel movements never show optimistic success.
 
-[`src/features/airport-settings`](src/features/airport-settings/index.ts) is the first pair of factories: `airportSettingsQuery`, with the keys in `airportSettingsKeys`, and `updateAirportSettingsMutation`.
+[`src/features/airport-settings`](src/features/airport-settings/index.ts) has the first pair of factories, `airportSettingsQuery`, with the keys in `airportSettingsKeys`, and `updateAirportSettingsMutation`, and the page that uses them, `AirportSettingsPage`.
 
 ## Presentation rules
 
@@ -198,7 +199,7 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 
 ### Shell and routes
 
-[`src/app/router.tsx`](src/app/router.tsx) defines the routes. [`src/app/shell/navigation.ts`](src/app/shell/navigation.ts) lists the ten route families in menu order, and each entry becomes a route that renders a placeholder page. Add a route family there.
+[`src/app/router.tsx`](src/app/router.tsx) defines the routes. [`src/app/shell/navigation.ts`](src/app/shell/navigation.ts) lists the ten route families in menu order, and each entry becomes a route. Add a route family there. A route renders a placeholder page unless `sectionPages` in the router names something else for its path. Today only `/administration` has an entry: it replaces itself with `/administration/airport-settings`, the airport settings page, which needs `ADMINISTRATION_READ`.
 
 - `/` replaces itself with the first section the worker may open, or asks a signed-out visitor to sign in with `/` as the return route. It sits outside the shell, so the shell first mounts on the destination.
 - `AppShell` is the layout for every route family and for the forbidden and not-found pages (`*`). All of them need a session. `/sign-in-required` is outside the shell and brings its own `main`.
@@ -248,6 +249,7 @@ States:
 | `ConflictState` | A save rejected because the record changed. `onReload` offers Reload. |
 | `StaleDataState` | Confirmed content that may be out of date, with `lastUpdated` text and `onRefresh`. |
 | `UnknownOutcomeState` | A write whose result is unknown. Its message says to check the record; `onRetry` is optional. |
+| `SavedState` | A confirmed save: the success notice "Saved". |
 
 Pass these states messages written for people, never a raw error or response body.
 
@@ -256,7 +258,8 @@ Formatters, in [`src/shared/format`](src/shared/format):
 | Export | Use it for |
 | --- | --- |
 | `formatCalendarDate` | A `YYYY-MM-DD` date as the same calendar day in any zone, such as `Aug 9, 2026`. |
-| `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in; `airportSettingsQuery` reads the airport settings, and no page uses it yet. |
+| `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in; `airportSettingsQuery` reads the airport settings, as the airport settings page does. |
+| `formatDatedInstant` | `formatInstant` with the airport date first, for a time that may be days old, such as `Aug 9, 2026, 22:03 EDT / 02:03Z (+1 day)`. |
 | `formatQuantity` | A quantity string with unit `US_GALLON`, grouped with three decimals, such as `12,500.000 gal`. Any other unit throws. |
 | `formatIdentifier` | A generated ID or natural identifier, such as a tail number, exactly as received. |
 
