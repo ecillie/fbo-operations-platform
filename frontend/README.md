@@ -157,7 +157,8 @@ No feature page calls the API yet; the app itself calls it to read the session a
 The session owner passes a `SessionProvider` as `createApiClient({ session })`:
 
 - `getCsrfToken()` is read for every unsafe request (any method but `GET`, `HEAD`, `OPTIONS`, or `TRACE`) and sent as `X-CSRF-Token`. Without a token the request is not sent and fails with `csrf-token-missing`.
-- `onRefused(failure, schemaPath)` is the 401 and 403 reaction. It is called on every such response with the `ApiFailure` and the contract path of the request, just before the failure is thrown, and it is not awaited.
+- `getSender()` is optional and says who is sending. It is read once for every request, when it is sent.
+- `onRefused(failure, schemaPath, sender)` is the 401 and 403 reaction. It is called on every such response with the `ApiFailure`, the contract path of the request, and what `getSender` gave when the request was sent (`undefined` without one), just before the failure is thrown, and it is not awaited. The session can be another worker's by the time the refusal arrives.
 
 A session [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf) affects both. A parallel request still holding the old cookie gets a 401, so the app reads `GET /api/v1/session` again before treating the session as lost. `createSessionApiClient` does this in `onRefused`, for 403 too; see [Sign-in and session](#sign-in-and-session).
 

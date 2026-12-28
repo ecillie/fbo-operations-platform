@@ -198,8 +198,8 @@ The table lists each route's own errors. Under `/api/v1`, the session route and 
 
 Both sign-in routes are full-page navigations, so they answer a failure with a redirect and not with the error envelope:
 
-- `/sign-in-required?reason=failed` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker.
-- `/sign-in-required?reason=unavailable` means a later attempt may succeed: the provider cannot be discovered when signing in starts, or cannot be reached while the code is exchanged, or the session or its audit event cannot be stored.
+- `/sign-in-required?reason=failed` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange (including a 4xx answer from the provider), an invalid token, or a subject with no enabled link to an active worker.
+- `/sign-in-required?reason=unavailable` means a later attempt may succeed: the provider cannot be discovered when signing in starts, or cannot be reached or answers 5xx while the code is exchanged, or the session or its audit event cannot be stored.
 
 `returnTo` names the local route to open after signing in. It is used when it is at most 512 characters of visible ASCII that start with one `/`, not `//`, and hold no backslash. Any other value is ignored, without an error, and the sign-in returns to `/`. The route is held with the pending sign-in, which is in server memory, so a restart ends it.
 
