@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppTheme, CapabilitiesProvider, PageHeading } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubWindowWidth } from '../../shared/testing/matchMedia';
-import { StubSession } from '../session/StubSession';
+import { StubSession } from '../testing/StubSession';
 import { AppShell } from './AppShell';
 import { navigation } from './navigation';
 

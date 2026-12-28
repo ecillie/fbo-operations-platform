@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
         exclude: [
           'src/api/generated/**',
           'src/shared/testing/**',
+          'src/app/testing/**',
           '**/*.test.{ts,tsx}',
           '**/*.d.ts',
         ],

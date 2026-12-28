@@ -6,7 +6,7 @@ import {
   SessionContext,
   type SessionContextValue,
   type SignedInSession,
-} from './session';
+} from '../session/session';
 
 const api = createSessionApiClient(new QueryClient());
 

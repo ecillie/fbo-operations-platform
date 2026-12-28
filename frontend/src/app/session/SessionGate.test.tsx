@@ -1,69 +1,22 @@
-import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { createMemoryRouter } from 'react-router';
-import { RouterProvider } from 'react-router/dom';
+import { onlineManager } from '@tanstack/react-query';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createQueryClient } from '../../api';
-import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
-import { stubContractFetch } from '../../shared/testing/contract';
-import { stubWindowWidth } from '../../shared/testing/matchMedia';
-import { routes } from '../router';
+import {
+  csrfToken,
+  requestId,
+  signedInRead,
+  signedOutRead as signedOut,
+} from '../../shared/testing/session';
+import { renderGate, renderRoutes as renderApp } from '../testing/renderApp';
 import { useSession } from './session';
-import { SessionGate } from './SessionGate';
 
-const token = 'a'.repeat(64);
-const meta = {
-  requestId: '0198a6c1-2f31-7b0e-8a44-0242ac120002',
-  timestamp: '2026-08-09T14:18:02.511Z',
-};
-
-const signedIn = (csrfToken = token) =>
-  stubContractFetch('/api/v1/session', 'get', 200, {
-    data: { workerId: '7', role: 'DISPATCHER', capabilities: ['OPERATIONS_READ'], csrfToken },
-    meta,
-  });
-
-const signedOut = () =>
-  stubContractFetch('/api/v1/session', 'get', 401, {
-    error: {
-      status: 401,
-      code: 'AUTHENTICATION_REQUIRED',
-      message: 'Authentication is required',
-      requestId: meta.requestId,
-      timestamp: meta.timestamp,
-      retryable: false,
-    },
-  });
+const signedIn = (token = csrfToken) =>
+  signedInRead({ role: 'DISPATCHER', capabilities: ['OPERATIONS_READ'], csrfToken: token });
 
 const answer = (status: number) => () =>
-  Promise.resolve(new Response(null, { status, headers: { 'X-Request-Id': meta.requestId } }));
-
-function renderGate(content: React.ReactNode, fetchStub: typeof fetch) {
-  vi.stubGlobal('fetch', fetchStub);
-  const queryClient = createQueryClient();
-  const defaults = queryClient.getDefaultOptions();
-  // The real retry rules, without their backoff.
-  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retryDelay: 0 } });
-  return {
-    user: userEvent.setup(),
-    ...render(
-      <QueryClientProvider client={queryClient}>
-        <AppTheme>
-          <SessionGate>{content}</SessionGate>
-        </AppTheme>
-      </QueryClientProvider>,
-    ),
-  };
-}
-
-function renderApp(fetchStub: typeof fetch, path = '/operations') {
-  stubWindowWidth(1280);
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  return { router, ...renderGate(<RouterProvider router={router} />, fetchStub) };
-}
+  Promise.resolve(new Response(null, { status, headers: { 'X-Request-Id': requestId } }));
 
 function Probe() {
   const { session, api, refresh } = useSession();
@@ -119,7 +72,7 @@ describe('SessionGate', () => {
 
     await waitFor(() => expect(fetchStub).toHaveBeenCalledTimes(2));
     expect(sentRequest(fetchStub, 1).method).toBe('POST');
-    expect(sentRequest(fetchStub, 1).headers.get('X-CSRF-Token')).toBe(token);
+    expect(sentRequest(fetchStub, 1).headers.get('X-CSRF-Token')).toBe(csrfToken);
     expect(window.localStorage).toHaveLength(0);
     expect(window.sessionStorage).toHaveLength(0);
     expect(document.cookie).toBe('');

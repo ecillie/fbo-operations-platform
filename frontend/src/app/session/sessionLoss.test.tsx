@@ -1,50 +1,17 @@
-import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { useQueryClient } from '@tanstack/react-query';
+import { act, screen, waitFor } from '@testing-library/react';
+import type userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { createMemoryRouter } from 'react-router';
-import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createQueryClient } from '../../api';
-import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubContractFetch } from '../../shared/testing/contract';
-import { stubWindowWidth } from '../../shared/testing/matchMedia';
-import { routes } from '../router';
+import { refusal, signedInRead, signedOutRead as signedOut } from '../../shared/testing/session';
+import { renderRoutes, splitFetch } from '../testing/renderApp';
 import { useSession } from './session';
-import { SessionGate } from './SessionGate';
-
-const meta = {
-  requestId: '0198a6c1-2f31-7b0e-8a44-0242ac120002',
-  timestamp: '2026-08-09T14:18:02.511Z',
-};
-
-const signedIn = (csrfToken = 'a'.repeat(64), capabilities: string[] = []) =>
-  stubContractFetch('/api/v1/session', 'get', 200, {
-    data: { workerId: '7', role: 'VIEWER', capabilities, csrfToken },
-    meta,
-  });
 
 const otherWorker = () =>
-  stubContractFetch('/api/v1/session', 'get', 200, {
-    data: { workerId: '8', role: 'DISPATCHER', capabilities: [], csrfToken: 'b'.repeat(64) },
-    meta,
-  });
-
-const refusal = (status: number, code: string) => ({
-  error: {
-    status,
-    code,
-    message: 'The request was refused',
-    requestId: meta.requestId,
-    timestamp: meta.timestamp,
-    retryable: false,
-  },
-});
-
-const signedOut = () =>
-  stubContractFetch('/api/v1/session', 'get', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
+  signedInRead({ workerId: '8', role: 'DISPATCHER', csrfToken: 'b'.repeat(64) });
 
 const refusedSave = (code: string) =>
   stubContractFetch('/api/v1/airport-settings', 'put', 403, refusal(403, code));
@@ -83,29 +50,19 @@ function Page({ renders }: { renders: [string, unknown][] }) {
 
 /** The app with a save button, answering session reads and saves from two separate stubs. */
 async function renderApp(path = '/operations', capabilities: string[] = []) {
-  const reads = signedIn(undefined, capabilities);
+  const reads = signedInRead({ capabilities });
   const saves = refusedSave('CSRF_TOKEN_INVALID');
-  const fetchStub = vi.fn<typeof fetch>((input, init) =>
-    (input as Request).method === 'GET' ? reads(input, init) : saves(input, init),
-  );
-  vi.stubGlobal('fetch', fetchStub);
-  stubWindowWidth(1280);
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const queryClient = createQueryClient();
   const renders: [string, unknown][] = [];
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <AppTheme>
-        <SessionGate>
-          <Save />
-          <Page renders={renders} />
-          <RouterProvider router={router} />
-        </SessionGate>
-      </AppTheme>
-    </QueryClientProvider>,
-  );
+  const view = renderRoutes(splitFetch(reads, saves), path, {
+    beside: (
+      <>
+        <Save />
+        <Page renders={renders} />
+      </>
+    ),
+  });
   await screen.findByRole('navigation', { name: 'Main' });
-  return { ...view, router, queryClient, reads, saves, renders, user: userEvent.setup() };
+  return { ...view, reads, saves, renders };
 }
 
 const save = () => screen.getByRole('button', { name: 'Save' });
@@ -218,7 +175,7 @@ describe('a save refused for a stale CSRF token', () => {
   it('reads the session again, says to try again, and does not resend', async () => {
     const fresh = 'b'.repeat(64);
     const { user, reads, saves, baseElement } = await renderApp();
-    reads.mockImplementation(signedIn(fresh));
+    reads.mockImplementation(signedInRead({ csrfToken: fresh }));
 
     await user.click(save());
 
@@ -262,7 +219,7 @@ describe('a re-read of the session', () => {
     const { user, router, reads, saves } = await renderApp('/operations', ['OPERATIONS_READ']);
     saves.mockImplementation(refusedSave('ACCESS_DENIED'));
     expect(sectionLink()).toBeInTheDocument();
-    reads.mockImplementation(signedIn());
+    reads.mockImplementation(signedInRead());
 
     await ask(user);
 
@@ -290,7 +247,7 @@ describe('a re-read of the session', () => {
     reads.mockImplementationOnce(() => new Promise<Response>(() => {}));
     await focusWindow();
     await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
-    reads.mockImplementation(signedIn());
+    reads.mockImplementation(signedInRead());
 
     await ask(user);
 

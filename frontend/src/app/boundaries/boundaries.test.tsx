@@ -8,7 +8,7 @@ import { AppTheme } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubWindowWidth } from '../../shared/testing/matchMedia';
 import { routes } from '../router';
-import { StubSession } from '../session/StubSession';
+import { StubSession } from '../testing/StubSession';
 
 const failure = 'fuel ledger exploded';
 
