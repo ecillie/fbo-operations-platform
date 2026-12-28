@@ -31,8 +31,9 @@ function readRetryDelay(failureCount: number, error: Error) {
 }
 
 // TanStack Query listens only for visibilitychange, which a visible window that regains focus does
-// not fire. A hidden page still counts as unfocused, and a return to the tab that fires both events
-// joins the fetch already running.
+// not fire. A hidden page still counts as unfocused. A return to the tab can fire both events: for
+// the second one, ordinary queries join the fetch already running, while `SessionGate` restarts the
+// session read.
 function listenForWindowFocus() {
   focusManager.setEventListener((onFocus) => {
     const listener = () => onFocus();

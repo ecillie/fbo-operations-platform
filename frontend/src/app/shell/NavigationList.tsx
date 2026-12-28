@@ -4,12 +4,14 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import { NavLink } from 'react-router';
 
-import { navigation } from './navigation';
+import { useReadableSections } from './navigation';
 
 export function NavigationList({ onSelect }: { onSelect?: () => void }) {
+  const sections = useReadableSections();
+
   return (
     <List>
-      {navigation.map(({ path, label }) => (
+      {sections.map(({ path, label }) => (
         <ListItem key={path} disablePadding>
           <ListItemButton
             component={NavLink}

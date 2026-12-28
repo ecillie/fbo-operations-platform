@@ -9,6 +9,9 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
@@ -91,9 +94,48 @@ class PendingSignInsTests {
 		assertThat(take("newest", newest)).isNotNull();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"/", "/customers", "/customers/42?tab=open&next=https://example.test#notes",
+			"/a%20b/%2F%2Fexample.test"})
+	void aLocalRouteComesBackWithItsSignIn(String route) {
+		assertThat(returnedTo(route)).isEqualTo(route);
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	@ValueSource(strings = {"customers", "https://example.test/", "javascript:alert(1)", "//example.test",
+			"///example.test", "/\\example.test", "\\\\example.test", "/customers\\42", " /customers", "/a b",
+			"/\t/example.test", "/customers\r\nSet-Cookie: a=b", "/customers\u0000", "/customers\u007f",
+			"/customers\u0085", "/caf\u00e9"})
+	void anyOtherRouteBecomesTheHomePage(String route) {
+		assertThat(returnedTo(route)).isEqualTo("/");
+	}
+
+	@Test
+	void aRouteMayBe512CharactersLong() {
+		String longest = "/" + "a".repeat(511);
+
+		assertThat(returnedTo(longest)).isEqualTo(longest);
+		assertThat(returnedTo(longest + "a")).isEqualTo("/");
+	}
+
+	private String returnedTo(String route) {
+		MockHttpServletRequest login = new MockHttpServletRequest();
+		if (route != null) {
+			login.setParameter("returnTo", route);
+		}
+		MockHttpServletRequest callback = callback("state-1", save("state-1", login));
+		this.pending.removeAuthorizationRequest(callback, new MockHttpServletResponse());
+		return PendingSignIns.returnTo(callback);
+	}
+
 	private Cookie save(String state) {
+		return save(state, new MockHttpServletRequest());
+	}
+
+	private Cookie save(String state, MockHttpServletRequest login) {
 		MockHttpServletResponse response = new MockHttpServletResponse();
-		this.pending.saveAuthorizationRequest(request(state), new MockHttpServletRequest(), response);
+		this.pending.saveAuthorizationRequest(request(state), login, response);
 		return response.getCookie(BrowserCookies.SIGN_IN);
 	}
 

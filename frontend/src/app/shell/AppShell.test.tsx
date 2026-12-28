@@ -4,11 +4,14 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppTheme, PageHeading } from '../../shared';
+import { AppTheme, CapabilitiesProvider, PageHeading } from '../../shared';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubWindowWidth } from '../../shared/testing/matchMedia';
+import { StubSession } from '../testing/StubSession';
 import { AppShell } from './AppShell';
 import { navigation } from './navigation';
+
+const everyCapability = navigation.flatMap(({ capability }) => capability ?? []);
 
 function renderShell() {
   const router = createMemoryRouter(
@@ -28,7 +31,11 @@ function renderShell() {
     user: userEvent.setup(),
     ...render(
       <AppTheme>
-        <RouterProvider router={router} />
+        <StubSession status="signed-in">
+          <CapabilitiesProvider capabilities={everyCapability}>
+            <RouterProvider router={router} />
+          </CapabilitiesProvider>
+        </StubSession>
       </AppTheme>,
     ),
   };

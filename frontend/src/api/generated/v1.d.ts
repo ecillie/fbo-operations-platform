@@ -97,7 +97,7 @@ export interface paths {
         };
         /**
          * Start signing in
-         * @description Redirects the browser to the OIDC provider. Needs no session and no CSRF token. An earlier session is ignored.
+         * @description Redirects the browser to the OIDC provider. Needs no session and no CSRF token. An earlier session is ignored. The browser is on a full-page navigation, so a failure is a redirect too, not an error body.
          */
         get: operations["startLogin"];
         put?: never;
@@ -664,7 +664,10 @@ export interface operations {
     };
     startLogin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The local route to open after signing in. It is used when it is at most 512 characters of visible ASCII that start with one "/", not "//", and hold no backslash. Any other value is ignored, without an error, and the sign-in returns to "/". */
+                returnTo?: string;
+            };
             header?: {
                 /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
                 "X-Request-Id"?: components["parameters"]["RequestId"];
@@ -674,27 +677,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to the provider. */
+            /** @description Redirect to the provider. When the provider cannot be discovered, redirect to /sign-in-required?reason=unavailable instead; a later attempt may succeed. */
             302: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
-                    /** @description The provider's authorization URL. */
+                    /** @description The provider's authorization URL. When the provider cannot be discovered, the relative value "/sign-in-required?reason=unavailable". */
                     Location?: string;
-                    /** @description __Host-fbo_sign_in, which ties the pending sign-in to this browser for 10 minutes. */
+                    /** @description __Host-fbo_sign_in, which ties the pending sign-in to this browser for 10 minutes. Not set when the provider cannot be discovered. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description SIGN_IN_UNAVAILABLE (retryable). The provider cannot be discovered. */
-            503: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
             };
         };
     };
@@ -720,37 +713,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed in. Redirect to the application. */
+            /** @description Redirect to the application, whether or not the sign-in succeeded. Signed in: to the returnTo of GET /auth/login, or "/". Refused: to /sign-in-required?reason=failed, the single answer for unknown, expired or replayed state, another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker. Unavailable, so that a later attempt may succeed: to /sign-in-required?reason=unavailable, when the provider cannot be reached while the code is exchanged, or the session or its audit event cannot be stored. */
             302: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
-                    /** @description Always "/". */
+                    /** @description The returnTo route or "/" when signed in; otherwise "/sign-in-required?reason=failed" or "/sign-in-required?reason=unavailable". */
                     Location?: string;
-                    /** @description Sets __Host-fbo_session and clears __Host-fbo_sign_in. */
+                    /** @description Signed in: sets __Host-fbo_session and clears __Host-fbo_sign_in. Otherwise no session cookie is set, and __Host-fbo_sign_in is cleared if the callback matched its pending sign-in. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description SIGN_IN_FAILED, the single answer for every refused callback: unknown, expired or replayed state, another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker. */
-            401: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description SIGN_IN_UNAVAILABLE (retryable). The session or its audit event cannot be stored. */
-            503: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
             };
         };
     };

@@ -1,6 +1,6 @@
 # FBO Manager frontend
 
-The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), and the API client (#54): the toolchain, the source boundaries, the navigation shell with ten placeholder route families, the shared primitives, the generated API types and typed client, the server-state defaults, the airport settings query and mutation, tests, and CI. The rest of this guide is the design that later issues build.
+The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), the API client (#54), and sign-in and the session (#55): the toolchain, the source boundaries, the navigation shell with ten placeholder route families, the shared primitives, the generated API types and typed client, the server-state defaults, the airport settings query and mutation, the sign-in screen, capability gating, sign-out, tests, and CI. The rest of this guide is the design that later issues build.
 
 The HTTP contract, idempotency, and dashboard polling are in the [API contract](../docs/api-contract.md). The session, CSRF, capability, and browser-storage rules are in [security](../docs/security.md). Frontend test layers are in [testing](../docs/testing.md).
 
@@ -23,7 +23,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The port is fixed, because the backend's default allowed origin names it. Another process on 5173 may not stop `pnpm dev`, so check the port if the page is not this app.
 
-`pnpm dev` starts the frontend only; the placeholder pages need no backend. The development server forwards `/api` and `/auth` to `http://127.0.0.1:8080`, so to use them, [start the backend](../README.md#start-the-backend) as well. Returning to the frontend after sign-in is not built yet (#55).
+`pnpm dev` starts the frontend only. The app reads the session before it shows any page, so [start the backend](../README.md#start-the-backend) as well; without it the app shows "FBO Manager is unavailable". The development server forwards `/api`, `/auth`, and the sign-in callback path `/login/oauth2` to `http://127.0.0.1:8080`, so the browser stays on the app's origin through sign-in. To sign in locally, follow the [backend walkthrough](../backend/README.md#sign-in).
 
 No environment file is needed. To change the backend address, set `FBO_DEV_API_TARGET` as shown in [`.env.example`](.env.example). Every `VITE_` variable is compiled into the public bundle, so each must be declared in [`build/env.ts`](build/env.ts) and on `ImportMetaEnv` in [`src/vite-env.d.ts`](src/vite-env.d.ts). `dev`, `build` and the tests fail on a variable that `build/env.ts` does not declare, and type-checking fails when `src/` reads one that `ImportMetaEnv` does not. None are declared today.
 
@@ -63,7 +63,7 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
 | Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form, MSW, MUI X Data Grid, and Playwright arrive with the issues that first need them. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form and MUI X Data Grid arrive with the issues that first need them. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
@@ -82,15 +82,69 @@ Each feature owns its screens but not the rules behind them. Parking keeps no hi
 | Server state (records, lists, current-state views, histories, returned capabilities) | TanStack Query; never copied into a general client store |
 | URL state (selected date, record, tab, filters, sort, page) | React Router params and validated search parameters |
 | Form drafts and client validation | React Hook Form with Zod; reset from the confirmed server result |
-| Authentication (identity, session status, CSRF value, capabilities) | An auth provider behind an adapter; the session cookie is `HttpOnly` and unreadable by the SPA |
+| Authentication (identity, session status, CSRF value, capabilities) | `SessionGate` in [`src/app/session`](src/app/session), with the session read held in the query cache; the session cookie is `HttpOnly` and unreadable by the SPA |
 | Transient UI state | Component-local `useState` or `useReducer` |
 | Theme and app chrome | Narrow React contexts |
 
 There is no Redux, Zustand, or other global store. Browser storage may hold only non-sensitive presentation preferences, never fuel transactions, visit drafts, authorization claims, tokens, the session, or an offline write queue.
 
+## Sign-in and session
+
+The code is in [`src/app/session`](src/app/session). The server side of these routes is in the [API contract](../docs/api-contract.md#54-authentication-sessions-and-csrf).
+
+### Reading the session
+
+[`SessionGate`](src/app/session/SessionGate.tsx) wraps the router and reads `GET /api/v1/session` before any page or navigation is shown. A 401 means signed out. Any other failure of the first read, after the [read retries](#retries-offline-and-idempotency), shows "FBO Manager is unavailable" with a Retry button. A later read that fails for another reason leaves the signed-in app up.
+
+Below the gate, [`useSession()`](src/app/session/session.ts) gives the session (never the CSRF token), the API client, `refresh`, and `signOut`. A feature cannot import `app/`, so a page there passes the client to the feature's query and mutation factories; no page does yet.
+
+The session is read again:
+
+- after a request other than the session read is answered with 401 or 403;
+- when the window regains focus or the tab becomes visible;
+- on Retry, or `refresh`.
+
+A new read cancels one already running, so that its answer is from after the request. Nothing polls the session on a timer.
+
+### Sign-in and the return route
+
+A signed-out visitor to any app route is sent by [`RequireSession`](src/app/session/RequireSession.tsx) to `/sign-in-required?returnTo=<path and query>`, a screen outside the shell. Nothing goes to the identity provider until the visitor follows its Sign in link, a full-page navigation to `/auth/login` with the same `returnTo`. The backend brings the browser back to that route. [`localRoute`](src/app/session/signIn.ts) applies the backend's rule for `returnTo` and leaves out a value the backend would ignore. A signed-in worker who opens the sign-in screen goes on to `returnTo`, or to `/`.
+
+A sign-in that fails comes back to the same screen with a reason and no `returnTo`:
+
+| Address | Message |
+| --- | --- |
+| `/sign-in-required?reason=failed` | Sign-in did not succeed. Try again, or ask an administrator to check your account. |
+| `/sign-in-required?reason=unavailable` | Sign-in is unavailable right now. Try again in a moment. |
+
+Any other reason shows the plain screen.
+
+### A lost session and a stale CSRF token
+
+When a page that was signed in finds no session, it goes to the sign-in screen with "Your session ended. Sign in again to continue." and keeps the current route as `returnTo`. The worker's cached queries and mutations are dropped. Expired, revoked, and inactive sessions look the same. They are dropped too when the page goes straight from one signed-in worker to another.
+
+A save refused with 403 `CSRF_TOKEN_INVALID` is not sent again. The session is read again for a new token, and then, if the worker is still signed in, a warning says "Your change was not saved. Try again."
+
+### Capabilities
+
+The session's capabilities decide what the app shows; the backend authorizes. A section whose read capability is missing is left out of the navigation, and its address shows the forbidden screen. Customers needs none. `/` opens the first section the worker may open. [`navigation.ts`](src/app/shell/navigation.ts) holds each section's capability.
+
+`app/` and features check a capability with `useCan` from [`src/shared`](src/shared/capabilities/capabilities.tsx), for example to show an action:
+
+```tsx
+const can = useCan();
+return can('FUEL_WRITE') && <Button>Record receipt</Button>;
+```
+
+### Sign-out
+
+The header shows the worker's role and a Sign out button, which sends `POST /auth/logout`. A confirmed sign-out removes the session and cached data and shows a "Signed out" screen, with no `returnTo`, that warns that the identity provider may still have the worker signed in. A 401 answer counts as confirmed only when a new read also finds no session. Any other outcome leaves the worker signed in, with "Sign out did not work. You are still signed in." and a Retry button.
+
+Component tests cover these flows with a stubbed `fetch` or session. Browser tests of them arrive with #61.
+
 ## API client, caching, and mutations
 
-No page calls the API yet. `App` sets up the query client; creating the API client waits for a session provider (#55). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
+No feature page calls the API yet; the app itself calls it to read the session and to sign out. `App` sets up the query client that holds the session, and `SessionGate` creates the API client with [`createSessionApiClient`](src/app/session/session.ts). The code is in [`src/api`](src/api), and features import it from [`src/api/index.ts`](src/api/index.ts).
 
 ### Generated types
 
@@ -103,9 +157,9 @@ No page calls the API yet. `App` sets up the query client; creating the API clie
 The session owner passes a `SessionProvider` as `createApiClient({ session })`:
 
 - `getCsrfToken()` is read for every unsafe request (any method but `GET`, `HEAD`, `OPTIONS`, or `TRACE`) and sent as `X-CSRF-Token`. Without a token the request is not sent and fails with `csrf-token-missing`.
-- `onUnauthorized()` is the 401 reaction. It is called on every 401 response, before the failure is thrown.
+- `onRefused(failure, schemaPath)` is the 401 and 403 reaction. It is called on every such response with the `ApiFailure` and the contract path of the request, just before the failure is thrown, and it is not awaited.
 
-A session [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf) affects both. A parallel request still holding the old cookie gets a 401, so the provider re-reads `GET /api/v1/session` before treating the session as lost. A 403 `CSRF_TOKEN_INVALID` means the token must be fetched again from the same route.
+A session [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf) affects both. A parallel request still holding the old cookie gets a 401, so the app reads `GET /api/v1/session` again before treating the session as lost. `createSessionApiClient` does this in `onRefused`, for 403 too; see [Sign-in and session](#sign-in-and-session).
 
 Requests go only to the app's own origin: one whose `baseUrl` names another is not sent and fails with `foreign-origin`. A write does not follow a redirect, so a redirect answer fails as `unknown-outcome`.
 
@@ -126,6 +180,7 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 ### Caching
 
 - [`src/api/queryPresets.ts`](src/api/queryPresets.ts) holds the freshness rules. `activeWorkPreset`, for the ramp board and work queues, has a 5-second stale time, polls every 10 seconds while the page is visible, and refetches on focus and reconnect. `detailPreset` is stale after 15 seconds, `referencePreset` after 5 minutes, and `historyPreset` after 1 minute; none of these three polls. Server-sent events and WebSockets are not used.
+- Each signed-in worker has a query cache of their own, which `SessionGate` gives to the pages; `useQueryClient` returns it. It is dropped when another worker signs in or the session is lost, so a save that finishes afterwards writes into a cache nothing reads. A later session read that fails, or finds the same worker, keeps it.
 - Mutations update the exact detail entry from the response and invalidate only the affected collections and current-state keys, never the whole cache.
 - Operational writes are server-confirmed. Visit transitions, parking assignments, task and service transitions, and fuel movements never show optimistic success.
 
@@ -145,10 +200,10 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 
 [`src/app/router.tsx`](src/app/router.tsx) defines the routes. [`src/app/shell/navigation.ts`](src/app/shell/navigation.ts) lists the ten route families in menu order, and each entry becomes a route that renders a placeholder page. Add a route family there.
 
-- `/` replaces itself with `/operations`. It sits outside the shell, so the shell first mounts on the destination.
-- `AppShell` is the layout for every route family and for the sign-in-required, forbidden, and not-found pages (`*`).
+- `/` replaces itself with the first section the worker may open, or asks a signed-out visitor to sign in with `/` as the return route. It sits outside the shell, so the shell first mounts on the destination.
+- `AppShell` is the layout for every route family and for the forbidden and not-found pages (`*`). All of them need a session. `/sign-in-required` is outside the shell and brings its own `main`.
 - A page's error is caught by `PageErrorPage` inside the shell, so the navigation stays usable. An error in the shell itself is caught by `RootErrorPage`, which replaces the shell and brings its own `main`. `PageErrorPage` never reads the error, so nothing from it reaches the screen.
-- `/sign-in-required` and `/forbidden` are screens and routes only. The sign-in and capability checks that send users there are #55.
+- A missing capability shows the forbidden screen at the section's own address; `/forbidden` is also a route. See [Sign-in and session](#sign-in-and-session).
 - At 1200 px and wider (MUI `lg`), navigation is a permanent 240 px sidebar. Below that, a Menu button opens it as an overlay drawer, which closes when a link is followed.
 - The skip link moves focus to `main` without changing the URL.
 - When the path changes, focus moves to the page's heading, or to `main` when the page has none. The first load does not move focus, so the skip link stays first. Pages take their heading from `PageHeading` or `PageLayout`.
@@ -167,6 +222,7 @@ Layout and theme:
 | `StatusChip` | A short status label. `tone` (`StatusTone`: `neutral`, `info`, `success`, `warning`, `error`) reinforces the label, which carries the meaning. |
 | `theme` | The dark theme: zinc palette, orange accent, and Geist fonts. Change the look here, not in components. |
 | `AppTheme` | Wraps the app once, in [`App.tsx`](src/app/App.tsx), with the theme, the CSS baseline, and the fonts. |
+| `useCan` | Whether the worker has a `Capability`; see [capabilities](#capabilities). `CapabilitiesProvider` supplies it, and `app/` has already set it up. |
 
 Forms:
 

@@ -81,7 +81,7 @@ class SignInConfiguration {
 		// The chain also serves the management port, the only one that has these paths.
 		RequestMatcher health = PathPatternRequestMatcher.withDefaults().matcher(HEALTH_PATHS);
 		ClientRegistrationRepository registrations = registrations(authentication.oidc());
-		SignInResponses responses = new SignInResponses(signIns, exceptionResolver, callback);
+		SignInResponses responses = new SignInResponses(signIns, callback);
 		Filter rejectOnError = responses::rejectOnError;
 		SessionAuthenticationFilter sessionAuthentication = new SessionAuthenticationFilter(sessions, exceptionResolver,
 				health);
