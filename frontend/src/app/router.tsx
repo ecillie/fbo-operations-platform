@@ -1,4 +1,8 @@
-import type { RouteObject } from 'react-router';
+import { type ReactNode, useState } from 'react';
+import { Navigate, type RouteObject, useMatch } from 'react-router';
+
+import { type Capability, useCan } from '../shared';
+import { AirportSettingsRoute } from './AirportSettingsRoute';
 import {
   ForbiddenPage,
   NotFoundPage,
@@ -14,6 +18,35 @@ import { navigation } from './shell/navigation';
 import { RequireCapability } from './shell/RequireCapability';
 import { SessionCapabilities } from './shell/SessionCapabilities';
 
+const airportSettingsPath = '/administration/airport-settings';
+
+// What a section shows in place of the placeholder.
+const sectionPages: Partial<Record<string, ReactNode>> = {
+  '/administration': <Navigate to={airportSettingsPath} replace />,
+};
+
+/**
+ * The shell, except on a first load of the administration address: that redirects before the shell
+ * mounts, so the shell does not take it for a navigation that should move focus. Once shown, the
+ * shell stays mounted, and choosing Administration in its menu redirects inside it.
+ */
+function ShellAfterRedirect() {
+  const onAdministration = useMatch('/administration') !== null;
+  const canAdminister = useCan()('ADMINISTRATION_READ');
+  const [shellShown, setShellShown] = useState(false);
+
+  if (!shellShown) {
+    if (onAdministration && canAdminister) {
+      return <Navigate to={airportSettingsPath} replace />;
+    }
+    setShellShown(true);
+  }
+  return <AppShell />;
+}
+
+const guarded = (page: ReactNode, capability?: Capability) =>
+  capability ? <RequireCapability capability={capability}>{page}</RequireCapability> : page;
+
 export const routes: RouteObject[] = [
   // Outside the shell, so the shell first mounts on the destination and does not take the
   // redirect for a navigation that should move focus.
@@ -26,24 +59,24 @@ export const routes: RouteObject[] = [
         element: <SessionCapabilities />,
         children: [
           {
-            element: <AppShell />,
+            element: <ShellAfterRedirect />,
             errorElement: <RootErrorPage />,
             children: [
               {
                 // Catches a page's errors below the shell, so the navigation stays usable.
                 errorElement: <PageErrorPage />,
                 children: [
-                  ...navigation.map(({ path, label, capability }) => {
-                    const page = <PlaceholderPage title={label} />;
-                    return {
-                      path,
-                      element: capability ? (
-                        <RequireCapability capability={capability}>{page}</RequireCapability>
-                      ) : (
-                        page
-                      ),
-                    };
-                  }),
+                  ...navigation.map(({ path, label, capability }) => ({
+                    path,
+                    element: guarded(
+                      sectionPages[path] ?? <PlaceholderPage title={label} />,
+                      capability,
+                    ),
+                  })),
+                  {
+                    path: airportSettingsPath,
+                    element: guarded(<AirportSettingsRoute />, 'ADMINISTRATION_READ'),
+                  },
                   { path: '/forbidden', element: <ForbiddenPage /> },
                   { path: '*', element: <NotFoundPage /> },
                 ],

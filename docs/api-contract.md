@@ -198,8 +198,8 @@ The table lists each route's own errors. Under `/api/v1`, the session route and 
 
 Both sign-in routes are full-page navigations, so they answer a failure with a redirect and not with the error envelope:
 
-- `/sign-in-required?reason=failed` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange, an invalid token, or a subject with no enabled link to an active worker.
-- `/sign-in-required?reason=unavailable` means a later attempt may succeed: the provider cannot be discovered when signing in starts, or cannot be reached while the code is exchanged, or the session or its audit event cannot be stored.
+- `/sign-in-required?reason=failed` is the single answer for every refused callback: unknown, expired, or replayed state, a callback in another browser, a provider error, a failed code exchange (including a 4xx answer from the provider), an invalid token, or a subject with no enabled link to an active worker.
+- `/sign-in-required?reason=unavailable` means a later attempt may succeed: the provider cannot be discovered when signing in starts, or cannot be reached or answers 5xx while the code is exchanged, or the session or its audit event cannot be stored.
 
 `returnTo` names the local route to open after signing in. It is used when it is at most 512 characters of visible ASCII that start with one `/`, not `//`, and hold no backslash. Any other value is ignored, without an error, and the sign-in returns to `/`. The route is held with the pending sign-in, which is in server memory, so a restart ends it.
 
@@ -240,7 +240,7 @@ A request with an HTTP method the framework does not know, or a path its firewal
 | Route | Success | Errors |
 | --- | --- | --- |
 | `GET /api/v1/airport-settings` | `200` with the airport settings in the success envelope | `401 AUTHENTICATION_REQUIRED`; `403 CAPABILITY_REQUIRED`; `404 AIRPORT_SETTINGS_NOT_FOUND`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
-| `PUT /api/v1/airport-settings` | `200` with the saved airport settings in the success envelope, on the first save too | `400 REQUEST_VALIDATION_FAILED` or `400 INVALID_REQUEST`; `401 AUTHENTICATION_REQUIRED`; `403 CAPABILITY_REQUIRED`, `403 CSRF_ORIGIN_DENIED`, or `403 CSRF_TOKEN_INVALID`; `409 AIRPORT_ALREADY_CONFIGURED`, `409 ADMINISTRATION_CONFLICT`, or `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`); `415 UNSUPPORTED_MEDIA_TYPE`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
+| `PUT /api/v1/airport-settings` | `200` with the saved airport settings in the success envelope, on the first save too | `400 REQUEST_VALIDATION_FAILED` or `400 INVALID_REQUEST`; `401 AUTHENTICATION_REQUIRED`; `403 CAPABILITY_REQUIRED`, `403 CSRF_ORIGIN_DENIED`, or `403 CSRF_TOKEN_INVALID`; `409 AIRPORT_ALREADY_CONFIGURED`, `409 ADMINISTRATION_CONFLICT`, or `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`); `415 UNSUPPORTED_MEDIA_TYPE`; `422 AIRPORT_SETTINGS_INVALID` (with `details.field`); `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
 | `GET /api/v1/openapi.yaml` | `200` with `contracts/openapi/v1.yaml` as packaged with the running backend, as `application/yaml` without the envelope | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
 
 The shared errors listed in section 5.4 apply to all three. Only the `PUT` needs the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers.

@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ConflictState, StaleDataState, UnknownOutcomeState } from '../index';
+import { ConflictState, SavedState, StaleDataState, UnknownOutcomeState } from '../index';
 import { findAxeViolations } from '../testing/axe';
 import { renderAfterAction, renderThemed } from '../testing/render';
 
@@ -36,6 +36,28 @@ describe('ConflictState', () => {
   it('passes the axe check', async () => {
     const { container } = renderThemed(<ConflictState onReload={() => {}} />);
     await screen.findByText(/was not saved/);
+
+    await expect(findAxeViolations(container)).resolves.toEqual([]);
+  });
+});
+
+describe('SavedState', () => {
+  it('fills its empty live region with Saved without taking focus', async () => {
+    const { user, show } = renderAfterAction(<SavedState />, 'Save');
+    await user.tab();
+
+    show();
+    const region = screen.getByRole('status');
+
+    expect(region).toBeEmptyDOMElement();
+    await waitFor(() => expect(region).toHaveTextContent('Saved'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+  });
+
+  it('passes the axe check', async () => {
+    const { container } = renderThemed(<SavedState />);
+    await screen.findByText('Saved');
 
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });

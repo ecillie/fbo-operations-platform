@@ -6,10 +6,13 @@ import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { stubWindowWidth } from '../shared/testing/matchMedia';
+import { settingsResponse } from '../shared/testing/airportSettings';
+import { stubContractFetch } from '../shared/testing/contract';
 import { signedInRead } from '../shared/testing/session';
 import { App } from './App';
 import { routes } from './router';
 import { navigation } from './shell/navigation';
+import { renderRoutes } from './testing/renderApp';
 import { StubSession } from './testing/StubSession';
 
 type Capabilities = ComponentProps<typeof StubSession>['capabilities'];
@@ -29,12 +32,26 @@ function renderAt(path: string, capabilities?: Capabilities) {
 
 const heading = (name: string) => screen.getByRole('heading', { level: 1, name });
 
+// Administration has a screen of its own, which reads from the API.
+const placeholders = navigation.filter(({ path }) => path !== '/administration');
+
+/** A signed-in worker with `capabilities`, on an airport that is set up. */
+function airportFetch(capabilities: string[]) {
+  const session = signedInRead({ capabilities });
+  const settings = stubContractFetch('/api/v1/airport-settings', 'get', 200, settingsResponse);
+  return vi.fn<typeof fetch>((input, init) =>
+    new URL((input as Request).url).pathname === '/api/v1/airport-settings'
+      ? settings(input, init)
+      : session(input, init),
+  );
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('routes', () => {
-  it.each(navigation)('shows the $label placeholder at $path', ({ path, label }) => {
+  it.each(placeholders)('shows the $label placeholder at $path', ({ path, label }) => {
     stubWindowWidth(1280);
     renderAt(path);
 
@@ -145,5 +162,60 @@ describe('capabilities', () => {
     renderAt('/', [...capabilities]);
 
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+  });
+});
+
+describe('administration', () => {
+  const settingsPath = '/administration/airport-settings';
+
+  it('opens on the airport settings, and Back leaves in one step', async () => {
+    const { router, user } = renderRoutes(airportFetch(['ADMINISTRATION_READ']), '/customers');
+    await screen.findByRole('heading', { level: 1, name: 'Customers' });
+
+    await user.click(screen.getByRole('link', { name: 'Administration' }));
+
+    expect(await screen.findByText('KSYN')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(settingsPath);
+    expect(heading('Airport settings')).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Administration' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await router.navigate(-1);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/customers'));
+  });
+
+  it('leaves focus alone on a direct load, and still moves it from the menu later', async () => {
+    const { router, user } = renderRoutes(airportFetch(['ADMINISTRATION_READ']), '/administration');
+    expect(await screen.findByText('KSYN')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(settingsPath);
+    // Replaced, so Back does not return to the redirect.
+    expect(router.state.historyAction).toBe('REPLACE');
+
+    await user.tab();
+
+    const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
+    expect(skipLink).toHaveFocus();
+
+    await user.click(screen.getByRole('link', { name: 'Customers' }));
+    await waitFor(() => expect(heading('Customers')).toHaveFocus());
+    await user.click(screen.getByRole('link', { name: 'Administration' }));
+
+    await waitFor(() => expect(heading('Airport settings')).toHaveFocus());
+    // The same shell throughout: choosing Administration did not remount it.
+    expect(skipLink).toBeInTheDocument();
+  });
+
+  it('forbids the airport settings without administration read', async () => {
+    const fetchStub = airportFetch(['OPERATIONS_READ']);
+    const { router } = renderRoutes(fetchStub, settingsPath);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Access denied' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(settingsPath);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
   });
 });

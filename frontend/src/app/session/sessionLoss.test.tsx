@@ -17,7 +17,7 @@ const otherWorker = () =>
 const refusedSave = (code: string) =>
   stubContractFetch('/api/v1/airport-settings', 'put', 403, refusal(403, code));
 
-// Stands in for a page that saves: the placeholder pages send nothing yet.
+// Stands in for any page that saves, so these tests need no feature.
 function Save({ failures }: { failures: unknown[] }) {
   const { api } = useSession();
   const body = {
