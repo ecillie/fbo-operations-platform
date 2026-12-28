@@ -38,7 +38,7 @@ describe('signed out', () => {
   it.each([
     ['/customers?tab=open&page=2', '%2Fcustomers%3Ftab%3Dopen%26page%3D2'],
     ['/customers/a%20b?q=x+y', '%2Fcustomers%2Fa%2520b%3Fq%3Dx%2By'],
-    ['/', '%2Foperations'],
+    ['/', '%2F'],
   ])('starts sign-in from %s with that route as returnTo', async (path, encoded) => {
     const { baseElement } = renderApp(path);
 
@@ -86,10 +86,11 @@ describe('signed out', () => {
 
 describe('signed in', () => {
   it.each([
-    ['/sign-in-required', '/operations'],
-    ['/sign-in-required?reason=failed', '/operations'],
+    // This worker has no capability, so the first section they can read is Customers.
+    ['/sign-in-required', '/customers'],
+    ['/sign-in-required?reason=failed', '/customers'],
     ['/sign-in-required?returnTo=%2Ffuel%3Fday%3D1', '/fuel?day=1'],
-    ['/sign-in-required?returnTo=%2F%2Fevil.example', '/operations'],
+    ['/sign-in-required?returnTo=%2F%2Fevil.example', '/customers'],
   ])('leaves %s for %s', async (path, destination) => {
     const { router } = renderApp(path, signedIn());
 

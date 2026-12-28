@@ -153,7 +153,7 @@ describe('SessionGate', () => {
 
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
-    await waitFor(() => expect(shownSession()).toEqual({ status: 'signed-out', ended: true }));
+    await waitFor(() => expect(shownSession()).toEqual({ status: 'signed-out', reason: 'ended' }));
   });
 
   it('keeps the signed-in app up when a later read fails', async () => {

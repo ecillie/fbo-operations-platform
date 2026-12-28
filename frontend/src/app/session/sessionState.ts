@@ -24,9 +24,10 @@ export function toSessionState({
   signOutPhase,
 }: SessionFacts): SessionState {
   if (data === null) {
-    return signOutPhase === 'none'
-      ? { status: 'signed-out', ended: lost }
-      : { status: 'signed-out', byChoice: true };
+    if (signOutPhase !== 'none') {
+      return { status: 'signed-out', reason: 'by-choice' };
+    }
+    return { status: 'signed-out', reason: lost ? 'ended' : undefined };
   }
   if (replaced) {
     // Keeps the pages off the screen until the cache is clear, and remounts them.

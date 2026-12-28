@@ -10,7 +10,7 @@ export function RequireSession() {
 
   if (session.status === 'signed-out') {
     // Signing out keeps no route: the next person to sign in here may be someone else.
-    const to = session.byChoice ? '/sign-in-required' : signInRoute(location);
+    const to = session.reason === 'by-choice' ? '/sign-in-required' : signInRoute(location);
     return <Navigate to={to} replace />;
   }
   return <Outlet />;

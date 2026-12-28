@@ -16,10 +16,10 @@ export type SignedInSession = { status: 'signed-in' } & Pick<
 >;
 
 /**
- * Nobody is signed in. `byChoice` is set when the worker signed out on this page, and `ended` when
- * the page lost its session otherwise.
+ * Nobody is signed in. The reason is `'by-choice'` when the worker signed out on this page, and
+ * `'ended'` when the page lost its session otherwise.
  */
-export type SignedOutSession = { status: 'signed-out'; ended?: boolean; byChoice?: boolean };
+export type SignedOutSession = { status: 'signed-out'; reason?: 'ended' | 'by-choice' };
 
 export type SessionState =
   | { status: 'loading' }

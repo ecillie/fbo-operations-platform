@@ -108,7 +108,7 @@ A new read cancels one already running, so that its answer is from after the req
 
 ### Sign-in and the return route
 
-A signed-out visitor to any app route is sent by [`RequireSession`](src/app/session/RequireSession.tsx) to `/sign-in-required?returnTo=<path and query>`, a screen outside the shell. Nothing goes to the identity provider until the visitor follows its Sign in link, a full-page navigation to `/auth/login` with the same `returnTo`. The backend brings the browser back to that route. [`localRoute`](src/app/session/signIn.ts) applies the backend's rule for `returnTo` and leaves out a value the backend would ignore. A signed-in worker who opens the sign-in screen goes on to `returnTo`, or to `/operations`.
+A signed-out visitor to any app route is sent by [`RequireSession`](src/app/session/RequireSession.tsx) to `/sign-in-required?returnTo=<path and query>`, a screen outside the shell. Nothing goes to the identity provider until the visitor follows its Sign in link, a full-page navigation to `/auth/login` with the same `returnTo`. The backend brings the browser back to that route. [`localRoute`](src/app/session/signIn.ts) applies the backend's rule for `returnTo` and leaves out a value the backend would ignore. A signed-in worker who opens the sign-in screen goes on to `returnTo`, or to `/`.
 
 A sign-in that fails comes back to the same screen with a reason and no `returnTo`:
 
@@ -199,7 +199,7 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 
 [`src/app/router.tsx`](src/app/router.tsx) defines the routes. [`src/app/shell/navigation.ts`](src/app/shell/navigation.ts) lists the ten route families in menu order, and each entry becomes a route that renders a placeholder page. Add a route family there.
 
-- `/` replaces itself with the first section the worker may open, or with `/operations` when signed out. It sits outside the shell, so the shell first mounts on the destination.
+- `/` replaces itself with the first section the worker may open, or asks a signed-out visitor to sign in with `/` as the return route. It sits outside the shell, so the shell first mounts on the destination.
 - `AppShell` is the layout for every route family and for the forbidden and not-found pages (`*`). All of them need a session. `/sign-in-required` is outside the shell and brings its own `main`.
 - A page's error is caught by `PageErrorPage` inside the shell, so the navigation stays usable. An error in the shell itself is caught by `RootErrorPage`, which replaces the shell and brings its own `main`. `PageErrorPage` never reads the error, so nothing from it reaches the screen.
 - A missing capability shows the forbidden screen at the section's own address; `/forbidden` is also a route. See [Sign-in and session](#sign-in-and-session).

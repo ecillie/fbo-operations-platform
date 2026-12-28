@@ -40,17 +40,20 @@ describe('toSessionState', () => {
     });
   });
 
-  it.each([false, true])('says whether the session was lost: %s', (lost) => {
+  it.each([
+    [false, undefined],
+    [true, 'ended'],
+  ])('says whether the session was lost: %s', (lost, reason) => {
     expect(toSessionState(facts({ data: null, lost }))).toEqual({
       status: 'signed-out',
-      ended: lost,
+      reason,
     });
   });
 
   it.each(['pending', 'done'] as const)('is signed out by choice when sign-out is %s', (phase) => {
     expect(toSessionState(facts({ data: null, lost: true, signOutPhase: phase }))).toEqual({
       status: 'signed-out',
-      byChoice: true,
+      reason: 'by-choice',
     });
   });
 

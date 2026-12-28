@@ -35,17 +35,18 @@ export function SignInRequiredPage() {
   const [params] = useSearchParams();
   const returnTo = localRoute(params.get('returnTo'));
   const failure = signInFailures.get(params.get('reason') ?? '');
-  const signedOut = session.status === 'signed-out' && session.byChoice;
+
+  if (session.status === 'signed-in') {
+    return <Navigate to={returnTo ?? '/'} replace />;
+  }
+  const { reason } = session;
+  const signedOut = reason === 'by-choice';
   let notice = failure;
   if (!notice && signedOut) {
     notice =
       'Your identity provider may still have you signed in, so signing in again might not ask for your password.';
-  } else if (!notice && session.status === 'signed-out' && session.ended) {
+  } else if (!notice && reason === 'ended') {
     notice = 'Your session ended. Sign in again to continue.';
-  }
-
-  if (session.status === 'signed-in') {
-    return <Navigate to={returnTo ?? '/operations'} replace />;
   }
   return (
     <Box component="main" sx={{ p: 3 }}>
