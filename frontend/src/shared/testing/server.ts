@@ -55,7 +55,7 @@ function handler(path: string, method: Method, answer: OffContractAnswer) {
 }
 
 /**
- * Answers an operation with `body`, checked against the contract as stubContractFetch checks it: a
+ * Answers an operation with `body`, checked against the contract as contractResponse checks it: a
  * response that does not match throws here. The request body is checked when it arrives.
  */
 export function contractHandler(

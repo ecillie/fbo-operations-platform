@@ -61,9 +61,9 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Components and grids | Material UI 9 with Emotion; MUI X Data Grid Community (MIT features only), planned and not installed |
 | API client | `openapi-typescript` generated types plus `openapi-fetch` |
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
-| Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
+| Tests | Vitest with axe-core, Testing Library, user-event; MSW fakes the API in tests; Playwright with axe on Chromium, Firefox, and WebKit is planned |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), React Hook Form, Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. MUI X Data Grid arrives with the first issue that needs it. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), React Hook Form, Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. MUI X Data Grid arrives with the first issue that needs it. MSW fakes the API in tests (see [Faking the API in tests](#faking-the-api-in-tests)), and Playwright arrives with #61. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
@@ -140,7 +140,7 @@ return can('FUEL_WRITE') && <Button>Record receipt</Button>;
 
 The header shows the worker's role and a Sign out button, which sends `POST /auth/logout`. A confirmed sign-out removes the session and cached data and shows a "Signed out" screen, with no `returnTo`, that warns that the identity provider may still have the worker signed in. A 401 answer counts as confirmed only when a new read also finds no session. Any other outcome leaves the worker signed in, with "Sign out did not work. You are still signed in." and a Retry button.
 
-Component tests cover these flows with a stubbed `fetch` or session. Browser tests of them arrive with #61.
+Component tests cover these flows against [MSW handlers](#faking-the-api-in-tests) or a stubbed session. Browser tests of them arrive with #61.
 
 ## API client, caching, and mutations
 
@@ -186,6 +186,27 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 - Operational writes are server-confirmed. Visit transitions, parking assignments, task and service transitions, and fuel movements never show optimistic success.
 
 [`src/features/airport-settings`](src/features/airport-settings/index.ts) has the first pair of factories, `airportSettingsQuery`, with the keys in `airportSettingsKeys`, and `updateAirportSettingsMutation`, and the page that uses them, `AirportSettingsPage`.
+
+## Faking the API in tests
+
+Tests fake the API with [MSW](https://mswjs.io) handlers, not by replacing `fetch`. [`src/shared/testing/setup.ts`](src/shared/testing/setup.ts) starts one server for every test and drops a test's handlers after it. Add the handlers a test needs with `server.use`, using the helpers in [`src/shared/testing/server.ts`](src/shared/testing/server.ts). A later handler for the same operation replaces an earlier one.
+
+```ts
+import { settingsResponse } from '../../shared/testing/airportSettings';
+import { contractHandler, receivedRequests, server } from '../../shared/testing/server';
+
+server.use(contractHandler('/api/v1/airport-settings', 'get', 200, settingsResponse));
+// Render, act, and assert on the screen. receivedRequests() lists what the handlers got.
+```
+
+| Helper | Use it for |
+| --- | --- |
+| `contractHandler(path, method, status, body?, headers?)` | The usual case. `path` is written as in the contract, such as `/api/v1/things/{id}`. A response that does not match the contract throws at once. |
+| `offContractHandler(path, method, answer)` | An answer the contract does not allow, or one the test releases later. `answer` takes the `Request` and returns a `Response` or a promise of one, which is not checked. |
+| `networkFailureHandler(path, method)` | A lost connection. |
+| `receivedRequests()` | Asserting on the method, URL, headers, and body text of what was sent. |
+
+A request without a handler, or a request body that breaks the contract, fails the test. To render the app around the session gate, use `renderServedGate` or `renderServedRoutes` from [`src/app/testing/renderApp.tsx`](src/app/testing/renderApp.tsx), after a handler for `GET /api/v1/session`; [`src/shared/testing/session.ts`](src/shared/testing/session.ts) has example session data and refusals. To record the calls a client makes, give it a spy that passes through to the real `fetch`, as [`src/api/client.test.ts`](src/api/client.test.ts) does.
 
 ## Presentation rules
 
@@ -265,4 +286,4 @@ Formatters, in [`src/shared/format`](src/shared/format):
 
 The date formatters and `formatQuantity` throw a `RangeError` on input outside the contract, rather than rolling a date over or showing a guess.
 
-Tests: `findAxeViolations` in [`src/shared/testing/axe.ts`](src/shared/testing/axe.ts) runs axe-core under Vitest. It disables color contrast, because jsdom does no layout, so contrast needs a browser check. `stubContractFetch` in [`src/shared/testing/contract.ts`](src/shared/testing/contract.ts) is a `fetch` stub that first checks its example response against the contract.
+Tests: `findAxeViolations` in [`src/shared/testing/axe.ts`](src/shared/testing/axe.ts) runs axe-core under Vitest. It disables color contrast, because jsdom does no layout, so contrast needs a browser check. [Faking the API in tests](#faking-the-api-in-tests) covers the API.

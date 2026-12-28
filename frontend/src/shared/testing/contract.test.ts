@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
 import { settingsResponse as settings } from './airportSettings';
-import { contract, stubContractFetch } from './contract';
+import { contract, contractResponse } from './contract';
 
-const stubRead = (status: number, body?: unknown) =>
-  stubContractFetch('/api/v1/airport-settings', 'get', status, body);
+const readResponse = (status: number, body?: unknown) =>
+  contractResponse('/api/v1/airport-settings', 'get', status, body);
 
-describe('stubContractFetch', () => {
+describe('contractResponse', () => {
   it('loads the contract file', () => {
     expect(contract.openapi).toBe('3.0.3');
     expect(contract.paths).toHaveProperty(['/api/v1/airport-settings', 'get']);
   });
 
   it('serves an example that matches the contract, on every call', async () => {
-    const fetch = stubRead(200, settings);
+    const respond = readResponse(200, settings);
 
-    for (const response of [await fetch('/'), await fetch('/')]) {
+    for (const response of [respond(), respond()]) {
       expect(response.status).toBe(200);
       expect(response.headers.get('Content-Type')).toBe('application/json');
       await expect(response.json()).resolves.toEqual(settings);
     }
   });
 
-  it('checks an error example against a shared response', async () => {
+  it('checks an error example against a shared response', () => {
     const error = {
       status: 401,
       code: 'AUTHENTICATION_REQUIRED',
@@ -32,16 +32,16 @@ describe('stubContractFetch', () => {
       retryable: false,
     };
 
-    const response = await stubRead(401, { error })('/');
+    const response = readResponse(401, { error })();
 
     expect(response.status).toBe(401);
-    expect(() => stubRead(401, { error: { ...error, retryable: undefined } })).toThrow(
+    expect(() => readResponse(401, { error: { ...error, retryable: undefined } })).toThrow(
       "body/error must have required property 'retryable'",
     );
   });
 
-  it('serves a response without a body', async () => {
-    const response = await stubContractFetch('/auth/logout', 'post', 204)('/');
+  it('serves a response without a body', () => {
+    const response = contractResponse('/auth/logout', 'post', 204)();
 
     expect(response.status).toBe(204);
     expect(response.body).toBeNull();
@@ -50,7 +50,7 @@ describe('stubContractFetch', () => {
   it('names a missing required field', () => {
     const data = { ...settings.data, name: undefined };
 
-    expect(() => stubRead(200, { ...settings, data })).toThrow(
+    expect(() => readResponse(200, { ...settings, data })).toThrow(
       "body/data must have required property 'name'",
     );
   });
@@ -58,14 +58,14 @@ describe('stubContractFetch', () => {
   it('names a field whose value breaks its pattern', () => {
     const data = { ...settings.data, icaoCode: 'ksyn' };
 
-    expect(() => stubRead(200, { ...settings, data })).toThrow('body/data/icaoCode must match');
+    expect(() => readResponse(200, { ...settings, data })).toThrow('body/data/icaoCode must match');
   });
 
   it('refuses a status the contract does not declare', () => {
-    expect(() => stubRead(418, {})).toThrow('declares no 418 response');
+    expect(() => readResponse(418, {})).toThrow('declares no 418 response');
   });
 
-  it.each([422, 429])('checks an undeclared %i against the shared error schema', async (status) => {
+  it.each([422, 429])('checks an undeclared %i against the shared error schema', (status) => {
     const error = {
       status,
       code: 'REFUSED_REQUEST',
@@ -75,19 +75,21 @@ describe('stubContractFetch', () => {
       retryable: false,
     };
 
-    const response = await stubRead(status, { error })('/');
+    const response = readResponse(status, { error })();
 
     expect(response.status).toBe(status);
-    expect(() => stubRead(status, {})).toThrow("body must have required property 'error'");
+    expect(() => readResponse(status, {})).toThrow("body must have required property 'error'");
   });
 
-  it('adds the headers it is given', async () => {
-    const fetch = stubContractFetch('/auth/logout', 'post', 204, undefined, { 'Retry-After': '3' });
+  it('adds the headers it is given', () => {
+    const respond = contractResponse('/auth/logout', 'post', 204, undefined, {
+      'Retry-After': '3',
+    });
 
-    expect((await fetch('/')).headers.get('Retry-After')).toBe('3');
+    expect(respond().headers.get('Retry-After')).toBe('3');
   });
 
   it('refuses a body where the contract declares none', () => {
-    expect(() => stubContractFetch('/auth/logout', 'post', 204, {})).toThrow('has a body');
+    expect(() => contractResponse('/auth/logout', 'post', 204, {})).toThrow('has a body');
   });
 });

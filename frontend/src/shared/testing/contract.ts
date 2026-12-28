@@ -1,5 +1,4 @@
 import { Ajv } from 'ajv';
-import { vi } from 'vitest';
 import { parse } from 'yaml';
 
 import contractSource from '../../../../contracts/openapi/v1.yaml?raw';
@@ -112,10 +111,4 @@ export function requestBodyProblem(path: string, method: Method, text: string) {
   }
   const problems = schemaProblems(schema, body);
   return problems && `${request} does not match the contract: ${problems}`;
-}
-
-/** A fetch that answers every call with the response contractResponse makes. */
-export function stubContractFetch(...example: Parameters<typeof contractResponse>) {
-  const respond = contractResponse(...example);
-  return vi.fn<typeof fetch>(() => Promise.resolve(respond()));
 }

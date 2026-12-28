@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { vi } from 'vitest';
 
 import { createQueryClient } from '../../api';
 import { AppTheme } from '../../shared';
@@ -56,12 +55,6 @@ export function renderServedGate(content: ReactNode) {
   };
 }
 
-/** As renderServedGate, but reading through `fetchStub`. */
-export function renderGate(content: ReactNode, fetchStub: typeof fetch) {
-  vi.stubGlobal('fetch', fetchStub);
-  return renderServedGate(content);
-}
-
 interface RoutesOptions {
   width?: number;
   beside?: ReactNode;
@@ -82,15 +75,3 @@ export function renderServedRoutes(
   );
   return { router, ...view };
 }
-
-/** As renderServedRoutes, but reading through `fetchStub`. */
-export function renderRoutes(fetchStub: typeof fetch, path?: string, options?: RoutesOptions) {
-  vi.stubGlobal('fetch', fetchStub);
-  return renderServedRoutes(path, options);
-}
-
-/** A fetch that answers session reads and writes from two separate stubs. */
-export const splitFetch = (reads: typeof fetch, writes: typeof fetch) =>
-  vi.fn<typeof fetch>((input, init) =>
-    (input as Request).method === 'GET' ? reads(input, init) : writes(input, init),
-  );
