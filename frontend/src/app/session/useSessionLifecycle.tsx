@@ -5,25 +5,25 @@ import { type ApiClient, ApiFailure, createQueryClient, type Schemas } from '../
 import { confirmSession, createSessionApiClient, refreshSession, sessionQueryKey } from './session';
 import type { SignOutPhase } from './sessionState';
 
-/** The API client of the page, and whose save it last refused for a stale token. */
+/** The API client of the page, and whose saves were refused for a stale token. */
 export function useSessionApiClient() {
   const queryClient = useQueryClient();
-  // The worker whose save was refused for a stale token: the re-read may find another worker.
-  const [refusedWorker, setRefusedWorker] = useState<string>();
-  const [api] = useState(() => {
-    let sender: string | undefined;
-    return createSessionApiClient(queryClient, (change) => {
-      if (change === 'hide') {
-        sender = queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey)?.workerId;
-      }
-      setRefusedWorker(change === 'show' ? sender : undefined);
-    });
-  });
+  // The workers to warn. Another worker can sign in before a refusal arrives, so one worker's
+  // refusal leaves the warning of another alone.
+  const [refusedWorkers, setRefusedWorkers] = useState<readonly string[]>([]);
+  const [api] = useState(() =>
+    createSessionApiClient(queryClient, (change, sender) => {
+      setRefusedWorkers((workers) => {
+        const others = workers.filter((worker) => worker !== sender);
+        return change === 'show' && sender !== undefined ? [...others, sender] : others;
+      });
+    }),
+  );
   return {
     api,
     isStaleTokenFor: (workerId: string | undefined) =>
-      refusedWorker !== undefined && refusedWorker === workerId,
-    dismissStaleToken: () => setRefusedWorker(undefined),
+      workerId !== undefined && refusedWorkers.includes(workerId),
+    dismissStaleToken: () => setRefusedWorkers([]),
   };
 }
 

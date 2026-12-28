@@ -43,17 +43,18 @@ export async function refreshSession(queryClient: QueryClient) {
  * The API client of the app: its session facts come from the query cache. A request refused with
  * 401 or 403 reads the session again. One refused for a stale CSRF token is not sent again, and
  * `onNotSavedWarning` is called with `'hide'` when that read starts and with `'show'` when it is
- * over.
+ * over, both times with the worker who sent the request.
  */
 export function createSessionApiClient(
   queryClient: QueryClient,
-  onNotSavedWarning?: (change: 'hide' | 'show') => void,
+  onNotSavedWarning?: (change: 'hide' | 'show', sender: string | undefined) => void,
 ) {
+  const currentSession = () => queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey);
   return createApiClient({
     session: {
-      getCsrfToken: () =>
-        queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey)?.csrfToken,
-      onRefused: (failure, schemaPath) => {
+      getCsrfToken: () => currentSession()?.csrfToken,
+      getSender: () => currentSession()?.workerId,
+      onRefused: (failure, schemaPath, sender) => {
         // The session read handles its own refusals.
         if (schemaPath === '/api/v1/session') {
           return;
@@ -64,9 +65,9 @@ export function createSessionApiClient(
           failure.status === 403 &&
           failure.code === 'CSRF_TOKEN_INVALID';
         const warn = stale ? onNotSavedWarning : undefined;
-        warn?.('hide');
+        warn?.('hide', sender);
         // Not awaited, so that the request's time limit does not run over it.
-        void refreshSession(queryClient).then(() => warn?.('show'));
+        void refreshSession(queryClient).then(() => warn?.('show', sender));
       },
     },
   });

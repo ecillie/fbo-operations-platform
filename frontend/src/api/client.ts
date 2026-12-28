@@ -18,11 +18,14 @@ declare global {
 export interface SessionProvider {
   /** The current CSRF token, read again for every unsafe request. */
   getCsrfToken: () => string | undefined;
+  /** Who is sending, read once for every request, when it is sent. */
+  getSender?: () => string | undefined;
   /**
    * Called on every 401 and 403 response, just before its failure is thrown. It is not awaited.
-   * schemaPath is the contract path of the refused request.
+   * schemaPath is the contract path of the refused request. sender is what getSender gave when the
+   * request was sent: the session can be another worker's by the time the refusal arrives.
    */
-  onRefused: (failure: ApiFailure, schemaPath: string) => void;
+  onRefused: (failure: ApiFailure, schemaPath: string, sender: string | undefined) => void;
 }
 
 export interface ApiClientOptions {
@@ -174,14 +177,22 @@ function requestPolicyMiddleware(
   defaultTimeoutMs: number,
   idempotentOperations: ReadonlySet<string>,
 ): Middleware {
-  const inFlight = new Map<string, { signal: AbortSignal; timer: ReturnType<typeof setTimeout> }>();
+  interface InFlight {
+    signal: AbortSignal;
+    timer: ReturnType<typeof setTimeout>;
+    sender: string | undefined;
+  }
+  const inFlight = new Map<string, InFlight>();
 
-  /** Starts the time limit. The signal it returns also follows the caller's own abort. */
-  function armTimeLimit(id: string, callerSignal: AbortSignal, timeoutMs: number) {
+  /**
+   * Records who is sending and starts the time limit. The signal it returns also follows the
+   * caller's own abort.
+   */
+  function track(id: string, callerSignal: AbortSignal, timeoutMs: number) {
     const controller = new AbortController();
     callerSignal.addEventListener('abort', () => controller.abort(callerSignal.reason));
     const timer = setTimeout(() => controller.abort(TIMED_OUT), timeoutMs);
-    inFlight.set(id, { signal: controller.signal, timer });
+    inFlight.set(id, { signal: controller.signal, timer, sender: session.getSender?.() });
     return controller.signal;
   }
 
@@ -203,8 +214,8 @@ function requestPolicyMiddleware(
       const timeoutMs = timeLimitFor(request, defaultTimeoutMs);
       // A followed redirect would carry the CSRF header to wherever it points.
       const redirect = SAFE_METHODS.has(request.method) ? request.redirect : 'error';
-      // Armed last, so that a refused request leaves no timer behind.
-      const signal = armTimeLimit(id, request.signal, timeoutMs);
+      // Tracked last, so that a refused request leaves no timer behind.
+      const signal = track(id, request.signal, timeoutMs);
       return new Request(request, { signal, redirect });
     },
     async onResponse({ request, response, schemaPath, options, id }) {
@@ -214,7 +225,7 @@ function requestPolicyMiddleware(
             unsafe: !SAFE_METHODS.has(request.method),
           });
           if (response.status === 401 || response.status === 403) {
-            session.onRefused(failure, schemaPath);
+            session.onRefused(failure, schemaPath, inFlight.get(id)?.sender);
           }
           throw failure;
         }
