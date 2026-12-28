@@ -2,15 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiFailure, createApiClient, createQueryClient } from '../../api';
 import { settingsResponse } from '../../shared/testing/airportSettings';
-import { stubContractFetch } from '../../shared/testing/contract';
+import {
+  contractHandler,
+  offContractHandler,
+  receivedRequests,
+  server,
+} from '../../shared/testing/server';
 import { airportSettingsKeys, airportSettingsQuery } from './index';
 
 const { data: settings, meta } = settingsResponse;
 
 function queryFor(status: number, body: unknown) {
-  const fetch = stubContractFetch('/api/v1/airport-settings', 'get', status, body);
+  server.use(contractHandler('/api/v1/airport-settings', 'get', status, body));
   const session = { getCsrfToken: () => undefined, onRefused: vi.fn() };
-  return { fetch, query: airportSettingsQuery(createApiClient({ session, fetch })) };
+  return { query: airportSettingsQuery(createApiClient({ session })) };
 }
 
 afterEach(() => {
@@ -30,23 +35,23 @@ describe('airportSettingsQuery', () => {
 
   it('serves a second read from the cache for the reference-data fresh time', async () => {
     vi.useFakeTimers();
-    const { fetch, query } = queryFor(200, settingsResponse);
+    const { query } = queryFor(200, settingsResponse);
     const cache = createQueryClient();
 
     await cache.fetchQuery(query);
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
     await cache.fetchQuery(query);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(receivedRequests()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1);
     await cache.fetchQuery(query);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(receivedRequests()).toHaveLength(2);
   });
 
   it.each([null, {}])('fails as unexpected when a 200 answers %j', async (body) => {
-    const fetch = vi.fn(() => Promise.resolve(Response.json(body)));
+    server.use(offContractHandler('/api/v1/airport-settings', 'get', () => Response.json(body)));
     const session = { getCsrfToken: () => undefined, onRefused: vi.fn() };
-    const query = airportSettingsQuery(createApiClient({ session, fetch }));
+    const query = airportSettingsQuery(createApiClient({ session }));
 
     await expect(createQueryClient().fetchQuery({ ...query, retry: false })).rejects.toMatchObject({
       kind: 'unexpected',
@@ -55,7 +60,7 @@ describe('airportSettingsQuery', () => {
   });
 
   it('fails as not found, without retrying, when no settings are recorded', async () => {
-    const { fetch, query } = queryFor(404, {
+    const { query } = queryFor(404, {
       error: {
         status: 404,
         code: 'AIRPORT_SETTINGS_NOT_FOUND',
@@ -71,6 +76,6 @@ describe('airportSettingsQuery', () => {
 
     expect(failure).toBeInstanceOf(ApiFailure);
     expect(failure).toMatchObject({ kind: 'not-found', status: 404 });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(receivedRequests()).toHaveLength(1);
   });
 });
