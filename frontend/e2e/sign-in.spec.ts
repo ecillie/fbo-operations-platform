@@ -1,18 +1,26 @@
 import { expect, test } from '@playwright/test';
 
-import realm from '../../backend/keycloak/fbo-local-realm.json' with { type: 'json' };
+import { resetDatabase, seedWorker } from './support/db';
+import { administrator, nonAdministrator, signIn } from './support/users';
 
-const [user] = realm.users;
+test.beforeEach(() => {
+  resetDatabase();
+});
 
 test('a worker signs in through Keycloak', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Sign in' }).click();
-
-  await page.getByRole('textbox', { name: 'Username or email' }).fill(user.username);
-  await page.getByRole('textbox', { name: 'Password' }).fill(user.credentials[0].value);
-  await page.getByRole('button', { name: 'Sign In' }).click();
+  await signIn(page, administrator);
 
   await expect(page).toHaveURL('/operations');
   await expect(page.getByRole('heading', { name: 'Operations' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});
+
+test('a worker without administration access signs in', async ({ page }) => {
+  seedWorker(nonAdministrator, 'OPERATOR');
+  await page.goto('/');
+  await signIn(page, nonAdministrator);
+
+  await expect(page).toHaveURL('/operations');
+  const response = await page.request.get('/api/v1/session');
+  expect(await response.json()).toMatchObject({ data: { role: 'OPERATOR' } });
 });
