@@ -4,6 +4,7 @@ import type userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiFailure } from '../../api';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubContractFetch } from '../../shared/testing/contract';
 import { refusal, signedInRead, signedOutRead as signedOut } from '../../shared/testing/session';
@@ -17,7 +18,7 @@ const refusedSave = (code: string) =>
   stubContractFetch('/api/v1/airport-settings', 'put', 403, refusal(403, code));
 
 // Stands in for a page that saves: the placeholder pages send nothing yet.
-function Save() {
+function Save({ failures }: { failures: unknown[] }) {
   const { api } = useSession();
   const body = {
     icaoCode: 'KTEB',
@@ -26,11 +27,11 @@ function Save() {
     timezone: 'America/New_York',
     reason: 'Test save',
   };
-  return (
-    <button onClick={() => void api.PUT('/api/v1/airport-settings', { body }).catch(() => {})}>
-      Save
-    </button>
-  );
+  const send = () =>
+    void api
+      .PUT('/api/v1/airport-settings', { body })
+      .catch((error: unknown) => failures.push(error));
+  return <button onClick={send}>Save</button>;
 }
 
 // Stands in for a page with local state, and records what is cached when each worker's page renders.
@@ -53,16 +54,17 @@ async function renderApp(path = '/operations', capabilities: string[] = []) {
   const reads = signedInRead({ capabilities });
   const saves = refusedSave('CSRF_TOKEN_INVALID');
   const renders: [string, unknown][] = [];
+  const failures: unknown[] = [];
   const view = renderRoutes(splitFetch(reads, saves), path, {
     beside: (
       <>
-        <Save />
+        <Save failures={failures} />
         <Page renders={renders} />
       </>
     ),
   });
   await screen.findByRole('navigation', { name: 'Main' });
-  return { ...view, reads, saves, renders };
+  return { ...view, reads, saves, renders, failures };
 }
 
 const save = () => screen.getByRole('button', { name: 'Save' });
@@ -195,7 +197,7 @@ describe('a save refused for a stale CSRF token', () => {
     expect((saves.mock.calls[1][0] as Request).headers.get('X-CSRF-Token')).toBe(fresh);
   });
 
-  it('says nothing about other refusals', async () => {
+  it('reads the session again and shows no warning for another refusal', async () => {
     const { user, reads, saves } = await renderApp();
     saves.mockImplementation(refusedSave('ACCESS_DENIED'));
 
@@ -203,6 +205,28 @@ describe('a save refused for a stale CSRF token', () => {
     await waitFor(() => expect(saves).toHaveBeenCalledTimes(1));
     await settle();
 
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the session again and shows no warning for a 403 that is not JSON', async () => {
+    const { user, reads, saves, failures } = await renderApp();
+    // The contract stub only builds JSON answers, so this one is written by hand.
+    saves.mockImplementation(() =>
+      Promise.resolve(
+        new Response('<html>Forbidden</html>', {
+          status: 403,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+
+    await user.click(save());
+    await waitFor(() => expect(failures).toHaveLength(1));
+    await settle();
+
+    expect(failures[0]).toBeInstanceOf(ApiFailure);
+    expect(failures[0]).toMatchObject({ kind: 'forbidden', status: 403, code: undefined });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(reads).toHaveBeenCalledTimes(2);
   });
