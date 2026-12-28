@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => {
           '**/*.d.ts',
         ],
         reporter: ['text'],
+        // Total coverage across the included sources; the run fails below either floor.
+        thresholds: { lines: 80, branches: 75 },
       },
     },
   };
