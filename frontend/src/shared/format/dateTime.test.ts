@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { formatCalendarDate, formatInstant } from '../index';
+import { formatCalendarDate, formatDatedInstant, formatInstant } from '../index';
 
 const NEW_YORK = 'America/New_York';
 
@@ -55,6 +55,22 @@ describe('formatInstant', () => {
 
   it.each(['', 'Mars/Olympus_Mons', '+05:00', '-0500'])('rejects the time zone "%s"', (zone) => {
     expect(() => formatInstant('2026-08-09T14:03:27Z', zone)).toThrow(RangeError);
+  });
+});
+
+describe('formatDatedInstant', () => {
+  it('puts the airport date before the time', () => {
+    expect(formatDatedInstant('2026-08-10T02:03:27.123456Z', NEW_YORK)).toBe(
+      'Aug 9, 2026, 22:03 EDT / 02:03Z (+1 day)',
+    );
+  });
+
+  it.each([
+    ['2026-02-29T14:03:27Z', NEW_YORK],
+    ['2026-08-09T14:03:27Z', 'Mars/Olympus_Mons'],
+    ['2026-08-09T14:03:27Z', '+05:00'],
+  ])('rejects "%s" in "%s"', (utc, zone) => {
+    expect(() => formatDatedInstant(utc, zone)).toThrow(RangeError);
   });
 });
 

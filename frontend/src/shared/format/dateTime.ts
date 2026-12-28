@@ -54,6 +54,17 @@ export function formatInstant(utc: string, timeZone: string): string {
   return `${local} ${part('timeZoneName')} / ${zulu}Z${dayShift}`;
 }
 
+// formatInstant with its airport date, for a time that may be days old, such as
+// "Aug 9, 2026, 22:03 EDT / 02:03Z (+1 day)".
+export function formatDatedInstant(utc: string, timeZone: string): string {
+  // First, because it rejects input that Date and Intl would accept.
+  const time = formatInstant(utc, timeZone);
+  const date = new Intl.DateTimeFormat('en-US', { timeZone, dateStyle: 'medium' }).format(
+    new Date(utc),
+  );
+  return `${date}, ${time}`;
+}
+
 // A calendar date as that same day, such as "Aug 9, 2026", whatever zone the machine is in.
 export function formatCalendarDate(date: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(

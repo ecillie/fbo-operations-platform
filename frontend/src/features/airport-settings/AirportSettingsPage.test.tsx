@@ -79,6 +79,24 @@ const put = (status: number, body: unknown) =>
 const sent = (fetch: ReturnType<typeof server>['fetch']) =>
   fetch.mock.calls.map(([input]) => input as Request).filter(({ method }) => method === 'PUT');
 
+// Holds the next request until the returned function releases it and lets the page settle.
+function holdNext(fetch: ReturnType<typeof server>['fetch']) {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const respond = fetch.getMockImplementation()!;
+  fetch.mockImplementationOnce(async (input, init) => {
+    await held;
+    return respond(input, init);
+  });
+  return () =>
+    act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+}
+
 const nameInput = () => screen.getByRole('textbox', { name: /^Name/ });
 const button = (name: string) => screen.getByRole('button', { name });
 type User = ReturnType<typeof userEvent.setup>;
@@ -200,11 +218,11 @@ describe('AirportSettingsPage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: /ICAO code/ }), 'KSYN');
-    await user.type(nameInput(), 'Synthetic Field');
-    await user.type(screen.getByRole('combobox', { name: /Timezone/ }), 'New_Yo');
+    await typeInto(user, screen.getByRole('textbox', { name: /ICAO code/ }), 'KSYN');
+    await typeInto(user, nameInput(), 'Synthetic Field');
+    await typeInto(user, screen.getByRole('combobox', { name: /Timezone/ }), 'New_Yo');
     await user.click(screen.getByRole('option', { name: 'America/New_York' }));
-    await user.type(reason(), saveRequest.reason);
+    await typeInto(user, reason(), saveRequest.reason);
     await user.click(button('Save'));
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
@@ -422,30 +440,130 @@ describe('AirportSettingsPage', () => {
     expect(sent(fetch)).toHaveLength(1);
   });
 
-  it('does not let a save that answers after Cancel close a newer form', async () => {
-    const { fetch } = server(settings);
-    const { user } = show(fetch);
-    await openEdit(user);
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const respond = fetch.getMockImplementation()!;
-    fetch.mockImplementationOnce(async (input, init) => {
-      await held;
-      return respond(input, init);
-    });
+  it.each([
+    ['refused', failureBody(403, 'ACCESS_DENIED', false), 'alert', 'No.'],
+    ['uncertain', unavailable, 'status', 'The change may or may not have happened.'],
+  ] as const)(
+    'offers no Cancel while a save is in flight, and shows that it was %s',
+    async (_, refusal, role, message) => {
+      const { fetch } = server(settings, refusal);
+      const { user } = show(fetch);
+      await openEdit(user);
+      const release = holdNext(fetch);
 
+      await saveName(user, 'Sent Field');
+
+      expect(button('Cancel')).toBeDisabled();
+      await release();
+      await waitFor(() => expect(screen.getByRole(role)).toHaveTextContent(message));
+      expect(button('Cancel')).toBeEnabled();
+    },
+  );
+
+  it('does not let a save from a withdrawn form close a newer one', async () => {
+    const { fetch } = server(settings);
+    const { user, change } = show(fetch);
+    await openEdit(user);
+    const release = holdNext(fetch);
     await saveName(user, 'Sent Field');
-    await user.click(button('Cancel'));
+
+    change(reader);
+    change(writer);
     await openEdit(user);
     await typeInto(user, nameInput(), 'Typed Field');
-    await act(async () => {
-      release();
-      await new Promise((resolve) => setTimeout(resolve));
-    });
+    await release();
 
     expect(nameInput()).toHaveValue('Typed Field');
+  });
+
+  it('never opens the form when the write capability is withdrawn during the Edit read', async () => {
+    const { fetch } = server(settings);
+    const { user, change } = show(fetch);
+    await screen.findByText('KSYN');
+    const release = holdNext(fetch);
+    await user.click(button('Edit'));
+
+    change(reader);
+    await release();
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    change(writer);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Edit')).toBeEnabled();
+  });
+
+  it('keeps keyboard focus in the page as the form opens and closes', async () => {
+    const { fetch } = server();
+    const { user } = show(fetch);
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    const press = async (name: string) => {
+      (await screen.findByRole('button', { name })).focus();
+      await user.keyboard('{Enter}');
+    };
+
+    await press('Set up airport');
+    expect(screen.getByRole('textbox', { name: /ICAO code/ })).toHaveFocus();
+
+    await press('Cancel');
+    expect(heading()).toHaveFocus();
+
+    await press('Set up airport');
+    await typeInto(user, screen.getByRole('textbox', { name: /ICAO code/ }), 'KSYN');
+    await typeInto(user, nameInput(), 'Synthetic Field');
+    await typeInto(user, screen.getByRole('combobox', { name: /Timezone/ }), 'New_Yo');
+    await user.click(screen.getByRole('option', { name: 'America/New_York' }));
+    await typeInto(user, reason(), 'First setup.');
+    await press('Save');
+    await waitFor(() => expect(heading()).toHaveFocus());
+
+    await press('Edit');
+    await waitFor(() => expect(nameInput()).toHaveFocus());
+  });
+
+  it.each([
+    ['a conflict', failureBody(409, 'CONCURRENT_MODIFICATION', false), 'was not saved'],
+    ['an unknown outcome', unavailable, 'may or may not have happened'],
+  ])('moves focus to the message after %s', async (_, refusal, message) => {
+    const { fetch } = server(settings, refusal);
+    const { user } = show(fetch);
+    await openEdit(user);
+
+    await saveName(user, 'Typed Field');
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(message));
+    expect(document.activeElement).toContainElement(screen.getByRole('status'));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('keeps focus in the page when a conflict is reloaded', async () => {
+    const { fetch } = server(settings, failureBody(409, 'CONCURRENT_MODIFICATION', false));
+    const { user } = show(fetch);
+    await openEdit(user);
+    await saveName(user, 'Typed Field');
+
+    (await screen.findByRole('button', { name: 'Reload' })).focus();
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('shows settings saved with a timezone the browser does not know, in UTC', async () => {
+    const stored = { ...settings, timezone: 'Mars/Olympus_Mons' };
+    const fetch = answer(200, { data: stored, meta });
+    const { user, cache } = show(fetch);
+
+    await screen.findByText('KSYN');
+    expect(valueOf('Timezone')).toHaveTextContent('Mars/Olympus_Mons');
+    expect(valueOf('Last updated')).toHaveTextContent(/ UTC \/ \d{2}:\d{2}Z$/);
+
+    fetch.mockImplementationOnce(answer(503, unavailable));
+    await act(() => cache.refetchQueries());
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(/Last updated \d{2}:\d{2} UTC/),
+    );
+
+    await openEdit(user);
+    expect(screen.getByRole('combobox', { name: /Timezone/ })).toHaveValue('Mars/Olympus_Mons');
   });
 
   it('closes the form for good when the write capability is withdrawn', async () => {

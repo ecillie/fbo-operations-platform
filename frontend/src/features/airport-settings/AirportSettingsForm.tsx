@@ -107,12 +107,14 @@ export function AirportSettingsForm({
       <ErrorSummary errors={errors} attempt={attempt + failedChecks} />
       <FormField
         {...textProps('icaoCode')}
+        // Opening the form removes the control that had focus. This is the first editable field.
+        autoFocus={!saved}
         label="ICAO code"
         required
         helperText={saved ? 'Fixed when the airport was set up.' : '4 letters or digits.'}
         slotProps={{ htmlInput: { readOnly: Boolean(saved) } }}
       />
-      <FormField {...textProps('name')} label="Name" required />
+      <FormField {...textProps('name')} label="Name" autoFocus={Boolean(saved)} required />
       <FormField {...textProps('iataCode')} label="IATA code" helperText="Optional." />
       <Autocomplete
         id={fieldId('timezone')}
@@ -135,7 +137,8 @@ export function AirportSettingsForm({
         <Button type="submit" variant="contained" loading={pending}>
           Save
         </Button>
-        <Button color="inherit" onClick={onCancel}>
+        {/* Cancelling a save in flight would hide its refusal. */}
+        <Button color="inherit" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
       </Box>
