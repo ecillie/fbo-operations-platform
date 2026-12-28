@@ -1,7 +1,9 @@
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { type ApiClient, ApiFailure, type Schemas } from '../../api';
 import {
@@ -13,25 +15,76 @@ import {
   UnavailableState,
   useCan,
 } from '../../shared';
+import { FilledAfterMount } from '../../shared/states/States';
+import { AirportSettingsForm } from './AirportSettingsForm';
+import { updateAirportSettingsMutation } from './mutations';
 import { airportSettingsQuery } from './queries';
 
-export function AirportSettingsPage({
-  client,
-  onEdit,
-  onSetUp,
-}: {
-  client: ApiClient;
-  onEdit?: () => void;
-  onSetUp?: () => void;
-}) {
+export function AirportSettingsPage({ client }: { client: ApiClient }) {
   const canWrite = useCan()('ADMINISTRATION_WRITE');
   const { data, dataUpdatedAt, error, isPending, refetch } = useQuery(airportSettingsQuery(client));
+  const save = useMutation(updateAirportSettingsMutation(client, useQueryClient()));
+  // Set while the form is open, without settings on first setup.
+  const [form, setForm] = useState<{ settings?: Schemas['AirportSettings'] }>();
+  const [rereading, setRereading] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  // Dropped, not only hidden, so typed values do not come back if the capability does.
+  if (form && !canWrite) {
+    setForm(undefined);
+  }
+
+  function open(settings?: Schemas['AirportSettings']) {
+    // Detaches an earlier save still in flight, which would otherwise close this form.
+    save.reset();
+    setSaved(false);
+    setForm({ settings });
+  }
+
+  async function edit() {
+    setSaved(false);
+    setRereading(true);
+    const latest = await refetch();
+    setRereading(false);
+    // After a failed read the view stays, with the warning that it may be out of date.
+    if (latest.isSuccess) {
+      open(latest.data);
+    }
+  }
+
+  function submit(body: Schemas['AirportSettingsRequest']) {
+    save.mutate(body, {
+      onSuccess: () => {
+        setForm(undefined);
+        setSaved(true);
+      },
+    });
+  }
 
   function content() {
+    // Ahead of the read's states: a later read must not take the form, and what was typed, away.
+    if (form) {
+      return (
+        <AirportSettingsForm
+          settings={form.settings}
+          onSubmit={submit}
+          onCancel={() => setForm(undefined)}
+          pending={save.isPending}
+        />
+      );
+    }
     // Settings already read stay on screen if a later refetch fails.
     if (data) {
       return (
         <>
+          {saved && (
+            // The live region holds only the message, as in the shared outcome states.
+            <Alert role="none" severity="success" sx={{ mb: 2 }}>
+              <div role="status">
+                <FilledAfterMount>Saved</FilledAfterMount>
+              </div>
+            </Alert>
+          )}
           {error && (
             <Box sx={{ mb: 2 }}>
               <StaleDataState
@@ -54,7 +107,7 @@ export function AirportSettingsPage({
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
           <EmptyState message="No airport is set up yet." />
           {canWrite && (
-            <Button variant="contained" onClick={onSetUp}>
+            <Button variant="contained" onClick={() => open()}>
               Set up airport
             </Button>
           )}
@@ -74,9 +127,10 @@ export function AirportSettingsPage({
     <PageLayout
       title="Airport settings"
       actions={
+        !form &&
         data &&
         canWrite && (
-          <Button variant="contained" onClick={onEdit}>
+          <Button variant="contained" loading={rereading} onClick={() => void edit()}>
             Edit
           </Button>
         )

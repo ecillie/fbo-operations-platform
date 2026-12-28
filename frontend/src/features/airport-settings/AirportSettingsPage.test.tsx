@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createApiClient, createQueryClient } from '../../api';
-import { CapabilitiesProvider, type Capability } from '../../shared';
-import { settingsResponse } from '../../shared/testing/airportSettings';
+import { AppTheme, CapabilitiesProvider, type Capability } from '../../shared';
+import { saveRequest, settingsResponse } from '../../shared/testing/airportSettings';
 import { findAxeViolations } from '../../shared/testing/axe';
 import { stubContractFetch } from '../../shared/testing/contract';
 import { renderThemed } from '../../shared/testing/render';
@@ -24,23 +24,82 @@ const failureBody = (status: number, code: string, retryable: boolean) => ({
 const notConfigured = failureBody(404, 'AIRPORT_SETTINGS_NOT_FOUND', false);
 const unavailable = failureBody(503, 'DATABASE_UNAVAILABLE', true);
 
-function show(
-  fetch: typeof globalThis.fetch,
-  capabilities = writer,
-  callbacks: { onEdit?: () => void; onSetUp?: () => void } = {},
-) {
-  const session = { getCsrfToken: () => undefined, onRefused: vi.fn() };
+function show(fetch: typeof globalThis.fetch, capabilities = writer) {
+  const session = { getCsrfToken: () => 'a'.repeat(64), onRefused: vi.fn() };
   const cache = createQueryClient();
   // The retry rules have their own tests; here a failure should show at once.
   cache.setDefaultOptions({ queries: { retry: false } });
-  const view = renderThemed(
+  const client = createApiClient({ session, fetch });
+  const page = (held: Capability[]) => (
     <QueryClientProvider client={cache}>
-      <CapabilitiesProvider capabilities={capabilities}>
-        <AirportSettingsPage client={createApiClient({ session, fetch })} {...callbacks} />
+      <CapabilitiesProvider capabilities={held}>
+        <AirportSettingsPage client={client} />
       </CapabilitiesProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { ...view, cache };
+  const view = renderThemed(page(capabilities));
+  const change = (held: Capability[]) =>
+    view.rerender(
+      <AppTheme>
+        <main>{page(held)}</main>
+      </AppTheme>,
+    );
+  return { ...view, cache, change, user: userEvent.setup() };
+}
+
+/** An API that keeps what is saved, or refuses every save when `refusal` is given. */
+function server(initial?: typeof settings, refusal?: ReturnType<typeof failureBody>) {
+  let stored = initial;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const request = input as Request;
+    if (request.method === 'GET') {
+      return stored
+        ? answer(200, { data: stored, meta })(input, init)
+        : answer(404, notConfigured)(input, init);
+    }
+    if (refusal) {
+      return put(refusal.error.status, refusal)(input, init);
+    }
+    const { icaoCode, name, iataCode, timezone } = (await request.clone().json()) as Omit<
+      typeof saveRequest,
+      'iataCode'
+    > & { iataCode: string | null };
+    stored = { ...settings, ...stored, icaoCode, name, iataCode, timezone } as typeof settings;
+    return put(200, { data: stored, meta })(input, init);
+  });
+  const change = (values: Partial<typeof settings>) => {
+    stored = { ...settings, ...stored, ...values };
+  };
+  return { fetch, change };
+}
+
+const put = (status: number, body: unknown) =>
+  stubContractFetch('/api/v1/airport-settings', 'put', status, body);
+
+const sent = (fetch: ReturnType<typeof server>['fetch']) =>
+  fetch.mock.calls.map(([input]) => input as Request).filter(({ method }) => method === 'PUT');
+
+const nameInput = () => screen.getByRole('textbox', { name: /^Name/ });
+const button = (name: string) => screen.getByRole('button', { name });
+type User = ReturnType<typeof userEvent.setup>;
+
+async function openEdit(user: User) {
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+  await screen.findByRole('textbox', { name: /^Name/ });
+}
+
+async function typeInto(user: User, input: HTMLElement, value: string) {
+  await user.clear(input);
+  await user.click(input);
+  await user.paste(value);
+}
+
+const reason = () => screen.getByRole('textbox', { name: /Reason for the change/ });
+
+async function saveName(user: User, name: string) {
+  await typeInto(user, nameInput(), name);
+  await typeInto(user, reason(), 'Renamed.');
+  await user.click(button('Save'));
 }
 
 // The value shown beside a label in the description list.
@@ -73,32 +132,12 @@ describe('AirportSettingsPage', () => {
     expect(valueOf('IATA code')).toHaveTextContent('None');
   });
 
-  it('offers Edit to a worker who can write', async () => {
-    const onEdit = vi.fn();
-    show(answer(200, settingsResponse), writer, { onEdit });
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-
-    expect(onEdit).toHaveBeenCalledOnce();
-  });
-
   it('shows the settings without any control to a worker who cannot write', async () => {
     show(answer(200, settingsResponse), reader);
 
     await screen.findByText('KSYN');
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('offers setup to a worker who can write when nothing is configured', async () => {
-    const onSetUp = vi.fn();
-    show(answer(404, notConfigured), writer, { onSetUp });
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Set up airport' }));
-
-    expect(onSetUp).toHaveBeenCalledOnce();
-    expect(screen.getByText('No airport is set up yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
   it('offers no setup to a worker who cannot write', async () => {
@@ -153,5 +192,177 @@ describe('AirportSettingsPage', () => {
 
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect(valueOf('ICAO code')).toHaveTextContent('KSYN');
+  });
+
+  it('sets up the airport and shows the saved values as Saved', async () => {
+    const { fetch } = server();
+    const { user, unmount } = show(fetch);
+
+    await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: /ICAO code/ }), 'KSYN');
+    await user.type(nameInput(), 'Synthetic Field');
+    await user.type(screen.getByRole('combobox', { name: /Timezone/ }), 'New_Yo');
+    await user.click(screen.getByRole('option', { name: 'America/New_York' }));
+    await user.type(reason(), saveRequest.reason);
+    await user.click(button('Save'));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(valueOf('Name')).toHaveTextContent('Synthetic Field');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    await expect(sent(fetch)[0].json()).resolves.toEqual(saveRequest);
+
+    unmount();
+    show(fetch);
+    expect(await screen.findByText('KSYN')).toBeInTheDocument();
+    expect(valueOf('Name')).toHaveTextContent('Synthetic Field');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('saves an edit, and clears Saved when the form is opened again', async () => {
+    const { fetch } = server(settings);
+    const { user, unmount } = show(fetch);
+
+    await openEdit(user);
+    await saveName(user, 'Renamed Field');
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(valueOf('Name')).toHaveTextContent('Renamed Field');
+    await openEdit(user);
+    expect(nameInput()).toHaveValue('Renamed Field');
+    await user.click(button('Cancel'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    unmount();
+    show(fetch);
+    expect(await screen.findByText('Renamed Field')).toBeInTheDocument();
+  });
+
+  it('reads the latest values before Edit opens the form', async () => {
+    const api = server(settings);
+    const { user } = show(api.fetch);
+    await screen.findByText('KSYN');
+    api.change({ name: 'Changed Elsewhere' });
+
+    await openEdit(user);
+
+    expect(nameInput()).toHaveValue('Changed Elsewhere');
+  });
+
+  it('keeps the read view and warns when the read for Edit fails', async () => {
+    const { fetch } = server(settings);
+    const { user } = show(fetch);
+    await screen.findByText('KSYN');
+    fetch.mockImplementationOnce(answer(503, unavailable));
+
+    await user.click(button('Edit'));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('This data may be out of date.'),
+    );
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Edit')).toBeEnabled();
+  });
+
+  it('keeps typed values through a background refresh', async () => {
+    const api = server(settings);
+    const { user, cache } = show(api.fetch);
+    await openEdit(user);
+    await typeInto(user, nameInput(), 'Typed Field');
+    api.change({ name: 'Changed Elsewhere' });
+
+    await act(() => cache.refetchQueries());
+
+    expect(nameInput()).toHaveValue('Typed Field');
+  });
+
+  it('keeps a first setup through a background refresh', async () => {
+    const { fetch } = server();
+    const { user, cache } = show(fetch);
+    await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
+    await user.type(nameInput(), 'Typed Field');
+    fetch.mockImplementationOnce(() => new Promise<Response>(() => {}));
+
+    // With nothing read yet, TanStack Query goes back to pending while it reads again.
+    act(() => void cache.refetchQueries());
+
+    await waitFor(() => expect(cache.isFetching()).toBe(1));
+    expect(nameInput()).toHaveValue('Typed Field');
+  });
+
+  it('discards typed values on Cancel and when the page is left', async () => {
+    const { fetch } = server(settings);
+    const { user, unmount } = show(fetch);
+    await openEdit(user);
+    await typeInto(user, nameInput(), 'Typed Field');
+
+    await user.click(button('Cancel'));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(valueOf('Name')).toHaveTextContent('Synthetic Field');
+    await openEdit(user);
+    expect(nameInput()).toHaveValue('Synthetic Field');
+
+    await typeInto(user, nameInput(), 'Typed Field');
+    unmount();
+    const again = show(fetch);
+    await openEdit(again.user);
+    expect(nameInput()).toHaveValue('Synthetic Field');
+    expect(sent(fetch)).toHaveLength(0);
+  });
+
+  it('leaves the form open with its values when a save fails', async () => {
+    const { fetch } = server(settings, failureBody(409, 'ADMINISTRATION_CONFLICT', false));
+    const { user } = show(fetch);
+    await openEdit(user);
+
+    await saveName(user, 'Typed Field');
+
+    await waitFor(() => expect(sent(fetch)).toHaveLength(1));
+    await waitFor(() => expect(button('Save')).toBeEnabled());
+    expect(nameInput()).toHaveValue('Typed Field');
+    expect(reason()).toHaveValue('Renamed.');
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
+
+  it('does not let a save that answers after Cancel close a newer form', async () => {
+    const { fetch } = server(settings);
+    const { user } = show(fetch);
+    await openEdit(user);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const respond = fetch.getMockImplementation()!;
+    fetch.mockImplementationOnce(async (input, init) => {
+      await held;
+      return respond(input, init);
+    });
+
+    await saveName(user, 'Sent Field');
+    await user.click(button('Cancel'));
+    await openEdit(user);
+    await typeInto(user, nameInput(), 'Typed Field');
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+
+    expect(nameInput()).toHaveValue('Typed Field');
+  });
+
+  it('closes the form for good when the write capability is withdrawn', async () => {
+    const { fetch } = server(settings);
+    const { user, change } = show(fetch);
+    await openEdit(user);
+    await typeInto(user, nameInput(), 'Typed Field');
+
+    change(reader);
+
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    change(writer);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Edit')).toBeInTheDocument();
   });
 });
