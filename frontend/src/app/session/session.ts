@@ -86,7 +86,7 @@ export function createSessionApiClient(
   return api;
 }
 
-async function readSession(api: ApiClient, signal: AbortSignal) {
+async function readSession(api: ApiClient, signal?: AbortSignal) {
   try {
     const result = await api.GET('/api/v1/session', { signal });
     return unwrapEnvelope(result, { unsafe: false });
@@ -96,6 +96,14 @@ async function readSession(api: ApiClient, signal: AbortSignal) {
     }
     throw error;
   }
+}
+
+/**
+ * Reads the session outside the query cache, so that refreshSession cannot cancel the read. A
+ * rotated cookie is refused too, so `null` is answered only when a second read also finds nothing.
+ */
+export async function confirmSession(api: ApiClient) {
+  return (await readSession(api)) ?? readSession(api);
 }
 
 export function sessionQuery(api: ApiClient, queryClient: QueryClient) {

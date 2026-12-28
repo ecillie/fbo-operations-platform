@@ -121,6 +121,34 @@ describe('a confirmed sign-out', () => {
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
   });
 
+  it('on 401 stays confirmed when the window regains focus during the confirming read', async () => {
+    const { user, reads } = await renderApp({ logout: alreadySignedOut() });
+    const gone = sessionGone();
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    reads.mockClear();
+    reads.mockImplementation(async (input, init) => {
+      await held;
+      return gone(input, init);
+    });
+
+    await user.click(signOutButton());
+    // The refusal's own re-read, then the one that confirms the sign-out.
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(/sign out did not work/i)).not.toBeInTheDocument();
+    act(() => answer());
+
+    await signedOutHeading();
+    expect(screen.queryByText(/sign out did not work/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/session ended/i)).not.toBeInTheDocument();
+  });
+
   it('does not say "session ended" when a read finds no session before the answer', async () => {
     const { user, queryClient, reads, logouts } = await renderApp();
     let answer = () => {};

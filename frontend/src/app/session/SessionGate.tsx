@@ -8,6 +8,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { ApiFailure, type Schemas } from '../../api';
 import { LoadingState, PageHeading, UnavailableState } from '../../shared';
 import {
+  confirmSession,
   createSessionApiClient,
   refreshSession,
   SessionContext,
@@ -96,9 +97,10 @@ function useSessionState() {
         if (!(error instanceof ApiFailure && error.kind === 'unauthenticated')) {
           throw error;
         }
-        // A rotated cookie is refused too, so only a read can say the session is gone.
-        await refreshSession(queryClient);
-        if (queryClient.getQueryData(sessionQueryKey)) {
+        // A rotated cookie is refused too, so only a read can say the session is gone. A read
+        // that fails does not say it.
+        const session = await confirmSession(api).catch(() => undefined);
+        if (session !== null) {
           throw error;
         }
       });
