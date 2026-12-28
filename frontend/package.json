@@ -49,6 +49,7 @@
     "eslint-plugin-boundaries": "7.4.5",
     "eslint-plugin-react-hooks": "7.1.1",
     "jsdom": "31.3.0",
+    "msw": "3.0.13",
     "openapi-typescript": "7.13.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
