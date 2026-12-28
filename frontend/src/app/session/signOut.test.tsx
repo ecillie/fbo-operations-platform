@@ -3,30 +3,46 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { createQueryClient } from '../../api';
 import { findAxeViolations } from '../../shared/testing/axe';
-import { stubContractFetch } from '../../shared/testing/contract';
+import { contractResponse } from '../../shared/testing/contract';
 import {
-  csrfToken,
-  refusal,
-  signedInRead,
-  signedOutRead as sessionGone,
-} from '../../shared/testing/session';
-import { renderRoutes, splitFetch } from '../testing/renderApp';
+  contractHandler,
+  networkFailureHandler,
+  offContractHandler,
+  receivedRequests,
+  server,
+} from '../../shared/testing/server';
+import { csrfToken, refusal, requestId, sessionData } from '../../shared/testing/session';
+import { renderServedRoutes } from '../testing/renderApp';
 
-const confirmed = () => stubContractFetch('/auth/logout', 'post', 204);
+const sessionPath = '/api/v1/session';
+const logoutPath = '/auth/logout';
+
+const signedInBody = {
+  data: { ...sessionData, role: 'FUEL_MANAGER', capabilities: ['OPERATIONS_READ'] },
+  meta: { requestId, timestamp: '2026-08-09T14:18:02.511Z' },
+};
+const sessionGone = () =>
+  contractHandler(sessionPath, 'get', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
+
+const confirmed = () => contractHandler(logoutPath, 'post', 204);
 const alreadySignedOut = () =>
-  stubContractFetch('/auth/logout', 'post', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
+  contractHandler(logoutPath, 'post', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
 const refused = (status: 403 | 500, code: string) =>
-  stubContractFetch('/auth/logout', 'post', status, refusal(status, code));
+  contractHandler(logoutPath, 'post', status, refusal(status, code));
 
-/** The app, answering session reads and the logout from two separate stubs. */
+const requestsBy = (method: 'GET' | 'POST') =>
+  receivedRequests().filter((request) => request.method === method);
+const reads = () => requestsBy('GET');
+const logouts = () => requestsBy('POST');
+
+/** The app, answering session reads and the logout from two separate handlers. */
 async function renderApp({ width = 1280, logout = confirmed() } = {}) {
-  const reads = signedInRead({ role: 'FUEL_MANAGER', capabilities: ['OPERATIONS_READ'] });
-  const logouts = logout;
-  const view = renderRoutes(splitFetch(reads, logouts), '/operations?tab=open', { width });
+  server.use(contractHandler(sessionPath, 'get', 200, signedInBody), logout);
+  const view = renderServedRoutes('/operations?tab=open', { width });
   await screen.findByRole('navigation', { name: 'Main' });
   const cache = view.pagesCache();
   cache.setQueryData(['customers'], ['cached']);
-  return { ...view, cache, reads, logouts };
+  return { ...view, cache };
 }
 
 const signOutButton = () => screen.getByRole('button', { name: 'Sign out' });
@@ -52,10 +68,11 @@ describe('a confirmed sign-out', () => {
     ['204', confirmed],
     ['401', alreadySignedOut],
   ])('on %s clears the session and cached data', async (status, logout) => {
-    const { user, router, queryClient, pagesCache, cache, reads, logouts, baseElement } =
-      await renderApp({ logout: logout() });
+    const { user, router, queryClient, pagesCache, cache, baseElement } = await renderApp({
+      logout: logout(),
+    });
     if (status === '401') {
-      reads.mockImplementation(sessionGone());
+      server.use(sessionGone());
     }
 
     await user.click(signOutButton());
@@ -71,30 +88,33 @@ describe('a confirmed sign-out', () => {
     expect(cache.getMutationCache().getAll()).toEqual([]);
     expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
     expect(queryClient.getQueryData(['session'])).toBeNull();
-    expect((logouts.mock.calls[0][0] as Request).headers.get('X-CSRF-Token')).toBe(csrfToken);
+    expect(logouts()[0].headers.get('X-CSRF-Token')).toBe(csrfToken);
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
   });
 
   it('on 401 stays confirmed when the window regains focus during the confirming read', async () => {
-    const { user, reads } = await renderApp({ logout: alreadySignedOut() });
-    const gone = sessionGone();
+    const { user } = await renderApp({ logout: alreadySignedOut() });
+    const gone = contractResponse(sessionPath, 'get', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
     let answer = () => {};
     const held = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    reads.mockClear();
-    reads.mockImplementation(async (input, init) => {
-      await held;
-      return gone(input, init);
-    });
+    const readsBefore = reads().length;
+    // Written by hand to decide when the answer comes; the answer itself follows the contract.
+    server.use(
+      offContractHandler(sessionPath, 'get', async () => {
+        await held;
+        return gone();
+      }),
+    );
 
     await user.click(signOutButton());
     // The refusal's own re-read, then the one that confirms the sign-out.
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(reads()).toHaveLength(readsBefore + 2));
     act(() => {
       window.dispatchEvent(new Event('visibilitychange'));
     });
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(reads()).toHaveLength(readsBefore + 3));
     expect(screen.queryByText(/sign out did not work/i)).not.toBeInTheDocument();
     act(() => answer());
 
@@ -104,15 +124,21 @@ describe('a confirmed sign-out', () => {
   });
 
   it('does not say "session ended" when a read finds no session before the answer', async () => {
-    const { user, queryClient, reads, logouts } = await renderApp();
+    const { user, queryClient } = await renderApp();
+    const loggedOut = contractResponse(logoutPath, 'post', 204);
     let answer = () => {};
-    logouts.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answer = () => resolve(new Response(null, { status: 204 }));
-        }),
+    // Written by hand to decide when the answer comes; the answer itself follows the contract.
+    server.use(
+      offContractHandler(
+        logoutPath,
+        'post',
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = () => resolve(loggedOut());
+          }),
+      ),
+      sessionGone(),
     );
-    reads.mockImplementation(sessionGone());
 
     await user.click(signOutButton());
     await act(() => queryClient.refetchQueries({ queryKey: ['session'] }));
@@ -136,35 +162,30 @@ describe('a sign-out the server does not confirm', () => {
   }
 
   it.each([
-    ['network loss', () => vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')))],
+    ['network loss', () => networkFailureHandler(logoutPath, 'post')],
     ['403 origin', () => refused(403, 'CSRF_ORIGIN_DENIED')],
     ['403 token', () => refused(403, 'CSRF_TOKEN_INVALID')],
     ['500', () => refused(500, 'INTERNAL_ERROR')],
     ['401 with the session still there', alreadySignedOut],
   ])('stays signed in after %s, and retries', async (_name, logout) => {
-    const { user, cache, logouts, baseElement } = await renderApp({ logout: logout() });
+    const { user, cache, baseElement } = await renderApp({ logout: logout() });
 
     await user.click(signOutButton());
 
     await expectStillSignedIn(cache);
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
 
-    logouts.mockImplementation(confirmed());
+    server.use(confirmed());
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     await signedOutHeading();
-    expect(logouts).toHaveBeenCalledTimes(2);
+    expect(logouts()).toHaveLength(2);
   });
 
   it('stays signed in when no answer comes in time', async () => {
-    const { cache, logouts } = await renderApp();
-    logouts.mockImplementation(
-      (input) =>
-        new Promise((_resolve, reject) => {
-          const { signal } = input as Request;
-          signal.addEventListener('abort', () => reject(signal.reason as Error));
-        }),
-    );
+    const { cache } = await renderApp();
+    // No answer at all, so only the client's own time limit can end the request.
+    server.use(offContractHandler(logoutPath, 'post', () => new Promise<Response>(() => {})));
     vi.useFakeTimers();
 
     fireEvent.click(signOutButton());
