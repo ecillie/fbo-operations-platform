@@ -63,7 +63,7 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
 | Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form, MSW, MUI X Data Grid, and Playwright arrive with the issues that first need them. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form and MUI X Data Grid arrive with the issues that first need them. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
