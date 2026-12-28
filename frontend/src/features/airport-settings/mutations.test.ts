@@ -12,7 +12,7 @@ const csrfToken = 'a'.repeat(64);
 
 function setUp(status = 200, body: unknown = settingsResponse, alsoRefetch?: string[][]) {
   const fetch = stubContractFetch('/api/v1/airport-settings', 'put', status, body);
-  const session = { getCsrfToken: () => csrfToken, onUnauthorized: vi.fn() };
+  const session = { getCsrfToken: () => csrfToken, onRefused: vi.fn() };
   const cache = createQueryClient();
   const options = updateAirportSettingsMutation(createApiClient({ session, fetch }), cache, {
     alsoRefetch,
@@ -94,7 +94,7 @@ describe('updateAirportSettingsMutation', () => {
     'fails as an unknown outcome and invalidates the settings when a 200 answers %j',
     async (body) => {
       const fetch = vi.fn(() => Promise.resolve(Response.json(body)));
-      const session = { getCsrfToken: () => csrfToken, onUnauthorized: vi.fn() };
+      const session = { getCsrfToken: () => csrfToken, onRefused: vi.fn() };
       const cache = createQueryClient();
       const options = updateAirportSettingsMutation(createApiClient({ session, fetch }), cache);
       cache.setQueryData(airportSettingsKeys.detail(), previous);

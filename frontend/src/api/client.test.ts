@@ -21,7 +21,7 @@ function clientFor(
 ) {
   const session = {
     getCsrfToken: vi.fn<SessionProvider['getCsrfToken']>(() => token),
-    onUnauthorized: vi.fn<SessionProvider['onUnauthorized']>(),
+    onRefused: vi.fn<SessionProvider['onRefused']>(),
   };
   return { client: createApiClient({ session, fetch, timeoutMs }), session };
 }
@@ -90,7 +90,7 @@ describe('createApiClient', () => {
 
   it.each([undefined, ''])('sends nothing unsafe when the token is %j', async (token) => {
     const fetch = stubSave();
-    const session = { getCsrfToken: () => token, onUnauthorized: vi.fn() };
+    const session = { getCsrfToken: () => token, onRefused: vi.fn() };
     const client = createApiClient({ session, fetch });
 
     const failure = await client
@@ -106,34 +106,42 @@ describe('createApiClient', () => {
     error: { status, code, message: `Refused with ${code}.`, retryable: false, ...meta },
   });
 
-  it('reports a 401 to the provider and still throws the failure', async () => {
+  it.each([
+    [401, 'AUTHENTICATION_REQUIRED', 'unauthenticated'],
+    [403, 'CAPABILITY_REQUIRED', 'forbidden'],
+  ] as const)(
+    'reports a %i to the provider and throws the same failure',
+    async (status, code, kind) => {
+      const fetch = stubContractFetch(
+        '/api/v1/airport-settings',
+        'get',
+        status,
+        refusal(status, code),
+      );
+      const { client, session } = clientFor(fetch);
+
+      const failure = await client.GET('/api/v1/airport-settings').catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(ApiFailure);
+      expect(failure).toMatchObject({ kind, status, code });
+      expect(session.onRefused).toHaveBeenCalledExactlyOnceWith(
+        failure,
+        '/api/v1/airport-settings',
+      );
+    },
+  );
+
+  it('throws other failures without reporting them as a refusal', async () => {
     const fetch = stubContractFetch(
       '/api/v1/airport-settings',
       'get',
-      401,
-      refusal(401, 'AUTHENTICATION_REQUIRED'),
-    );
-    const { client, session } = clientFor(fetch);
-
-    await expect(client.GET('/api/v1/airport-settings')).rejects.toMatchObject({
-      name: 'ApiFailure',
-      kind: 'unauthenticated',
-      code: 'AUTHENTICATION_REQUIRED',
-    });
-    expect(session.onUnauthorized).toHaveBeenCalledOnce();
-  });
-
-  it('throws other refusals without reporting them as a lost session', async () => {
-    const fetch = stubContractFetch(
-      '/api/v1/airport-settings',
-      'get',
-      403,
-      refusal(403, 'CAPABILITY_REQUIRED'),
+      404,
+      refusal(404, 'RESOURCE_NOT_FOUND'),
     );
     const { client, session } = clientFor(fetch);
 
     await expect(client.GET('/api/v1/airport-settings')).rejects.toBeInstanceOf(ApiFailure);
-    expect(session.onUnauthorized).not.toHaveBeenCalled();
+    expect(session.onRefused).not.toHaveBeenCalled();
   });
 });
 

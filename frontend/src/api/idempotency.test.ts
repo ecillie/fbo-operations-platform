@@ -39,7 +39,7 @@ interface TestPaths {
 // The key rule of docs/api-contract.md.
 const keyPattern = /^[A-Za-z0-9._:-]{16,128}$/;
 
-const session = { getCsrfToken: () => 'csrf-token', onUnauthorized: vi.fn() };
+const session = { getCsrfToken: () => 'csrf-token', onRefused: vi.fn() };
 
 const answer = () => Promise.resolve(Response.json({ note: 'done' }, { status: 201 }));
 const lose = () => Promise.reject(new TypeError('Failed to fetch'));

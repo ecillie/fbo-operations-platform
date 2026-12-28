@@ -121,7 +121,7 @@ Any other reason shows the plain screen.
 
 ### A lost session and a stale CSRF token
 
-When a page that was signed in finds no session, it goes to the sign-in screen with "Your session ended. Sign in again to continue." and keeps the current route as `returnTo`. Cached queries and mutations other than the session are removed. Expired, revoked, and inactive sessions look the same.
+When a page that was signed in finds no session, it goes to the sign-in screen with "Your session ended. Sign in again to continue." and keeps the current route as `returnTo`. Cached queries and mutations other than the session are removed. Expired, revoked, and inactive sessions look the same. They are removed too when the page goes straight from one signed-in worker to another.
 
 A save refused with 403 `CSRF_TOKEN_INVALID` is not sent again. The session is read again for a new token, and then, if the worker is still signed in, a warning says "Your change was not saved. Try again."
 
@@ -157,9 +157,9 @@ No feature page calls the API yet; the app itself calls it to read the session a
 The session owner passes a `SessionProvider` as `createApiClient({ session })`:
 
 - `getCsrfToken()` is read for every unsafe request (any method but `GET`, `HEAD`, `OPTIONS`, or `TRACE`) and sent as `X-CSRF-Token`. Without a token the request is not sent and fails with `csrf-token-missing`.
-- `onUnauthorized()` is the 401 reaction. It is called on every 401 response, before the failure is thrown. The app leaves it empty.
+- `onRefused(failure, schemaPath)` is the 401 and 403 reaction. It is called on every such response with the `ApiFailure` and the contract path of the request, just before the failure is thrown, and it is not awaited.
 
-A session [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf) affects both. A parallel request still holding the old cookie gets a 401, so the app reads `GET /api/v1/session` again before treating the session as lost. `createSessionApiClient` does this with a middleware that also covers 403; see [Sign-in and session](#sign-in-and-session).
+A session [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf) affects both. A parallel request still holding the old cookie gets a 401, so the app reads `GET /api/v1/session` again before treating the session as lost. `createSessionApiClient` does this in `onRefused`, for 403 too; see [Sign-in and session](#sign-in-and-session).
 
 Requests go only to the app's own origin: one whose `baseUrl` names another is not sent and fails with `foreign-origin`. A write does not follow a redirect, so a redirect answer fails as `unknown-outcome`.
 

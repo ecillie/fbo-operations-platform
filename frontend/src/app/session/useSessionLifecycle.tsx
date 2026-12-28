@@ -30,11 +30,11 @@ export function useSessionApiClient() {
   const [refusedWorker, setRefusedWorker] = useState<string>();
   const [api] = useState(() => {
     let sender: string | undefined;
-    return createSessionApiClient(queryClient, (reread) => {
-      if (!reread) {
+    return createSessionApiClient(queryClient, (change) => {
+      if (change === 'hide') {
         sender = queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey)?.workerId;
       }
-      setRefusedWorker(reread ? sender : undefined);
+      setRefusedWorker(change === 'show' ? sender : undefined);
     });
   });
   return {
