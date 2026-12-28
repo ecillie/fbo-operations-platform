@@ -9,6 +9,7 @@ import {
   formatInstant,
   LoadingState,
   PageLayout,
+  StaleDataState,
   UnavailableState,
   useCan,
 } from '../../shared';
@@ -24,12 +25,25 @@ export function AirportSettingsPage({
   onSetUp?: () => void;
 }) {
   const canWrite = useCan()('ADMINISTRATION_WRITE');
-  const { data, error, isPending, refetch } = useQuery(airportSettingsQuery(client));
+  const { data, dataUpdatedAt, error, isPending, refetch } = useQuery(airportSettingsQuery(client));
 
   function content() {
     // Settings already read stay on screen if a later refetch fails.
     if (data) {
-      return <Details settings={data} />;
+      return (
+        <>
+          {error && (
+            <Box sx={{ mb: 2 }}>
+              <StaleDataState
+                // When these values were read, not when the record was last changed.
+                lastUpdated={formatInstant(new Date(dataUpdatedAt).toISOString(), data.timezone)}
+                onRefresh={() => void refetch()}
+              />
+            </Box>
+          )}
+          <Details settings={data} />
+        </>
+      );
     }
     if (isPending) {
       return <LoadingState message="Loading the airport settings" />;

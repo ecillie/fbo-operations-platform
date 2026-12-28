@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -33,13 +33,14 @@ function show(
   const cache = createQueryClient();
   // The retry rules have their own tests; here a failure should show at once.
   cache.setDefaultOptions({ queries: { retry: false } });
-  return renderThemed(
+  const view = renderThemed(
     <QueryClientProvider client={cache}>
       <CapabilitiesProvider capabilities={capabilities}>
         <AirportSettingsPage client={createApiClient({ session, fetch })} {...callbacks} />
       </CapabilitiesProvider>
     </QueryClientProvider>,
   );
+  return { ...view, cache };
 }
 
 // The value shown beside a label in the description list.
@@ -130,5 +131,27 @@ describe('AirportSettingsPage', () => {
 
     expect(await screen.findByText('KSYN')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the settings and warns they may be out of date when a re-read fails', async () => {
+    const fetch = answer(200, settingsResponse);
+    const { cache } = show(fetch);
+    await screen.findByText('KSYN');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    fetch.mockImplementationOnce(answer(503, unavailable));
+    await act(() => cache.refetchQueries());
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /This data may be out of date\. Last updated \d{2}:\d{2} E[SD]T/,
+      ),
+    );
+    expect(valueOf('ICAO code')).toHaveTextContent('KSYN');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    expect(valueOf('ICAO code')).toHaveTextContent('KSYN');
   });
 });
