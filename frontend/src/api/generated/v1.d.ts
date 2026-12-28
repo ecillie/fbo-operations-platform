@@ -513,6 +513,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description AIRPORT_SETTINGS_INVALID, with details.field, when a value breaks a rule for airport settings. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             500: components["responses"]["InternalError"];
             /** @description Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or DATABASE_OPERATION_TIMEOUT when the settings cannot be saved. */
             503: {
