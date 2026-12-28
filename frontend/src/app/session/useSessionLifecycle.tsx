@@ -23,7 +23,8 @@ export function useSessionApiClient() {
     api,
     isStaleTokenFor: (workerId: string | undefined) =>
       workerId !== undefined && refusedWorkers.includes(workerId),
-    dismissStaleToken: () => setRefusedWorkers([]),
+    dismissStaleToken: (workerId: string | undefined) =>
+      setRefusedWorkers((workers) => workers.filter((worker) => worker !== workerId)),
   };
 }
 

@@ -33,7 +33,7 @@ function useSessionState() {
     pagesClient,
     pagesKey,
     staleToken: isStaleTokenFor(data?.workerId),
-    dismissStaleToken,
+    dismissStaleToken: () => dismissStaleToken(data?.workerId),
   };
 }
 

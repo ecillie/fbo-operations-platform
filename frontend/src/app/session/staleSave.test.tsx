@@ -115,4 +115,26 @@ describe('a settings save refused for a stale CSRF token', () => {
     expect(session).toHaveBeenCalledTimes(4);
     expect(screen.getByText('Your change was not saved. Try again.')).toBeInTheDocument();
   });
+
+  it("keeps a worker's warning when another worker dismisses theirs", async () => {
+    const { user, session, saves, refused, refuse } = await renderPendingSave();
+    session.mockImplementation(
+      signedInRead({ workerId: '8', role: 'DISPATCHER', capabilities, csrfToken: freshToken }),
+    );
+    await focusWindow();
+    expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
+    saves.mockImplementation(refused);
+    await save(user);
+    await refuse();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Your change was not saved. Try again.')).not.toBeInTheDocument();
+
+    session.mockImplementation(
+      signedInRead({ role: 'ADMINISTRATOR', capabilities, csrfToken: freshToken }),
+    );
+    await focusWindow();
+
+    expect(await screen.findByText('Your change was not saved. Try again.')).toBeInTheDocument();
+  });
 });
