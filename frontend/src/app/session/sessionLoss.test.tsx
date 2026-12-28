@@ -1,6 +1,7 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +60,21 @@ function Save() {
   );
 }
 
+// Stands in for a page with local state, and records what is cached when each worker's page renders.
+function Page({ renders }: { renders: [string, unknown][] }) {
+  const { session } = useSession();
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState('');
+  if (session.status === 'signed-in') {
+    renders.push([session.workerId, queryClient.getQueryData(['customers'])]);
+  }
+  return (
+    <section aria-label="Page">
+      <input aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
+    </section>
+  );
+}
+
 /** The app with a save button, answering session reads and saves from two separate stubs. */
 async function renderApp(path = '/operations', capabilities: string[] = []) {
   const reads = signedIn(undefined, capabilities);
@@ -70,22 +86,29 @@ async function renderApp(path = '/operations', capabilities: string[] = []) {
   stubWindowWidth(1280);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const queryClient = createQueryClient();
+  const renders: [string, unknown][] = [];
   const view = render(
     <QueryClientProvider client={queryClient}>
       <AppTheme>
         <SessionGate>
           <Save />
+          <Page renders={renders} />
           <RouterProvider router={router} />
         </SessionGate>
       </AppTheme>
     </QueryClientProvider>,
   );
   await screen.findByRole('navigation', { name: 'Main' });
-  return { ...view, router, queryClient, reads, saves, user: userEvent.setup() };
+  return { ...view, router, queryClient, reads, saves, renders, user: userEvent.setup() };
 }
 
 const save = () => screen.getByRole('button', { name: 'Save' });
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve)));
+const focusWindow = () =>
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+    return Promise.resolve();
+  });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -144,6 +167,36 @@ describe('a session lost mid-work', () => {
   });
 });
 
+describe('a change straight from one worker to another', () => {
+  it('drops everything kept for the first worker before showing the second', async () => {
+    const { user, queryClient, reads, renders } = await renderApp('/operations', [
+      'OPERATIONS_READ',
+    ]);
+    queryClient.setQueryData(['customers'], ['cached']);
+    const mutations = queryClient.getMutationCache();
+    await mutations.build(queryClient, { mutationFn: () => Promise.resolve() }).execute(undefined);
+    await user.type(screen.getByRole('textbox', { name: 'Draft' }), 'unsent');
+    reads.mockImplementation(
+      stubContractFetch('/api/v1/session', 'get', 200, {
+        data: { workerId: '8', role: 'DISPATCHER', capabilities: [], csrfToken: 'b'.repeat(64) },
+        meta,
+      }),
+    );
+
+    await focusWindow();
+
+    expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
+    expect(screen.queryByText('Viewer')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('');
+    expect(queryClient.getQueryData(['customers'])).toBeUndefined();
+    expect(mutations.getAll()).toEqual([]);
+    expect(queryClient.getQueryData(['session'])).toMatchObject({ workerId: '8' });
+    const second = renders.filter(([workerId]) => workerId === '8');
+    expect(second.length).toBeGreaterThan(0);
+    expect(second.every(([, cached]) => cached === undefined)).toBe(true);
+  });
+});
+
 describe('a save refused for a stale CSRF token', () => {
   it('reads the session again, says to try again, and does not resend', async () => {
     const fresh = 'b'.repeat(64);
@@ -181,11 +234,6 @@ describe('a save refused for a stale CSRF token', () => {
   });
 });
 
-const focusWindow = () =>
-  act(() => {
-    window.dispatchEvent(new Event('focus'));
-    return Promise.resolve();
-  });
 const sectionLink = () => screen.queryByRole('link', { name: 'Operations' });
 const forbidden = () => screen.findByRole('heading', { level: 1, name: 'Access denied' });
 

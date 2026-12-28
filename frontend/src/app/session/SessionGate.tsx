@@ -30,6 +30,14 @@ function useSessionState() {
     setSignOutPhase('none');
   }
   const lost = data === null && hadSession;
+  // The worker whose data the cache holds.
+  const [cacheOwner, setCacheOwner] = useState<string>();
+  if (data && cacheOwner === undefined) {
+    setCacheOwner(data.workerId);
+  }
+  const workerId = data?.workerId;
+  // Another worker signed in over this one, which ends the first one's session.
+  const replaced = workerId !== undefined && cacheOwner !== undefined && workerId !== cacheOwner;
 
   // A session can end, or its capabilities change, while the window is in the background.
   useEffect(
@@ -44,13 +52,14 @@ function useSessionState() {
 
   // An effect, so that the signed-in pages are gone before their data is.
   useEffect(() => {
-    if (lost) {
+    if (lost || replaced) {
       queryClient.removeQueries({
         predicate: ({ queryKey }) => queryKey[0] !== sessionQueryKey[0],
       });
       queryClient.getMutationCache().clear();
+      setCacheOwner(workerId);
     }
-  }, [lost, queryClient]);
+  }, [lost, replaced, workerId, queryClient]);
 
   async function signOut() {
     // Set before sending, so that a read finding no session meanwhile does not say "session ended".
@@ -83,6 +92,9 @@ function useSessionState() {
       signOutPhase === 'none'
         ? { status: 'signed-out', ended: lost }
         : { status: 'signed-out', byChoice: true };
+  } else if (replaced) {
+    // Keeps the pages off the screen until the cache is clear, and remounts them.
+    state = { status: 'loading' };
   } else if (data) {
     const { workerId, role, capabilities } = data;
     state = { status: 'signed-in', workerId, role, capabilities };
