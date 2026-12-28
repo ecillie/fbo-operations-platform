@@ -7,12 +7,14 @@ import { useState } from 'react';
 
 import { type ApiClient, ApiFailure, type Schemas } from '../../api';
 import {
+  ConflictState,
   EmptyState,
   formatInstant,
   LoadingState,
   PageLayout,
   StaleDataState,
   UnavailableState,
+  UnknownOutcomeState,
   useCan,
 } from '../../shared';
 import { FilledAfterMount } from '../../shared/states/States';
@@ -28,6 +30,8 @@ export function AirportSettingsPage({ client }: { client: ApiClient }) {
   const [form, setForm] = useState<{ settings?: Schemas['AirportSettings'] }>();
   const [rereading, setRereading] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Tells the form that a new answer arrived, so it moves focus to its error summary.
+  const [failedSaves, setFailedSaves] = useState(0);
 
   // Dropped, not only hidden, so typed values do not come back if the capability does.
   if (form && !canWrite) {
@@ -58,19 +62,37 @@ export function AirportSettingsPage({ client }: { client: ApiClient }) {
         setForm(undefined);
         setSaved(true);
       },
+      onError: () => setFailedSaves((previous) => previous + 1),
     });
+  }
+
+  function reload() {
+    setForm(undefined);
+    void refetch();
   }
 
   function content() {
     // Ahead of the read's states: a later read must not take the form, and what was typed, away.
     if (form) {
+      const failure = save.error instanceof ApiFailure ? save.error : undefined;
+      const conflict = failure?.kind === 'conflict';
+      const unknown = failure?.kind === 'unknown-outcome';
       return (
-        <AirportSettingsForm
-          settings={form.settings}
-          onSubmit={submit}
-          onCancel={() => setForm(undefined)}
-          pending={save.isPending}
-        />
+        <>
+          {(conflict || unknown) && (
+            <Box sx={{ mb: 2 }}>
+              {conflict ? <ConflictState onReload={reload} /> : <UnknownOutcomeState />}
+            </Box>
+          )}
+          <AirportSettingsForm
+            settings={form.settings}
+            onSubmit={submit}
+            onCancel={() => setForm(undefined)}
+            pending={save.isPending}
+            serverErrors={failure && !conflict && !unknown ? refusalErrors(failure) : undefined}
+            attempt={failedSaves}
+          />
+        </>
       );
     }
     // Settings already read stay on screen if a later refetch fails.
@@ -139,6 +161,11 @@ export function AirportSettingsPage({ client }: { client: ApiClient }) {
       {content()}
     </PageLayout>
   );
+}
+
+// A 400 lists its fields, a broken rule names one in details, and other refusals name none.
+function refusalErrors({ fieldErrors, details, message }: ApiFailure) {
+  return fieldErrors.length ? [...fieldErrors] : [{ field: details?.field, message }];
 }
 
 function Details({ settings }: { settings: Schemas['AirportSettings'] }) {

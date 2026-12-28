@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,8 +18,8 @@ const reader: Capability[] = ['ADMINISTRATION_READ'];
 const answer = (status: number, body: unknown) =>
   stubContractFetch('/api/v1/airport-settings', 'get', status, body);
 
-const failureBody = (status: number, code: string, retryable: boolean) => ({
-  error: { status, code, message: 'No.', ...meta, retryable },
+const failureBody = (status: number, code: string, retryable: boolean, extra = {}) => ({
+  error: { status, code, message: 'No.', ...meta, retryable, ...extra },
 });
 const notConfigured = failureBody(404, 'AIRPORT_SETTINGS_NOT_FOUND', false);
 const unavailable = failureBody(503, 'DATABASE_UNAVAILABLE', true);
@@ -311,18 +311,115 @@ describe('AirportSettingsPage', () => {
     expect(sent(fetch)).toHaveLength(0);
   });
 
-  it('leaves the form open with its values when a save fails', async () => {
-    const { fetch } = server(settings, failureBody(409, 'ADMINISTRATION_CONFLICT', false));
+  it.each([
+    [
+      'a validation refusal',
+      failureBody(400, 'REQUEST_VALIDATION_FAILED', false, {
+        fieldErrors: [{ field: 'name', code: 'SIZE', message: 'That name is too long.' }],
+      }),
+      'That name is too long.',
+    ],
+    [
+      'a rule refusal',
+      failureBody(422, 'AIRPORT_SETTINGS_INVALID', false, { details: { field: 'name' } }),
+      'No.',
+    ],
+  ])('marks the named field and focuses the summary for %s', async (_, refusal, message) => {
+    const { fetch } = server(settings, refusal);
     const { user } = show(fetch);
     await openEdit(user);
 
     await saveName(user, 'Typed Field');
 
-    await waitFor(() => expect(sent(fetch)).toHaveLength(1));
-    await waitFor(() => expect(button('Save')).toBeEnabled());
+    const summary = await screen.findByRole('alert', { name: 'There is a problem' });
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(within(summary).getByRole('link', { name: message })).toBeInTheDocument();
+    expect(nameInput()).toHaveAccessibleDescription(message);
+    expect(nameInput()).toHaveValue('Typed Field');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows a refusal that names no field with its message', async () => {
+    const { fetch } = server(settings, failureBody(403, 'ACCESS_DENIED', false));
+    const { user } = show(fetch);
+    await openEdit(user);
+
+    await saveName(user, 'Typed Field');
+
+    const summary = await screen.findByRole('alert', { name: 'There is a problem' });
+    await waitFor(() => expect(summary).toHaveFocus());
+    expect(summary).toHaveTextContent('No.');
+    expect(within(summary).queryByRole('link')).not.toBeInTheDocument();
+    expect(nameInput()).toHaveValue('Typed Field');
+
+    // Each new answer takes focus back, not only the first.
+    await user.click(button('Save'));
+    await waitFor(() => expect(sent(fetch)).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getByRole('alert', { name: 'There is a problem' })).toHaveFocus(),
+    );
+  });
+
+  it.each(['CONCURRENT_MODIFICATION', 'ADMINISTRATION_CONFLICT'])(
+    'shows the conflict state for %s, and Reload shows the latest values',
+    async (code) => {
+      const api = server(settings, failureBody(409, code, false));
+      const { user } = show(api.fetch);
+      await openEdit(user);
+
+      await saveName(user, 'Typed Field');
+
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('Your change was not saved'),
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(nameInput()).toHaveValue('Typed Field');
+      api.change({ name: 'Changed Elsewhere' });
+
+      await user.click(button('Reload'));
+
+      expect(await screen.findByText('Changed Elsewhere')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(sent(api.fetch)).toHaveLength(1);
+    },
+  );
+
+  it('reloads to the existing airport when a first setup finds one configured', async () => {
+    const api = server(undefined, failureBody(409, 'AIRPORT_ALREADY_CONFIGURED', false));
+    const { user } = show(api.fetch);
+    await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
+    await user.type(screen.getByRole('textbox', { name: /ICAO code/ }), 'KOTH');
+    await user.type(screen.getByRole('combobox', { name: /Timezone/ }), 'New_Yo');
+    await user.click(screen.getByRole('option', { name: 'America/New_York' }));
+    await saveName(user, 'Typed Field');
+    await screen.findByRole('button', { name: 'Reload' });
+    api.change({});
+
+    await user.click(button('Reload'));
+
+    expect(await screen.findByText('KSYN')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('keeps the form and says the outcome is unknown when a save gets no clear answer', async () => {
+    const { fetch } = server(settings, unavailable);
+    const { user } = show(fetch);
+    await openEdit(user);
+
+    await saveName(user, 'Typed Field');
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'The change may or may not have happened.',
+      ),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     expect(nameInput()).toHaveValue('Typed Field');
     expect(reason()).toHaveValue('Renamed.');
     expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+    expect(sent(fetch)).toHaveLength(1);
   });
 
   it('does not let a save that answers after Cancel close a newer form', async () => {
