@@ -63,7 +63,7 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
 | Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. React Hook Form and MUI X Data Grid arrive with the issues that first need them. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), React Hook Form, Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. MUI X Data Grid arrives with the first issue that needs it. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
 
 Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
 
@@ -259,6 +259,7 @@ Formatters, in [`src/shared/format`](src/shared/format):
 | --- | --- |
 | `formatCalendarDate` | A `YYYY-MM-DD` date as the same calendar day in any zone, such as `Aug 9, 2026`. |
 | `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in; `airportSettingsQuery` reads the airport settings, as the airport settings page does. |
+| `formatDatedInstant` | `formatInstant` with the airport date first, for a time that may be days old, such as `Aug 9, 2026, 22:03 EDT / 02:03Z (+1 day)`. |
 | `formatQuantity` | A quantity string with unit `US_GALLON`, grouped with three decimals, such as `12,500.000 gal`. Any other unit throws. |
 | `formatIdentifier` | A generated ID or natural identifier, such as a tail number, exactly as received. |
 
