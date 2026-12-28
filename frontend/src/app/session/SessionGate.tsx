@@ -2,10 +2,10 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Portal from '@mui/material/Portal';
 import Snackbar from '@mui/material/Snackbar';
-import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import { focusManager, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
-import { ApiFailure } from '../../api';
+import { ApiFailure, type Schemas } from '../../api';
 import { LoadingState, PageHeading, UnavailableState } from '../../shared';
 import {
   createSessionApiClient,
@@ -16,10 +16,37 @@ import {
   type SessionState,
 } from './session';
 
+/** Removes every cached query and mutation but the session. */
+function clearCachedData(queryClient: QueryClient) {
+  queryClient.removeQueries({
+    predicate: ({ queryKey }) => queryKey[0] !== sessionQueryKey[0],
+  });
+  queryClient.getMutationCache().clear();
+}
+
+/** Rendered in place of the signed-in pages, so that they are gone before their data is. */
+function ClearCachedData({ onCleared }: { onCleared: () => void }) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    clearCachedData(queryClient);
+    onCleared();
+  }, [queryClient, onCleared]);
+  return null;
+}
+
 function useSessionState() {
   const queryClient = useQueryClient();
-  const [staleToken, setStaleToken] = useState(false);
-  const [api] = useState(() => createSessionApiClient(queryClient, setStaleToken));
+  // The worker whose save was refused for a stale token: the re-read may find another worker.
+  const [refusedWorker, setRefusedWorker] = useState<string>();
+  const [api] = useState(() => {
+    let sender: string | undefined;
+    return createSessionApiClient(queryClient, (reread) => {
+      if (!reread) {
+        sender = queryClient.getQueryData<Schemas['Session'] | null>(sessionQueryKey)?.workerId;
+      }
+      setRefusedWorker(reread ? sender : undefined);
+    });
+  });
   const { data, error } = useQuery(sessionQuery(api, queryClient));
   const [hadSession, setHadSession] = useState(false);
   if (data && !hadSession) {
@@ -35,9 +62,13 @@ function useSessionState() {
   if (data && cacheOwner === undefined) {
     setCacheOwner(data.workerId);
   }
-  const workerId = data?.workerId;
+  if (data === null && cacheOwner !== undefined) {
+    setCacheOwner(undefined);
+  }
   // Another worker signed in over this one, which ends the first one's session.
-  const replaced = workerId !== undefined && cacheOwner !== undefined && workerId !== cacheOwner;
+  const replaced = !!data && cacheOwner !== undefined && data.workerId !== cacheOwner;
+  // The next render takes the worker signed in by then as the owner.
+  const releaseCache = useCallback(() => setCacheOwner(undefined), []);
 
   // A session can end, or its capabilities change, while the window is in the background.
   useEffect(
@@ -52,14 +83,10 @@ function useSessionState() {
 
   // An effect, so that the signed-in pages are gone before their data is.
   useEffect(() => {
-    if (lost || replaced) {
-      queryClient.removeQueries({
-        predicate: ({ queryKey }) => queryKey[0] !== sessionQueryKey[0],
-      });
-      queryClient.getMutationCache().clear();
-      setCacheOwner(workerId);
+    if (lost) {
+      clearCachedData(queryClient);
     }
-  }, [lost, replaced, workerId, queryClient]);
+  }, [lost, queryClient]);
 
   async function signOut() {
     // Set before sending, so that a read finding no session meanwhile does not say "session ended".
@@ -112,19 +139,23 @@ function useSessionState() {
     api,
     refresh: () => refreshSession(queryClient),
     signOut,
-    staleToken,
-    dismissStaleToken: () => setStaleToken(false),
+    replaced,
+    releaseCache,
+    staleToken: refusedWorker !== undefined && refusedWorker === data?.workerId,
+    dismissStaleToken: () => setRefusedWorker(undefined),
   };
 }
 
 /** Holds back its children until the session is read, and supplies it to them. */
 export function SessionGate({ children }: { children: ReactNode }) {
-  const { state, api, refresh, signOut, staleToken, dismissStaleToken } = useSessionState();
+  const { state, api, refresh, signOut, replaced, releaseCache, staleToken, dismissStaleToken } =
+    useSessionState();
 
   if (state.status === 'loading') {
     return (
       <Box component="main" sx={{ p: 3 }}>
         <LoadingState message="Loading FBO Manager" />
+        {replaced && <ClearCachedData onCleared={releaseCache} />}
       </Box>
     );
   }

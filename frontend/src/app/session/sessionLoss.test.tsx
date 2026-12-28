@@ -26,6 +26,12 @@ const signedIn = (csrfToken = 'a'.repeat(64), capabilities: string[] = []) =>
     meta,
   });
 
+const otherWorker = () =>
+  stubContractFetch('/api/v1/session', 'get', 200, {
+    data: { workerId: '8', role: 'DISPATCHER', capabilities: [], csrfToken: 'b'.repeat(64) },
+    meta,
+  });
+
 const refusal = (status: number, code: string) => ({
   error: {
     status,
@@ -176,12 +182,7 @@ describe('a change straight from one worker to another', () => {
     const mutations = queryClient.getMutationCache();
     await mutations.build(queryClient, { mutationFn: () => Promise.resolve() }).execute(undefined);
     await user.type(screen.getByRole('textbox', { name: 'Draft' }), 'unsent');
-    reads.mockImplementation(
-      stubContractFetch('/api/v1/session', 'get', 200, {
-        data: { workerId: '8', role: 'DISPATCHER', capabilities: [], csrfToken: 'b'.repeat(64) },
-        meta,
-      }),
-    );
+    reads.mockImplementation(otherWorker());
 
     await focusWindow();
 
@@ -194,6 +195,22 @@ describe('a change straight from one worker to another', () => {
     const second = renders.filter(([workerId]) => workerId === '8');
     expect(second.length).toBeGreaterThan(0);
     expect(second.every(([, cached]) => cached === undefined)).toBe(true);
+  });
+
+  it("does not tell the second worker about the first one's refused save", async () => {
+    const { user, reads, saves } = await renderApp();
+    reads.mockImplementation(otherWorker());
+
+    await user.click(save());
+
+    expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(save());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your change was not saved');
+    expect(saves).toHaveBeenCalledTimes(2);
   });
 });
 
