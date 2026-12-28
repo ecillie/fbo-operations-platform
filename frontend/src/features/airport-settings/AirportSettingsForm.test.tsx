@@ -57,17 +57,22 @@ async function pickTimezone(user: User, search: string, name: string) {
 
 describe('AirportSettingsForm', () => {
   it('sends a first setup with trimmed values and no IATA code as null', async () => {
-    const { user, onSubmit, container } = show();
+    const { user, onSubmit } = show();
 
-    await user.type(icao(), ' KSYN ');
-    await user.type(airportName(), ' Synthetic Field ');
+    await replace(user, icao(), ' KSYN ');
+    await replace(user, airportName(), ' Synthetic Field ');
     await pickTimezone(user, 'New_Yo', 'America/New_York');
-    await user.type(reason(), ' Initial setup of the airport. ');
-    await expect(findAxeViolations(container)).resolves.toEqual([]);
+    await replace(user, reason(), ' Initial setup of the airport. ');
     await user.click(save());
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(saveRequest);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('has no accessibility violations on first setup', async () => {
+    const { container } = show();
+
+    await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
 
   it('lists every missing value in a focused summary and sends nothing', async () => {
