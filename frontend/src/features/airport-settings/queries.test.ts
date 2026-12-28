@@ -9,7 +9,7 @@ const { data: settings, meta } = settingsResponse;
 
 function queryFor(status: number, body: unknown) {
   const fetch = stubContractFetch('/api/v1/airport-settings', 'get', status, body);
-  const session = { getCsrfToken: () => undefined, onUnauthorized: vi.fn() };
+  const session = { getCsrfToken: () => undefined, onRefused: vi.fn() };
   return { fetch, query: airportSettingsQuery(createApiClient({ session, fetch })) };
 }
 
@@ -45,7 +45,7 @@ describe('airportSettingsQuery', () => {
 
   it.each([null, {}])('fails as unexpected when a 200 answers %j', async (body) => {
     const fetch = vi.fn(() => Promise.resolve(Response.json(body)));
-    const session = { getCsrfToken: () => undefined, onUnauthorized: vi.fn() };
+    const session = { getCsrfToken: () => undefined, onRefused: vi.fn() };
     const query = airportSettingsQuery(createApiClient({ session, fetch }));
 
     await expect(createQueryClient().fetchQuery({ ...query, retry: false })).rejects.toMatchObject({

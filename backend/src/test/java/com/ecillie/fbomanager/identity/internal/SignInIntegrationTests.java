@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -128,6 +130,27 @@ class SignInIntegrationTests {
 	}
 
 	@Test
+	void aSignInReturnsToTheLocalRouteItStartedWith() throws Exception {
+		HttpResponse<String> response = this.browser
+				.get(signInAtTheProvider("/auth/login?returnTo=%2Fcustomers%2F42%3Ftab%3Dopen%26page%3D2"));
+
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/customers/42?tab=open&page=2");
+		assertThat(this.browser.cookies).containsOnlyKeys("__Host-fbo_session");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"https%3A%2F%2Fexample.test%2F", "%2F%2Fexample.test", "%2F%5Cexample.test",
+			"%2F%09%2Fexample.test", "%2Fcustomers%0D%0ASet-Cookie%3A%20a%3Db"})
+	void aSignInNeverReturnsToARouteThatIsNotLocal(String returnTo) throws Exception {
+		HttpResponse<String> response = this.browser.get(signInAtTheProvider("/auth/login?returnTo=" + returnTo));
+
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/");
+		assertThat(this.browser.cookies).containsOnlyKeys("__Host-fbo_session");
+	}
+
+	@Test
 	void aSignInLeavesTwoAuditRows() throws Exception {
 		HttpResponse<String> response = this.browser.get(signInAtTheProvider());
 
@@ -142,7 +165,7 @@ class SignInIntegrationTests {
 	@Test
 	void everyRefusedIdentityGetsTheSameAnswerAsAForgedCallback() throws Exception {
 		HttpResponse<String> forged = refused(CALLBACK_PATH + "?code=synthetic&state=synthetic", "SIGN_IN_REJECTED");
-		assertThat(forged.body()).contains("\"status\":401", "\"code\":\"SIGN_IN_FAILED\"", "\"requestId\":");
+		assertThat(forged.body()).isEmpty();
 
 		this.jdbc.sql("UPDATE workers SET is_active = FALSE WHERE worker_id = :id").param("id", this.workerId).update();
 		HttpResponse<String> inactive = refused(signInAtTheProvider(), "IDENTITY_NOT_ACCEPTED");
@@ -207,8 +230,8 @@ class SignInIntegrationTests {
 			this.jdbc.sql("ALTER TABLE audit_events DROP CONSTRAINT synthetic_block_ck").update();
 		}
 
-		assertThat(response.statusCode()).isEqualTo(503);
-		assertThat(response.body()).contains("\"code\":\"SIGN_IN_UNAVAILABLE\"");
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=unavailable");
 		assertThat(this.browser.cookies).isEmpty();
 		assertThat(SignInFixture.sessions(this.jdbc)).isEqualTo(before);
 		assertThat(SignInFixture.events(this.jdbc, response)).singleElement()
@@ -226,7 +249,15 @@ class SignInIntegrationTests {
 
 	/** The callback as the provider sends it, without the host it names. */
 	private String signInAtTheProvider() throws Exception {
-		URI callback = KeycloakProvider.signIn(this.browser.login());
+		return atTheProvider(this.browser.login());
+	}
+
+	private String signInAtTheProvider(String login) throws Exception {
+		return atTheProvider(URI.create(this.browser.get(login).headers().firstValue("Location").orElseThrow()));
+	}
+
+	private static String atTheProvider(URI authorizationRequest) throws Exception {
+		URI callback = KeycloakProvider.signIn(authorizationRequest);
 		return callback.getRawPath() + "?" + callback.getRawQuery();
 	}
 
@@ -235,7 +266,8 @@ class SignInIntegrationTests {
 
 		HttpResponse<String> response = this.browser.get(callback);
 
-		assertThat(response.statusCode()).isEqualTo(401);
+		assertThat(response.statusCode()).isEqualTo(302);
+		assertThat(response.headers().firstValue("Location")).hasValue("/sign-in-required?reason=failed");
 		assertThat(response.headers().allValues("Set-Cookie")).noneMatch(cookie -> cookie.contains("fbo_session"));
 		assertThat(SignInFixture.sessions(this.jdbc)).isEqualTo(before);
 		assertThat(SignInFixture.events(this.jdbc, response)).singleElement()
@@ -246,8 +278,8 @@ class SignInIntegrationTests {
 		return response;
 	}
 
-	private static String comparable(HttpResponse<String> response) {
-		return response.body().replaceAll("\"(requestId|timestamp)\":\"[^\"]+\"", "\"$1\":\"\"");
+	private static List<Object> comparable(HttpResponse<String> response) {
+		return List.of(response.statusCode(), response.headers().allValues("Location"), response.body());
 	}
 
 	static final class HttpSessionCounter implements HttpSessionListener {

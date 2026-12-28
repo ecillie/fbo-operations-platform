@@ -20,7 +20,8 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       // changeOrigin stays off and Origin is forwarded untouched: the backend checks it.
-      proxy: { '/api': { target }, '/auth': { target } },
+      // /login/oauth2 is the sign-in callback, so that its cookie and redirect land in the app.
+      proxy: { '/api': { target }, '/auth': { target }, '/login/oauth2': { target } },
     },
     test: {
       environment: 'jsdom',
@@ -32,6 +33,7 @@ export default defineConfig(({ mode }) => {
         exclude: [
           'src/api/generated/**',
           'src/shared/testing/**',
+          'src/app/testing/**',
           '**/*.test.{ts,tsx}',
           '**/*.d.ts',
         ],

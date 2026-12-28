@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ecillie.fbomanager.identity.internal.SessionService;
 import com.ecillie.fbomanager.identity.internal.SignInFixture;
-import com.jayway.jsonpath.JsonPath;
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import java.net.URI;
 import java.net.URL;
@@ -85,10 +84,10 @@ class OpenApiContractRoutesTests {
 		HttpResponse<String> callback = send("GET", "/login/oauth2/code/fbo?code=synthetic&state=synthetic", Map.of());
 		HttpResponse<String> logout = send("POST", "/auth/logout", session);
 
-		assertMatches(login, 503);
-		assertThat(JsonPath.<String>read(login.body(), "$.error.code")).isEqualTo("SIGN_IN_UNAVAILABLE");
-		assertMatches(callback, 401);
-		assertThat(JsonPath.<String>read(callback.body(), "$.error.code")).isEqualTo("SIGN_IN_FAILED");
+		assertMatches(login, 302);
+		assertThat(login.headers().firstValue("Location")).hasValue("/sign-in-required?reason=unavailable");
+		assertMatches(callback, 302);
+		assertThat(callback.headers().firstValue("Location")).hasValue("/sign-in-required?reason=failed");
 		assertMatches(logout, 204);
 		assertThat(List.of(login, callback, logout))
 				.extracting(response -> response.request().method() + " " + response.uri().getPath())

@@ -30,7 +30,7 @@ public final class KeycloakProvider {
 
 	public static final String CLIENT_ID = "fbo-manager-local";
 	public static final String CLIENT_SECRET = "replace-with-local-client-secret";
-	public static final String REDIRECT_URI = "http://localhost:8080/login/oauth2/code/fbo";
+	public static final String REDIRECT_URI = "http://localhost:5173/login/oauth2/code/fbo";
 	public static final String SUBJECT = "00000000-0000-4000-8000-000000000001";
 	public static final String USERNAME = "fbo-test-user";
 	public static final String PASSWORD = "replace-with-local-test-password";

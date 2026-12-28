@@ -9,6 +9,7 @@ import { Outlet } from 'react-router';
 
 import { NarrowNavigation } from './NarrowNavigation';
 import { NavigationList } from './NavigationList';
+import { SessionControls } from './SessionControls';
 import { SkipLink } from './SkipLink';
 import { useFocusOnRouteChange } from './useFocusOnRouteChange';
 
@@ -25,12 +26,13 @@ export function AppShell() {
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <SkipLink targetId={mainId} targetRef={mainRef} />
       <AppBar position="static" color="transparent">
-        <Toolbar sx={{ gap: 2 }}>
+        <Toolbar sx={{ gap: 2, flexWrap: 'wrap' }}>
           {/* Widening unmounts the overlay, so it cannot come back open on narrowing. */}
           {!isWide && <NarrowNavigation mainRef={mainRef} width={sidebarWidth} />}
           <Typography component="p" variant="h6">
             FBO Manager
           </Typography>
+          <SessionControls />
         </Toolbar>
       </AppBar>
       <Box sx={{ display: 'flex', flexGrow: 1 }}>

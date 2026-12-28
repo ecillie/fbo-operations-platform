@@ -18,8 +18,11 @@ declare global {
 export interface SessionProvider {
   /** The current CSRF token, read again for every unsafe request. */
   getCsrfToken: () => string | undefined;
-  /** Called on every 401 response, before its failure is thrown. */
-  onUnauthorized: () => void;
+  /**
+   * Called on every 401 and 403 response, just before its failure is thrown. It is not awaited.
+   * schemaPath is the contract path of the refused request.
+   */
+  onRefused: (failure: ApiFailure, schemaPath: string) => void;
 }
 
 export interface ApiClientOptions {
@@ -204,15 +207,16 @@ function requestPolicyMiddleware(
       const signal = armTimeLimit(id, request.signal, timeoutMs);
       return new Request(request, { signal, redirect });
     },
-    async onResponse({ request, response, options, id }) {
+    async onResponse({ request, response, schemaPath, options, id }) {
       try {
         if (!response.ok) {
-          if (response.status === 401) {
-            session.onUnauthorized();
-          }
-          throw await apiFailureFromResponse(response, {
+          const failure = await apiFailureFromResponse(response, {
             unsafe: !SAFE_METHODS.has(request.method),
           });
+          if (response.status === 401 || response.status === 403) {
+            session.onRefused(failure, schemaPath);
+          }
+          throw failure;
         }
         if (options.parseAs === 'stream' || response.status === 204 || request.method === 'HEAD') {
           return;
