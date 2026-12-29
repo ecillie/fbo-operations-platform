@@ -563,6 +563,30 @@ class PostgreSqlDataAccessIntegrationTests {
 	}
 
 	@Test
+	void reseedingKeepsOperatorEditsToSeededAircraftCategoriesAndOperationTypes() throws Exception {
+		TestDatabase database = createDatabase("reseed");
+		flyway(database, false).migrate();
+
+		try (Connection owner = database.ownerConnection(); Statement statement = owner.createStatement()) {
+			assertThat(names(owner, "SELECT code FROM aircraft_categories")).containsExactlyInAnyOrder("JET",
+					"TURBOPROP", "PISTON", "HELICOPTER");
+			assertThat(names(owner, "SELECT code FROM aircraft_operation_types"))
+					.containsExactlyInAnyOrder("COMMERCIAL", "GENERAL_AVIATION", "MEDICAL", "MILITARY");
+			assertThat(statement.executeUpdate(
+					"UPDATE aircraft_categories SET name = 'Business Jet', description = NULL WHERE code = 'JET'"))
+					.isOne();
+			assertThat(statement.executeUpdate("UPDATE aircraft_operation_types "
+					+ "SET name = 'Air Ambulance', description = NULL, is_active = FALSE WHERE code = 'MEDICAL'"))
+					.isOne();
+			Map<String, String> edited = referenceDataSnapshot(owner);
+
+			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
+
+			assertThat(referenceDataSnapshot(owner)).isEqualTo(edited);
+		}
+	}
+
+	@Test
 	void flywayV1IsTheCommittedHistoricalBaselineConvertedFromPsqlToFlyway() throws Exception {
 		String migration = new ClassPathResource("db/migration/V1__baseline_schema.sql")
 				.getContentAsString(StandardCharsets.UTF_8);

@@ -255,7 +255,7 @@ The application role cannot:
 | `roles` | `ADMINISTRATOR`, `DISPATCHER`, `FUEL_MANAGER`, `WORKFORCE_MANAGER`, `OPERATOR`, `VIEWER` |
 | `role_capabilities` | Each seeded role's capabilities (see security.md section 4) |
 
-The seed is an upsert. It inserts missing rows and updates the seeded columns only when they differ. It deletes only a seeded role's capability grants that it no longer lists; codes an airport adds survive. Flyway reruns the file whenever its checksum changes, and a rerun resets any local edits to the seeded rows' names, descriptions, units, or flags.
+The seed inserts missing rows. For `aircraft_categories` and `aircraft_operation_types` it does nothing else, so a rerun keeps edits and deactivations made to their seeded rows. For the other catalogs it is an upsert that updates the seeded columns only when they differ. It deletes only a seeded role's capability grants that it no longer lists; codes an airport adds survive. Flyway reruns the file whenever its checksum changes, and a rerun resets any local edits to the other seeded rows' names, descriptions, units, or flags.
 
 Airport-specific data is never seeded: airport settings, parking areas and spots, preferences, customers, aircraft manufacturers, models and aircraft, vehicles, fuel tanks, workers, and shifts. An administrator enters these for each airport.
 
