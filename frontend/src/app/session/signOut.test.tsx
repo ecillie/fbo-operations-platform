@@ -77,7 +77,8 @@ describe('a confirmed sign-out', () => {
 
     await user.click(signOutButton());
 
-    await signedOutHeading();
+    const heading = await signedOutHeading();
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('alert')).toHaveTextContent('identity provider may still have you');
     expect(screen.queryByText(/session ended/i)).not.toBeInTheDocument();

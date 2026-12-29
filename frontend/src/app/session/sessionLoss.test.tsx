@@ -138,9 +138,8 @@ describe('a session lost mid-work', () => {
 
     await user.click(save());
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Sign-in required' }),
-    ).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('alert')).toHaveTextContent('Your session ended');
     expect(new URLSearchParams(router.state.location.search).get('returnTo')).toBe(
@@ -199,6 +198,18 @@ describe('a session lost mid-work', () => {
 
     expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
     expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
+  });
+});
+
+describe('a first page load with no session', () => {
+  it('leaves focus alone on the sign-in screen', async () => {
+    server.use(signedOut());
+    renderServedRoutes('/customers');
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
+    await settle();
+
+    expect(document.body).toHaveFocus();
   });
 });
 

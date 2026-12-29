@@ -3,11 +3,13 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
+import { useEffect, useRef } from 'react';
 import { Link as RouterLink, Navigate, useSearchParams } from 'react-router';
 
 import { PageHeading } from '../../shared';
 import { useSession } from '../session/session';
 import { localRoute, signInHref } from '../session/signIn';
+import { focusPage } from '../shell/useFocusOnRouteChange';
 
 // The reasons the backend gives when it sends a failed sign-in here.
 const signInFailures = new Map([
@@ -35,6 +37,15 @@ export function SignInRequiredPage() {
   const [params] = useSearchParams();
   const returnTo = localRoute(params.get('returnTo'));
   const failure = signInFailures.get(params.get('reason') ?? '');
+  const main = useRef<HTMLElement>(null);
+  // A reason means this screen replaced a signed-in one, which took the focused element with it.
+  const replacedSignedIn = session.status === 'signed-out' && session.reason !== undefined;
+
+  useEffect(() => {
+    if (replacedSignedIn) {
+      focusPage(main.current);
+    }
+  }, [replacedSignedIn]);
 
   if (session.status === 'signed-in') {
     return <Navigate to={returnTo ?? '/'} replace />;
@@ -49,7 +60,7 @@ export function SignInRequiredPage() {
     notice = 'Your session ended. Sign in again to continue.';
   }
   return (
-    <Box component="main" sx={{ p: 3 }}>
+    <Box component="main" ref={main} sx={{ p: 3 }}>
       <PageHeading title={signedOut ? 'Signed out' : 'Sign-in required'} />
       {notice && (
         <Alert severity={failure ? 'error' : 'info'} sx={{ mb: 2 }}>
