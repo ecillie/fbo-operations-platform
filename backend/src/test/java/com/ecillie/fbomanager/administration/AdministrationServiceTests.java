@@ -57,6 +57,12 @@ class AdministrationServiceTests {
 				DomainNotFoundException.class, failure -> assertThat(failure.code()).isEqualTo("CUSTOMER_NOT_FOUND"));
 	}
 
+	@Test
+	void customerSummariesNeedTheAircraftReadCapability() {
+		assertRefused((service, actor) -> service.customerSummaries(Set.of(42L), actor),
+				allBut(Capability.AIRCRAFT_READ), Capability.AIRCRAFT_READ);
+	}
+
 	@ParameterizedTest
 	@MethodSource("reads")
 	void aReadWithoutTheReadCapabilityIsRefused(BiConsumer<AdministrationService, ActorContext> read) {
@@ -102,7 +108,10 @@ class AdministrationServiceTests {
 		return Stream.of(
 				operation("saveAirportSettings",
 						(service, actor) -> service.saveAirportSettings(settings, "unit test", actor)),
-				operation("saveCustomer", (service, actor) -> service.saveCustomer(customer, actor)));
+				operation("createCustomer", (service, actor) -> service.createCustomer(customer, actor)),
+				operation("updateCustomer", (service, actor) -> service.updateCustomer(customer, actor)),
+				operation("deactivateCustomer", (service, actor) -> service.deactivateCustomer(42L, actor)),
+				operation("activateCustomer", (service, actor) -> service.activateCustomer(42L, actor)));
 	}
 
 	private static Arguments operation(String name, BiConsumer<AdministrationService, ActorContext> call) {

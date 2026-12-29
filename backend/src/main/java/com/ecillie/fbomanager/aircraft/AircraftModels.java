@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.aircraft;
 
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.shared.AuditMetadata;
 import com.ecillie.fbomanager.shared.NaturalKey;
 
@@ -24,6 +25,10 @@ public final class AircraftModels {
 		}
 	}
 
+	/** A null {@code active} selects operation types in either state. */
+	public record AircraftOperationTypeFilter(Boolean active) {
+	}
+
 	public record AircraftManufacturer(String name, AuditMetadata audit) {
 		public AircraftManufacturer {
 			name = NaturalKey.name(name);
@@ -34,6 +39,20 @@ public final class AircraftModels {
 		public AircraftModelKey {
 			manufacturerName = NaturalKey.name(manufacturerName);
 			modelName = NaturalKey.name(modelName);
+		}
+	}
+
+	/**
+	 * A null {@code manufacturerName} selects every manufacturer's models, a null
+	 * {@code active} selects models in either state.
+	 */
+	public record AircraftModelFilter(String manufacturerName, Boolean active) {
+		public AircraftModelFilter {
+			manufacturerName = NaturalKey.optionalName(manufacturerName);
+		}
+
+		public AircraftModelFilter(Boolean active) {
+			this(null, active);
 		}
 	}
 
@@ -58,6 +77,14 @@ public final class AircraftModels {
 			operationTypeCode = NaturalKey.code(operationTypeCode);
 			fuelTypeCode = NaturalKey.code(fuelTypeCode);
 		}
+	}
+
+	public record AircraftFuelType(String code, String name, String defaultUnit, boolean active) {
+	}
+
+	/** An aircraft without an owner or operator has a null summary for it. */
+	public record AircraftDetail(Aircraft aircraft, AircraftModel model, AircraftCategory category,
+			AircraftFuelType fuelType, CustomerSummary owner, CustomerSummary operator) {
 	}
 
 	public record AircraftFilter(Boolean active, String operationTypeCode, String categoryCode, String query) {

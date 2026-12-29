@@ -76,7 +76,7 @@ Uniqueness, state-machine, and ledger rules are in the [database design](databas
 - A service-backed task belongs to the same visit as its service request.
 - Assigning an off-shift worker needs an explicit authorized override; there is no silent bypass.
 
-**Airport administration.** An administrator configures the singleton airport and its IANA timezone, then reference catalogs, aircraft models, the parking hierarchy, fleet, tanks, workers, and roles. Records that should no longer be selected are deactivated, and history keeps resolving its original references.
+**Airport administration.** An administrator configures the singleton airport and its IANA timezone, then reference catalogs, aircraft models, the parking hierarchy, fleet, tanks, workers, and roles. Records that should no longer be selected are deactivated (aircraft categories and manufacturers are add-only), and history keeps resolving its original references.
 
 - Used reference or operational records are never hard-deleted. Unsafe deletion or incompatible reclassification is rejected.
 - An occupied spot cannot be taken out of service.

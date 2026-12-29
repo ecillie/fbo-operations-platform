@@ -48,6 +48,470 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the customers
+         * @description Needs the ADMINISTRATION_READ capability, which only the ADMINISTRATOR role is seeded with. No CSRF token is needed. Active and inactive customers are both listed unless active filters them. The default order is name,asc; customerId,asc breaks ties. Every response is sent with Cache-Control: no-store.
+         */
+        get: operations["listCustomers"];
+        put?: never;
+        /**
+         * Create a customer
+         * @description Needs the ADMINISTRATION_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The customer is created active. The email address is stored in lowercase.
+         */
+        post: operations["createCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one customer
+         * @description Needs the ADMINISTRATION_READ capability. No CSRF token is needed. Every response is sent with Cache-Control: no-store.
+         */
+        get: operations["getCustomer"];
+        /**
+         * Replace a customer
+         * @description Needs the ADMINISTRATION_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the name, contact details and notes. The active state is kept. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateCustomer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customerId}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a customer
+         * @description Needs the ADMINISTRATION_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["deactivateCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{customerId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate a customer
+         * @description Needs the ADMINISTRATION_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["activateCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fuel-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the fuel types
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. Active and inactive fuel types are both listed unless active filters them. The default order is name,asc; code,asc breaks ties unless code is sorted on.
+         */
+        get: operations["listFuelTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the aircraft categories
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. The default order is name,asc.
+         */
+        get: operations["listAircraftCategories"];
+        put?: never;
+        /**
+         * Create an aircraft category
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+         */
+        post: operations["createAircraftCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-categories/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one aircraft category
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed.
+         */
+        get: operations["getAircraftCategory"];
+        /**
+         * Replace an aircraft category
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the name and description. The code never changes, so a body holding one is refused. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateAircraftCategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-operation-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the operation types
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. Active and inactive operation types are both listed unless active filters them. The default order is name,asc.
+         */
+        get: operations["listAircraftOperationTypes"];
+        put?: never;
+        /**
+         * Create an operation type
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. A new operation type is active.
+         */
+        post: operations["createAircraftOperationType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-operation-types/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one operation type
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed.
+         */
+        get: operations["getAircraftOperationType"];
+        /**
+         * Replace an operation type
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the name and description. The code never changes, so a body holding one is refused. The active state is kept. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateAircraftOperationType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-operation-types/{code}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate an operation type
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["deactivateAircraftOperationType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-operation-types/{code}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate an operation type
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["activateAircraftOperationType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-manufacturers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the aircraft manufacturers
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. The default order is name,asc.
+         */
+        get: operations["listAircraftManufacturers"];
+        put?: never;
+        /**
+         * Create an aircraft manufacturer
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The name never changes.
+         */
+        post: operations["createAircraftManufacturer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-manufacturers/{manufacturer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one aircraft manufacturer
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed.
+         */
+        get: operations["getAircraftManufacturer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-manufacturers/{manufacturer}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the models of a manufacturer
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. Active and inactive models are both listed unless active filters them. The default order is modelName,asc.
+         */
+        get: operations["listAircraftModels"];
+        put?: never;
+        /**
+         * Create an aircraft model
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The model is created active. Its names never change.
+         */
+        post: operations["createAircraftModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-manufacturers/{manufacturer}/models/{model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one aircraft model
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed.
+         */
+        get: operations["getAircraftModel"];
+        /**
+         * Replace an aircraft model
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the category and ICAO type code. The names never change, so a body holding one is refused. The active state is kept. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateAircraftModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-manufacturers/{manufacturer}/models/{model}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate an aircraft model
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["deactivateAircraftModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-manufacturers/{manufacturer}/models/{model}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate an aircraft model
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["activateAircraftModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the aircraft
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. Active and inactive aircraft are both listed unless active filters them. The filters combine. The default order is tailNumber,asc, which also breaks ties.
+         */
+        get: operations["listAircraft"];
+        put?: never;
+        /**
+         * Create an aircraft
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. A write that sets or changes an owner or operator also needs AIRCRAFT_READ. The aircraft is created active. The model, operation type, fuel type, owner and operator must exist and be active. The tail number is stored in uppercase and never changes.
+         */
+        post: operations["createAircraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft/{tailNumber}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one aircraft
+         * @description Needs the AIRCRAFT_READ capability. No CSRF token is needed. The model, category and fuel type come with the aircraft. An owner or operator is summarized by ID, name and active state only, and is null when there is none.
+         */
+        get: operations["getAircraft"];
+        /**
+         * Replace an aircraft
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. A write that sets or changes an owner or operator also needs AIRCRAFT_READ. Replaces everything but the tail number, so a body holding one is refused. A reference that changes must be active; one that stays may be inactive. The active state is kept. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateAircraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft/{tailNumber}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate an aircraft
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["deactivateAircraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft/{tailNumber}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate an aircraft
+         * @description Needs the AIRCRAFT_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["activateAircraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -176,6 +640,228 @@ export interface components {
             data: components["schemas"]["AirportSettings"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        PageMetadata: {
+            number: number;
+            size: number;
+            /** Format: int64 */
+            totalElements: number;
+            totalPages: number;
+            /** @description The order applied, tie-breaker included. */
+            sort: string[];
+        };
+        FuelType: {
+            code: string;
+            name: string;
+            defaultUnit: string;
+            active: boolean;
+        };
+        FuelTypeCollectionResponse: {
+            data: components["schemas"]["FuelType"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        Customer: {
+            customerId: components["schemas"]["GeneratedId"];
+            name: string;
+            phone: string | null;
+            email: string | null;
+            notes: string | null;
+            active: boolean;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        CustomerResponse: {
+            data: components["schemas"]["Customer"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        CustomerCollectionResponse: {
+            data: components["schemas"]["Customer"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        CustomerRequest: {
+            /** @description 1 to 200 characters. No other customer may have it, whatever its letter case. */
+            name: string;
+            /** @description 1 to 32 characters. Must be sent; null when there is none. */
+            phone: string | null;
+            /** @description 1 to 320 characters, stored in lowercase. Must be sent; null when there is none. */
+            email: string | null;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        AircraftCategory: {
+            code: string;
+            name: string;
+            /** @description Always present; null when there is none. */
+            description: string | null;
+        };
+        AircraftCategoryResponse: {
+            data: components["schemas"]["AircraftCategory"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftCategoryCollectionResponse: {
+            data: components["schemas"]["AircraftCategory"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftOperationType: {
+            code: string;
+            name: string;
+            /** @description Always present; null when there is none. */
+            description: string | null;
+            active: boolean;
+        };
+        AircraftOperationTypeResponse: {
+            data: components["schemas"]["AircraftOperationType"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftOperationTypeCollectionResponse: {
+            data: components["schemas"]["AircraftOperationType"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftCatalogCreateRequest: {
+            /** @description Stored in uppercase. */
+            code: string;
+            /** @description 1 to 120 characters. */
+            name: string;
+            /** @description Must be sent; null when there is none. */
+            description: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftCatalogUpdateRequest: {
+            /** @description 1 to 120 characters. */
+            name: string;
+            /** @description Must be sent; null when there is none. */
+            description: string | null;
+        };
+        AircraftManufacturer: {
+            name: string;
+        };
+        AircraftManufacturerResponse: {
+            data: components["schemas"]["AircraftManufacturer"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftManufacturerCollectionResponse: {
+            data: components["schemas"]["AircraftManufacturer"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftManufacturerCreateRequest: {
+            /** @description 1 to 120 characters. Not "." or "..", and without "/", ";", "%", backslashes, control characters, line separators or surrogates. */
+            name: string;
+        };
+        AircraftModel: {
+            manufacturerName: string;
+            modelName: string;
+            aircraftCategoryCode: string;
+            /** @description Always present; null when there is none. */
+            icaoTypeCode: string | null;
+            active: boolean;
+        };
+        AircraftModelResponse: {
+            data: components["schemas"]["AircraftModel"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftModelCollectionResponse: {
+            data: components["schemas"]["AircraftModel"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftModelCreateRequest: {
+            /** @description 1 to 120 characters. Not "." or "..", and without "/", ";", "%", backslashes, control characters, line separators or surrogates. */
+            modelName: string;
+            /** @description The code of an existing aircraft category. */
+            aircraftCategoryCode: string;
+            /** @description Stored in uppercase. Must be sent; null when there is none. */
+            icaoTypeCode: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftModelUpdateRequest: {
+            /** @description The code of an existing aircraft category. */
+            aircraftCategoryCode: string;
+            /** @description Stored in uppercase. Must be sent; null when there is none. */
+            icaoTypeCode: string | null;
+        };
+        Aircraft: {
+            tailNumber: string;
+            manufacturerName: string;
+            modelName: string;
+            operationTypeCode: string;
+            fuelTypeCode: string;
+            /** @description Always present; null when there is none. */
+            ownerCustomerId: string | null;
+            /** @description Always present; null when there is none. */
+            operatorCustomerId: string | null;
+            /** @description Always present; null when there are none. */
+            notes: string | null;
+            active: boolean;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        AircraftResponse: {
+            data: components["schemas"]["Aircraft"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftCollectionResponse: {
+            data: components["schemas"]["Aircraft"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description An owner or operator without its contact details and notes; null when there is none. */
+        AircraftCustomerSummary: {
+            customerId: components["schemas"]["GeneratedId"];
+            name: string;
+            active: boolean;
+        } | null;
+        AircraftDetail: {
+            aircraft: components["schemas"]["Aircraft"];
+            model: components["schemas"]["AircraftModel"];
+            category: components["schemas"]["AircraftCategory"];
+            fuelType: components["schemas"]["FuelType"];
+            owner: components["schemas"]["AircraftCustomerSummary"];
+            operator: components["schemas"]["AircraftCustomerSummary"];
+        };
+        AircraftDetailResponse: {
+            data: components["schemas"]["AircraftDetail"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftCreateRequest: {
+            /** @description 2 to 12 letters, digits or hyphens, not starting with a hyphen. Stored in uppercase. */
+            tailNumber: string;
+            /** @description The stored name of the model's manufacturer. Letter case counts. */
+            manufacturerName: string;
+            /** @description The stored name of the model. Letter case counts. */
+            modelName: string;
+            operationTypeCode: string;
+            fuelTypeCode: string;
+            /** @description Must be sent; null when there is none. */
+            ownerCustomerId: string | null;
+            /** @description Must be sent; null when there is none. */
+            operatorCustomerId: string | null;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftUpdateRequest: {
+            /** @description The stored name of the model's manufacturer. Letter case counts. */
+            manufacturerName: string;
+            /** @description The stored name of the model. Letter case counts. */
+            modelName: string;
+            operationTypeCode: string;
+            fuelTypeCode: string;
+            /** @description Must be sent; null when there is none. */
+            ownerCustomerId: string | null;
+            /** @description Must be sent; null when there is none. */
+            operatorCustomerId: string | null;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
         Session: {
             workerId: components["schemas"]["GeneratedId"];
             /** @description The worker's role name, for example ADMINISTRATOR, DISPATCHER, FUEL_MANAGER, WORKFORCE_MANAGER, OPERATOR or VIEWER. */
@@ -248,6 +934,92 @@ export interface components {
         };
         /** @description INTERNAL_ERROR or PERSISTENCE_FAILURE. An unexpected failure, with a generic message. */
         InternalError: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks AIRCRAFT_READ. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        AircraftReadDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks AIRCRAFT_WRITE. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        AircraftWriteDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks ADMINISTRATION_READ. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        AdministrationReadDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks ADMINISTRATION_WRITE. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        AdministrationWriteDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CUSTOMER_NOT_FOUND. No customer has this ID. */
+        CustomerNotFound: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description UNSUPPORTED_MEDIA_TYPE. Content-Type is not application/json. */
+        UnsupportedMediaType: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or DATABASE_OPERATION_TIMEOUT when the data cannot be read. */
+        ReadUnavailable: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or DATABASE_OPERATION_TIMEOUT when the change cannot be saved. */
+        WriteUnavailable: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 [name: string]: unknown;
@@ -535,6 +1307,2633 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    listCustomers: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                size?: number;
+                /** @description One field, optionally followed by customerId,asc. */
+                sort?: ("name,asc" | "name,desc" | "customerId,asc" | "customerId,desc" | "createdAt,asc" | "createdAt,desc" | "updatedAt,asc" | "updatedAt,desc")[];
+                /** @description Lists only active, or only inactive, customers. */
+                active?: boolean;
+                /** @description Lists only customers whose name contains this text, whatever its letter case. */
+                q?: string;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of customers. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "customerId": "1842",
+                     *           "name": "Synthetic Aviation",
+                     *           "phone": "+1 555 0100",
+                     *           "email": "dispatch@synthetic.example",
+                     *           "notes": null,
+                     *           "active": true,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "name,asc",
+                     *           "customerId,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CustomerCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size, active or q value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AdministrationReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Synthetic Aviation",
+                 *       "phone": "+1 555 0100",
+                 *       "email": "dispatch@synthetic.example",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["CustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description The created customer. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "customerId": "1842",
+                     *         "name": "Synthetic Aviation",
+                     *         "phone": "+1 555 0100",
+                     *         "email": "dispatch@synthetic.example",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AdministrationWriteDenied"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description ADMINISTRATION_CONFLICT when another customer has this name, whatever its letter case; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The customer's ID. A value that is not a positive base-10 BIGINT names no customer. */
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "customerId": "1842",
+                     *         "name": "Synthetic Aviation",
+                     *         "phone": "+1 555 0100",
+                     *         "email": "dispatch@synthetic.example",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AdministrationReadDenied"];
+            404: components["responses"]["CustomerNotFound"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The customer's ID. A value that is not a positive base-10 BIGINT names no customer. */
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Synthetic Aviation",
+                 *       "phone": "+1 555 0100",
+                 *       "email": "dispatch@synthetic.example",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["CustomerRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved customer. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "customerId": "1842",
+                     *         "name": "Synthetic Aviation",
+                     *         "phone": "+1 555 0100",
+                     *         "email": "dispatch@synthetic.example",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AdministrationWriteDenied"];
+            404: components["responses"]["CustomerNotFound"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description ADMINISTRATION_CONFLICT when another customer has this name, whatever its letter case; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    deactivateCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The customer's ID. A value that is not a positive base-10 BIGINT names no customer. */
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer, now inactive. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "customerId": "1842",
+                     *         "name": "Synthetic Aviation",
+                     *         "phone": "+1 555 0100",
+                     *         "email": "dispatch@synthetic.example",
+                     *         "notes": null,
+                     *         "active": false,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AdministrationWriteDenied"];
+            404: components["responses"]["CustomerNotFound"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    activateCustomer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The customer's ID. A value that is not a positive base-10 BIGINT names no customer. */
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer, now active. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "customerId": "1842",
+                     *         "name": "Synthetic Aviation",
+                     *         "phone": "+1 555 0100",
+                     *         "email": "dispatch@synthetic.example",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CustomerResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AdministrationWriteDenied"];
+            404: components["responses"]["CustomerNotFound"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listFuelTypes: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                size?: number;
+                /** @description Repeatable. A field may appear once. */
+                sort?: ("code,asc" | "code,desc" | "name,asc" | "name,desc")[];
+                /** @description Lists only active, or only inactive, fuel types. */
+                active?: boolean;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of fuel types. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "code": "AVGAS_100LL",
+                     *           "name": "100LL Avgas",
+                     *           "defaultUnit": "US_GALLON",
+                     *           "active": true
+                     *         },
+                     *         {
+                     *           "code": "JET_A",
+                     *           "name": "Jet A",
+                     *           "defaultUnit": "US_GALLON",
+                     *           "active": true
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 2,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "name,asc",
+                     *           "code,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["FuelTypeCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or active value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks AIRCRAFT_READ. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+            403: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            /** @description Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or DATABASE_OPERATION_TIMEOUT when the fuel types cannot be read. */
+            503: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listAircraftCategories: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                size?: number;
+                /** @description Repeatable. A field may appear once. code breaks ties in ascending order, so code,desc is accepted only as the first field. */
+                sort?: ("code,asc" | "code,desc" | "name,asc" | "name,desc")[];
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of aircraft categories. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "code": "JET",
+                     *           "name": "Jet",
+                     *           "description": "Fixed-wing aircraft powered by one or more jet engines."
+                     *         },
+                     *         {
+                     *           "code": "PISTON",
+                     *           "name": "Piston",
+                     *           "description": "Fixed-wing aircraft powered by one or more piston engines."
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 2,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "name,asc",
+                     *           "code,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftCategoryCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page or size. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createAircraftCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "JET",
+                 *       "name": "Jet",
+                 *       "description": "Fixed-wing aircraft powered by one or more jet engines."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftCatalogCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created aircraft category. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "JET",
+                     *         "name": "Jet",
+                     *         "description": "Fixed-wing aircraft powered by one or more jet engines."
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftCategoryResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description AIRCRAFT_CONFLICT when the code already exists; the stored record is unchanged. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getAircraftCategory: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description Case and surrounding whitespace are ignored. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft category. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "JET",
+                     *         "name": "Jet",
+                     *         "description": "Fixed-wing aircraft powered by one or more jet engines."
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftCategoryResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            /** @description AIRCRAFT_CATEGORY_NOT_FOUND. No aircraft category has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateAircraftCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description Case and surrounding whitespace are ignored. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Jet",
+                 *       "description": "Fixed-wing aircraft powered by one or more jet engines."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftCatalogUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved aircraft category. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "JET",
+                     *         "name": "Jet",
+                     *         "description": "Fixed-wing aircraft powered by one or more jet engines."
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftCategoryResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_CATEGORY_NOT_FOUND. No aircraft category has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listAircraftOperationTypes: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                size?: number;
+                /** @description Repeatable. A field may appear once. code breaks ties in ascending order, so code,desc is accepted only as the first field. */
+                sort?: ("code,asc" | "code,desc" | "name,asc" | "name,desc")[];
+                /** @description Lists only active, or only inactive, operation types. */
+                active?: boolean;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of operation types. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "code": "COMMERCIAL",
+                     *           "name": "Commercial",
+                     *           "description": "Commercial passenger or cargo operation.",
+                     *           "active": true
+                     *         },
+                     *         {
+                     *           "code": "MEDICAL",
+                     *           "name": "Medical",
+                     *           "description": "Medical transport or emergency medical operation.",
+                     *           "active": true
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 2,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "name,asc",
+                     *           "code,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftOperationTypeCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page or size or active value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createAircraftOperationType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "COMMERCIAL",
+                 *       "name": "Commercial",
+                 *       "description": "Commercial passenger or cargo operation."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftCatalogCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created operation type. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "COMMERCIAL",
+                     *         "name": "Commercial",
+                     *         "description": "Commercial passenger or cargo operation.",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftOperationTypeResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description AIRCRAFT_CONFLICT when the code already exists; the stored record is unchanged. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getAircraftOperationType: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description Case and surrounding whitespace are ignored. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation type. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "COMMERCIAL",
+                     *         "name": "Commercial",
+                     *         "description": "Commercial passenger or cargo operation.",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftOperationTypeResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            /** @description OPERATION_TYPE_NOT_FOUND. No operation type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateAircraftOperationType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description Case and surrounding whitespace are ignored. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Commercial",
+                 *       "description": "Commercial passenger or cargo operation."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftCatalogUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved operation type. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "COMMERCIAL",
+                     *         "name": "Commercial",
+                     *         "description": "Commercial passenger or cargo operation.",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftOperationTypeResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description OPERATION_TYPE_NOT_FOUND. No operation type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    deactivateAircraftOperationType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description Case and surrounding whitespace are ignored. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation type, now inactive. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "COMMERCIAL",
+                     *         "name": "Commercial",
+                     *         "description": "Commercial passenger or cargo operation.",
+                     *         "active": false
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftOperationTypeResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description OPERATION_TYPE_NOT_FOUND. No operation type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    activateAircraftOperationType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description Case and surrounding whitespace are ignored. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation type, now active. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "COMMERCIAL",
+                     *         "name": "Commercial",
+                     *         "description": "Commercial passenger or cargo operation.",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftOperationTypeResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description OPERATION_TYPE_NOT_FOUND. No operation type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listAircraftManufacturers: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                size?: number;
+                sort?: ("name,asc" | "name,desc")[];
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of aircraft manufacturers. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "name": "Beechcraft"
+                     *         },
+                     *         {
+                     *           "name": "Cessna"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 2,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "name,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftManufacturerCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page or size. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createAircraftManufacturer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Cessna"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftManufacturerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created aircraft manufacturer. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record, percent-encoded. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "name": "Cessna"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftManufacturerResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description AIRCRAFT_CONFLICT when the name already exists, in any letter case; the stored record is unchanged. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description AIRCRAFT_NAME_INVALID. The name cannot be carried in a URL path:  it is "." or "..", or contains "/", ";", "%", a backslash or a control, line separator or surrogate character. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getAircraftManufacturer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft manufacturer. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "name": "Cessna"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftManufacturerResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            /** @description AIRCRAFT_MANUFACTURER_NOT_FOUND. No aircraft manufacturer has this name. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    listAircraftModels: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                size?: number;
+                sort?: ("modelName,asc" | "modelName,desc")[];
+                /** @description Lists only active, or only inactive, models. */
+                active?: boolean;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of aircraft models. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "manufacturerName": "Cessna",
+                     *           "modelName": "172 Skyhawk",
+                     *           "aircraftCategoryCode": "PISTON",
+                     *           "icaoTypeCode": "C172",
+                     *           "active": true
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "modelName,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftModelCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or active value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            /** @description AIRCRAFT_MANUFACTURER_NOT_FOUND. No aircraft manufacturer has this name. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createAircraftModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "modelName": "172 Skyhawk",
+                 *       "aircraftCategoryCode": "PISTON",
+                 *       "icaoTypeCode": "C172"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftModelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created aircraft model. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record, percent-encoded. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "aircraftCategoryCode": "PISTON",
+                     *         "icaoTypeCode": "C172",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftModelResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_MANUFACTURER_NOT_FOUND or AIRCRAFT_CATEGORY_NOT_FOUND. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description AIRCRAFT_CONFLICT when the manufacturer already has this model name; the stored record is unchanged. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description AIRCRAFT_NAME_INVALID when the name cannot be carried in a URL path:  it is "." or "..", or contains "/", ";", "%", a backslash or a control, line separator or surrogate character. ICAO_TYPE_CODE_INVALID when the ICAO type code is not 2 to 4 letters or digits. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getAircraftModel: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft model. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "aircraftCategoryCode": "PISTON",
+                     *         "icaoTypeCode": "C172",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftModelResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            /** @description AIRCRAFT_MODEL_NOT_FOUND. The manufacturer has no model of this name. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateAircraftModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "aircraftCategoryCode": "PISTON",
+                 *       "icaoTypeCode": "C172"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftModelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved aircraft model. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "aircraftCategoryCode": "PISTON",
+                     *         "icaoTypeCode": "C172",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftModelResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_MODEL_NOT_FOUND or AIRCRAFT_CATEGORY_NOT_FOUND. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description ICAO_TYPE_CODE_INVALID. The ICAO type code is not 2 to 4 letters or digits. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    deactivateAircraftModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft model, now inactive. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "aircraftCategoryCode": "PISTON",
+                     *         "icaoTypeCode": "C172",
+                     *         "active": false
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftModelResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_MODEL_NOT_FOUND. The manufacturer has no model of this name. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    activateAircraftModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                manufacturer: string;
+                /** @description The stored name, percent-encoded. Letter case counts; surrounding whitespace is ignored. */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft model, now active. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "aircraftCategoryCode": "PISTON",
+                     *         "icaoTypeCode": "C172",
+                     *         "active": true
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftModelResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_MODEL_NOT_FOUND. The manufacturer has no model of this name. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listAircraft: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                /** @description At most 100. */
+                size?: number;
+                /** @description One field, optionally followed by tailNumber,asc. */
+                sort?: ("tailNumber,asc" | "tailNumber,desc" | "manufacturerName,asc" | "manufacturerName,desc" | "modelName,asc" | "modelName,desc" | "updatedAt,asc" | "updatedAt,desc")[];
+                /** @description Lists only active, or only inactive, aircraft. */
+                active?: boolean;
+                /** @description Lists only aircraft of this operation type. The letter case is ignored. */
+                operationTypeCode?: string;
+                /** @description Lists only aircraft whose model is of this category. The letter case is ignored. */
+                categoryCode?: string;
+                /** @description Lists only aircraft whose tail number, manufacturer name or model name contains this text, whatever its letter case. % and _ match any text and any one character. */
+                q?: string;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of aircraft. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "tailNumber": "N172SP",
+                     *           "manufacturerName": "Cessna",
+                     *           "modelName": "172 Skyhawk",
+                     *           "operationTypeCode": "GENERAL_AVIATION",
+                     *           "fuelTypeCode": "AVGAS_100LL",
+                     *           "ownerCustomerId": "1842",
+                     *           "operatorCustomerId": null,
+                     *           "notes": null,
+                     *           "active": true,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "tailNumber,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createAircraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "tailNumber": "N172SP",
+                 *       "manufacturerName": "Cessna",
+                 *       "modelName": "172 Skyhawk",
+                 *       "operationTypeCode": "GENERAL_AVIATION",
+                 *       "fuelTypeCode": "AVGAS_100LL",
+                 *       "ownerCustomerId": "1842",
+                 *       "operatorCustomerId": null,
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created aircraft. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "tailNumber": "N172SP",
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "operationTypeCode": "GENERAL_AVIATION",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "ownerCustomerId": "1842",
+                     *         "operatorCustomerId": null,
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_MODEL_NOT_FOUND, OPERATION_TYPE_NOT_FOUND, FUEL_TYPE_NOT_FOUND or CUSTOMER_NOT_FOUND. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description AIRCRAFT_CONFLICT when the tail number already exists; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description AIRCRAFT_TAIL_NUMBER_INVALID when the tail number is not 2 to 12 letters, digits or hyphens, or starts with a hyphen. AIRCRAFT_MODEL_INACTIVE, OPERATION_TYPE_INACTIVE, FUEL_TYPE_INACTIVE or CUSTOMER_INACTIVE when a reference is not active. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getAircraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The tail number, in any letter case. A value that is not 2 to 12 letters, digits or hyphens, or that starts with a hyphen, names no aircraft. */
+                tailNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft and what it refers to. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "aircraft": {
+                     *           "tailNumber": "N172SP",
+                     *           "manufacturerName": "Cessna",
+                     *           "modelName": "172 Skyhawk",
+                     *           "operationTypeCode": "GENERAL_AVIATION",
+                     *           "fuelTypeCode": "AVGAS_100LL",
+                     *           "ownerCustomerId": "1842",
+                     *           "operatorCustomerId": null,
+                     *           "notes": null,
+                     *           "active": true,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         },
+                     *         "model": {
+                     *           "manufacturerName": "Cessna",
+                     *           "modelName": "172 Skyhawk",
+                     *           "aircraftCategoryCode": "PISTON",
+                     *           "icaoTypeCode": "C172",
+                     *           "active": true
+                     *         },
+                     *         "category": {
+                     *           "code": "PISTON",
+                     *           "name": "Piston",
+                     *           "description": "Fixed-wing aircraft powered by one or more piston engines."
+                     *         },
+                     *         "fuelType": {
+                     *           "code": "AVGAS_100LL",
+                     *           "name": "100LL Avgas",
+                     *           "defaultUnit": "US_GALLON",
+                     *           "active": true
+                     *         },
+                     *         "owner": {
+                     *           "customerId": "1842",
+                     *           "name": "Synthetic Aviation",
+                     *           "active": true
+                     *         },
+                     *         "operator": null
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftDetailResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftReadDenied"];
+            /** @description AIRCRAFT_NOT_FOUND. No aircraft has this tail number. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateAircraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The tail number, in any letter case. A value that is not 2 to 12 letters, digits or hyphens, or that starts with a hyphen, names no aircraft. */
+                tailNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "manufacturerName": "Cessna",
+                 *       "modelName": "172 Skyhawk",
+                 *       "operationTypeCode": "GENERAL_AVIATION",
+                 *       "fuelTypeCode": "AVGAS_100LL",
+                 *       "ownerCustomerId": "1842",
+                 *       "operatorCustomerId": null,
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved aircraft. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "tailNumber": "N172SP",
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "operationTypeCode": "GENERAL_AVIATION",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "ownerCustomerId": "1842",
+                     *         "operatorCustomerId": null,
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_NOT_FOUND, AIRCRAFT_MODEL_NOT_FOUND, OPERATION_TYPE_NOT_FOUND, FUEL_TYPE_NOT_FOUND or CUSTOMER_NOT_FOUND. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description AIRCRAFT_MODEL_INACTIVE, OPERATION_TYPE_INACTIVE, FUEL_TYPE_INACTIVE or CUSTOMER_INACTIVE when a changed reference is not active. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    deactivateAircraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The tail number, in any letter case. A value that is not 2 to 12 letters, digits or hyphens, or that starts with a hyphen, names no aircraft. */
+                tailNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft, now inactive. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "tailNumber": "N172SP",
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "operationTypeCode": "GENERAL_AVIATION",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "ownerCustomerId": "1842",
+                     *         "operatorCustomerId": null,
+                     *         "notes": null,
+                     *         "active": false,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_NOT_FOUND. No aircraft has this tail number. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    activateAircraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The tail number, in any letter case. A value that is not 2 to 12 letters, digits or hyphens, or that starts with a hyphen, names no aircraft. */
+                tailNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aircraft, now active. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "tailNumber": "N172SP",
+                     *         "manufacturerName": "Cessna",
+                     *         "modelName": "172 Skyhawk",
+                     *         "operationTypeCode": "GENERAL_AVIATION",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "ownerCustomerId": "1842",
+                     *         "operatorCustomerId": null,
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["AircraftWriteDenied"];
+            /** @description AIRCRAFT_NOT_FOUND. No aircraft has this tail number. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
         };
     };
     getSession: {

@@ -48,6 +48,13 @@ public interface FuelInventoryService {
 
 	IdempotentResult<FuelLedgerEntry> adjust(Adjustment command, ActorContext actor, IdempotencyKey key);
 
+	/**
+	 * Fuel types for anyone who can read aircraft. A null {@code active} returns
+	 * active and inactive ones; {@code codeOrder} orders equal sort values.
+	 */
+	RepositoryPage<FuelType> fuelTypes(Boolean active, RepositoryPageRequest page,
+			RepositoryPageRequest.Direction codeOrder, ActorContext actor);
+
 	TankBalance tankBalance(String tankName, ActorContext actor);
 
 	TruckBalance truckBalance(String truckIdentifier, ActorContext actor);

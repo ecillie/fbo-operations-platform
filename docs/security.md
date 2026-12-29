@@ -74,7 +74,7 @@ Every role holds the general reads: `AIRCRAFT_READ`, `PARKING_READ`, `VISITS_REA
 
 | Capability | Permitted activity |
 | --- | --- |
-| `AIRCRAFT_READ` | Read aircraft and aircraft models. |
+| `AIRCRAFT_READ` | Read aircraft, models, manufacturers, categories, operation types, and fuel types, and the ID, name, and active flag of an aircraft's owner and operator. |
 | `PARKING_READ` | Read parking areas and spots. |
 | `VISITS_READ` | Read aircraft visits. |
 | `SERVICES_READ` | Read service requests. |
@@ -226,6 +226,8 @@ Issue #85 delivers these:
 
 The HTTP routes are unchanged: role, worker, and identity administration exist only as application services.
 
+Issue #15 delivers the [customer, aircraft, and catalog routes](api-contract.md#56-customers-aircraft-and-reference-catalogs), and audit events for every successful create, update, deactivation, and activation through them.
+
 These are not delivered:
 
 | Deferred | Current behavior |
@@ -236,7 +238,7 @@ These are not delivered:
 | `DISPATCH_OVERRIDE` and its audit events | No capability or override command exists. |
 | `AUDIT_READ`, audit search and export | No capability or interface exists. |
 | Changing capability mappings in the application | Grants change only by migration, which is recorded as `MIGRATION_APPLY`. A role saved by a service has no capabilities. |
-| Audit events for fuel movements, and for reference configuration other than airport settings | The changes are not recorded in `audit_events`. |
+| Audit events for fuel movements, and for other reference configuration, such as parking, service types, vehicles, and fuel tanks | The changes are not recorded in `audit_events`. |
 | Rate limiting (#86) | No limits are applied. |
 | Provider logout link | Logout ends only the application session. |
 | Administration workflows for roles, workers, identity links, and further administrators | No HTTP route exists, so the second administrator of section 9 cannot yet be added through the application. |
