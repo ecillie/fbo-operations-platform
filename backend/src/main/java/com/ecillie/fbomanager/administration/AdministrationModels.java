@@ -30,6 +30,10 @@ public final class AdministrationModels {
 		}
 	}
 
+	/** A customer without its contact details and notes. */
+	public record CustomerSummary(long customerId, String name, boolean active) {
+	}
+
 	public record CustomerFilter(Boolean active, String nameContains) {
 		public CustomerFilter {
 			nameContains = nameContains == null ? null : NaturalKey.text(nameContains);

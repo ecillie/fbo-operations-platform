@@ -3,6 +3,7 @@ package com.ecillie.fbomanager.administration.internal;
 import com.ecillie.fbomanager.administration.AdministrationModels.AirportSettings;
 import com.ecillie.fbomanager.administration.AdministrationModels.Customer;
 import com.ecillie.fbomanager.administration.AdministrationModels.CustomerFilter;
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.administration.AdministrationService;
 import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
@@ -18,12 +19,15 @@ import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -89,6 +93,14 @@ public class DefaultAdministrationService implements AdministrationService {
 	public RepositoryPage<Customer> customers(CustomerFilter filter, RepositoryPageRequest page, ActorContext actor) {
 		actor.require(Capability.ADMINISTRATION_READ);
 		return this.repository.findCustomers(filter, page);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<Long, CustomerSummary> customerSummaries(Collection<Long> customerIds, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_READ);
+		return this.repository.findCustomerSummaries(customerIds).stream()
+				.collect(Collectors.toMap(CustomerSummary::customerId, Function.identity()));
 	}
 
 	@Override

@@ -57,6 +57,12 @@ class AdministrationServiceTests {
 				DomainNotFoundException.class, failure -> assertThat(failure.code()).isEqualTo("CUSTOMER_NOT_FOUND"));
 	}
 
+	@Test
+	void customerSummariesNeedTheAircraftReadCapability() {
+		assertRefused((service, actor) -> service.customerSummaries(Set.of(42L), actor),
+				allBut(Capability.AIRCRAFT_READ), Capability.AIRCRAFT_READ);
+	}
+
 	@ParameterizedTest
 	@MethodSource("reads")
 	void aReadWithoutTheReadCapabilityIsRefused(BiConsumer<AdministrationService, ActorContext> read) {

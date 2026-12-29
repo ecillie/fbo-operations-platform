@@ -3,9 +3,12 @@ package com.ecillie.fbomanager.administration;
 import com.ecillie.fbomanager.administration.AdministrationModels.AirportSettings;
 import com.ecillie.fbomanager.administration.AdministrationModels.Customer;
 import com.ecillie.fbomanager.administration.AdministrationModels.CustomerFilter;
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import java.util.Collection;
+import java.util.Map;
 
 public interface AdministrationService {
 
@@ -26,6 +29,12 @@ public interface AdministrationService {
 	Customer customer(long customerId, ActorContext actor);
 
 	RepositoryPage<Customer> customers(CustomerFilter filter, RepositoryPageRequest page, ActorContext actor);
+
+	/**
+	 * The named customers by ID, active or not, for whoever may read aircraft. An
+	 * ID no customer has is absent from the result.
+	 */
+	Map<Long, CustomerSummary> customerSummaries(Collection<Long> customerIds, ActorContext actor);
 
 	/**
 	 * Creates a customer under a new ID, ignoring any ID given. A name another

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.ecillie.fbomanager.administration.AdministrationModels.Customer;
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
@@ -28,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -51,6 +53,9 @@ class CustomerOperationsIntegrationTests {
 
 	@Autowired
 	private JdbcClient jdbc;
+
+	@Autowired
+	private TransactionTemplate transactions;
 
 	// Audit events cannot be deleted, so each test finds its own by subject.
 	private final String subject = "subject-" + UUID.randomUUID();
@@ -138,6 +143,34 @@ class CustomerOperationsIntegrationTests {
 	}
 
 	@Test
+	void summariesTellActiveInactiveAndUnknownCustomersApart() {
+		Customer active = this.administration.createCustomer(
+				new Customer(null, unique(), "555-0100", "owner@example.com", "Gate code 1", true, null), this.writer);
+		Customer inactive = this.administration.createCustomer(named(null, unique()), this.writer);
+		this.administration.deactivateCustomer(inactive.customerId(), this.writer);
+		ActorContext aircraftReader = aircraftReader();
+
+		assertThat(this.administration.customerSummaries(
+				List.of(active.customerId(), inactive.customerId(), active.customerId(), Long.MAX_VALUE),
+				aircraftReader))
+				.containsExactlyInAnyOrderEntriesOf(Map.of(active.customerId(),
+						new CustomerSummary(active.customerId(), active.name(), true), inactive.customerId(),
+						new CustomerSummary(inactive.customerId(), inactive.name(), false)));
+		assertThat(this.administration.customerSummaries(List.of(), aircraftReader)).isEmpty();
+	}
+
+	@Test
+	void summariesAreReadInsideTheCallersWriteTransaction() {
+		this.transactions.executeWithoutResult(status -> {
+			long id = this.administration.createCustomer(named(null, unique()), this.writer).customerId();
+
+			// Not yet committed, so only this transaction can see the customer.
+			assertThat(this.administration.customerSummaries(Set.of(id), aircraftReader())).containsOnlyKeys(id);
+			status.setRollbackOnly();
+		});
+	}
+
+	@Test
 	void aRefusedWriteIsRecordedAsDeniedAndChangesNothing() {
 		Customer stored = this.administration.createCustomer(named(null, unique()), this.writer);
 		String outsider = "outsider-" + this.subject;
@@ -149,6 +182,10 @@ class CustomerOperationsIntegrationTests {
 		assertThat(this.administration.customer(stored.customerId(), this.writer).active()).isTrue();
 		assertThat(this.jdbc.sql("SELECT action || ' ' || outcome FROM audit_events WHERE actor_subject = :subject")
 				.param("subject", outsider).query(String.class).list()).containsExactly("CUSTOMER_DEACTIVATE denied");
+	}
+
+	private ActorContext aircraftReader() {
+		return new ActorContext(this.subject, Set.of(Capability.AIRCRAFT_READ));
 	}
 
 	private static Stream<Arguments> changes() {

@@ -3,6 +3,7 @@ package com.ecillie.fbomanager.administration.internal;
 import com.ecillie.fbomanager.administration.AdministrationModels.AirportSettings;
 import com.ecillie.fbomanager.administration.AdministrationModels.Customer;
 import com.ecillie.fbomanager.administration.AdministrationModels.CustomerFilter;
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.persistence.JdbcRows;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
 import com.ecillie.fbomanager.shared.RepositoryPage;
@@ -11,7 +12,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -92,6 +95,18 @@ public class JdbcAdministrationRepository implements AdministrationRepository {
 		return new RepositoryPage<>(
 				this.jdbc.sql(sql).params(params).query(JdbcAdministrationRepository::customer).list(), page.offset(),
 				page.limit(), total);
+	}
+
+	@Override
+	public List<CustomerSummary> findCustomerSummaries(Collection<Long> customerIds) {
+		// An empty list would render as the invalid "IN ()".
+		if (customerIds.isEmpty()) {
+			return List.of();
+		}
+		return this.jdbc.sql("SELECT customer_id, name, is_active FROM customers WHERE customer_id IN (:ids)")
+				.param("ids", customerIds).query((row, ignored) -> new CustomerSummary(row.getLong("customer_id"),
+						row.getString("name"), row.getBoolean("is_active")))
+				.list();
 	}
 
 	@Override
