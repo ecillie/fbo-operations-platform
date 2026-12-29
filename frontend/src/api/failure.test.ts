@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { stubContractFetch } from '../shared/testing/contract';
+import { saveRequest } from '../shared/testing/airportSettings';
+import { contractHandler, server } from '../shared/testing/server';
 import { ApiFailure, apiFailureFromResponse } from './failure';
 
 const requestId = '0198a6c1-2f31-7b0e-8a44-0242ac120002';
@@ -20,8 +21,12 @@ async function failureFor(
   body: object,
   headers?: Record<string, string>,
 ) {
-  const fetch = stubContractFetch('/api/v1/airport-settings', method, status, body, headers);
-  return apiFailureFromResponse(await fetch('/'), { unsafe: false });
+  server.use(contractHandler('/api/v1/airport-settings', method, status, body, headers));
+  const response = await fetch(
+    `${window.location.origin}/api/v1/airport-settings`,
+    method === 'put' ? { method: 'PUT', body: JSON.stringify(saveRequest) } : undefined,
+  );
+  return apiFailureFromResponse(response, { unsafe: false });
 }
 
 describe('apiFailureFromResponse', () => {

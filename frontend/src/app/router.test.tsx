@@ -7,12 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { stubWindowWidth } from '../shared/testing/matchMedia';
 import { settingsResponse } from '../shared/testing/airportSettings';
-import { stubContractFetch } from '../shared/testing/contract';
-import { signedInRead } from '../shared/testing/session';
+import { contractHandler, receivedRequests, server } from '../shared/testing/server';
+import { requestId, sessionData } from '../shared/testing/session';
 import { App } from './App';
 import { routes } from './router';
 import { navigation } from './shell/navigation';
-import { renderRoutes } from './testing/renderApp';
+import { renderServedRoutes } from './testing/renderApp';
 import { StubSession } from './testing/StubSession';
 
 type Capabilities = ComponentProps<typeof StubSession>['capabilities'];
@@ -35,18 +35,21 @@ const heading = (name: string) => screen.getByRole('heading', { level: 1, name }
 // Administration has a screen of its own, which reads from the API.
 const placeholders = navigation.filter(({ path }) => path !== '/administration');
 
+const signedIn = (capabilities: string[]) =>
+  contractHandler('/api/v1/session', 'get', 200, {
+    data: { ...sessionData, capabilities },
+    meta: { requestId, timestamp: '2026-08-09T14:18:02.511Z' },
+  });
+
 /** A signed-in worker with `capabilities`, on an airport that is set up. */
-function airportFetch(capabilities: string[]) {
-  const session = signedInRead({ capabilities });
-  const settings = stubContractFetch('/api/v1/airport-settings', 'get', 200, settingsResponse);
-  return vi.fn<typeof fetch>((input, init) =>
-    new URL((input as Request).url).pathname === '/api/v1/airport-settings'
-      ? settings(input, init)
-      : session(input, init),
+const serveAirport = (capabilities: string[]) =>
+  server.use(
+    signedIn(capabilities),
+    contractHandler('/api/v1/airport-settings', 'get', 200, settingsResponse),
   );
-}
 
 afterEach(() => {
+  // The window width stub.
   vi.unstubAllGlobals();
 });
 
@@ -62,7 +65,7 @@ describe('routes', () => {
   });
 
   it('opens the root address on operations, in the path and not the hash', async () => {
-    vi.stubGlobal('fetch', signedInRead({ capabilities: ['OPERATIONS_READ'] }));
+    server.use(signedIn(['OPERATIONS_READ']));
     render(<App />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Operations' })).not.toHaveFocus();
@@ -169,7 +172,8 @@ describe('administration', () => {
   const settingsPath = '/administration/airport-settings';
 
   it('opens on the airport settings, and Back leaves in one step', async () => {
-    const { router, user } = renderRoutes(airportFetch(['ADMINISTRATION_READ']), '/customers');
+    serveAirport(['ADMINISTRATION_READ']);
+    const { router, user } = renderServedRoutes('/customers');
     await screen.findByRole('heading', { level: 1, name: 'Customers' });
 
     await user.click(screen.getByRole('link', { name: 'Administration' }));
@@ -188,7 +192,8 @@ describe('administration', () => {
   });
 
   it('leaves focus alone on a direct load, and still moves it from the menu later', async () => {
-    const { router, user } = renderRoutes(airportFetch(['ADMINISTRATION_READ']), '/administration');
+    serveAirport(['ADMINISTRATION_READ']);
+    const { router, user } = renderServedRoutes('/administration');
     expect(await screen.findByText('KSYN')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(settingsPath);
     // Replaced, so Back does not return to the redirect.
@@ -209,13 +214,13 @@ describe('administration', () => {
   });
 
   it('forbids the airport settings without administration read', async () => {
-    const fetchStub = airportFetch(['OPERATIONS_READ']);
-    const { router } = renderRoutes(fetchStub, settingsPath);
+    serveAirport(['OPERATIONS_READ']);
+    const { router } = renderServedRoutes(settingsPath);
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Access denied' }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(settingsPath);
-    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(receivedRequests()).toHaveLength(1);
   });
 });

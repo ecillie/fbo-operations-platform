@@ -7,16 +7,24 @@ import { createApiClient, createQueryClient } from '../../api';
 import { AppTheme, CapabilitiesProvider, type Capability } from '../../shared';
 import { saveRequest, settingsResponse } from '../../shared/testing/airportSettings';
 import { findAxeViolations } from '../../shared/testing/axe';
-import { stubContractFetch } from '../../shared/testing/contract';
+import { contractResponse, type Method } from '../../shared/testing/contract';
 import { renderThemed } from '../../shared/testing/render';
+import {
+  contractHandler,
+  type OffContractAnswer,
+  offContractHandler,
+  receivedRequests,
+  server,
+} from '../../shared/testing/server';
 import { AirportSettingsPage } from './index';
 
 const { data: settings, meta } = settingsResponse;
 const writer: Capability[] = ['ADMINISTRATION_READ', 'ADMINISTRATION_WRITE'];
 const reader: Capability[] = ['ADMINISTRATION_READ'];
 
-const answer = (status: number, body: unknown) =>
-  stubContractFetch('/api/v1/airport-settings', 'get', status, body);
+const path = '/api/v1/airport-settings';
+const answerRead = (status: number, body: unknown) =>
+  server.use(contractHandler(path, 'get', status, body));
 
 const failureBody = (status: number, code: string, retryable: boolean, extra = {}) => ({
   error: { status, code, message: 'No.', ...meta, retryable, ...extra },
@@ -24,12 +32,12 @@ const failureBody = (status: number, code: string, retryable: boolean, extra = {
 const notConfigured = failureBody(404, 'AIRPORT_SETTINGS_NOT_FOUND', false);
 const unavailable = failureBody(503, 'DATABASE_UNAVAILABLE', true);
 
-function show(fetch: typeof globalThis.fetch, capabilities = writer) {
+function show(capabilities = writer) {
   const session = { getCsrfToken: () => 'a'.repeat(64), onRefused: vi.fn() };
   const cache = createQueryClient();
   // The retry rules have their own tests; here a failure should show at once.
   cache.setDefaultOptions({ queries: { retry: false } });
-  const client = createApiClient({ session, fetch });
+  const client = createApiClient({ session });
   const page = (held: Capability[]) => (
     <QueryClientProvider client={cache}>
       <CapabilitiesProvider capabilities={held}>
@@ -48,54 +56,66 @@ function show(fetch: typeof globalThis.fetch, capabilities = writer) {
 }
 
 /** An API that keeps what is saved, or refuses every save when `refusal` is given. */
-function server(initial?: typeof settings, refusal?: ReturnType<typeof failureBody>) {
+function fakeApi(initial?: typeof settings, refusal?: ReturnType<typeof failureBody>) {
   let stored = initial;
-  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const request = input as Request;
-    if (request.method === 'GET') {
-      return stored
-        ? answer(200, { data: stored, meta })(input, init)
-        : answer(404, notConfigured)(input, init);
-    }
+  // Takes over the next request only, whichever method it has.
+  let override: ((normal: () => ReturnType<OffContractAnswer>) => Promise<Response>) | undefined;
+
+  const read = () =>
+    stored
+      ? contractResponse(path, 'get', 200, { data: stored, meta })()
+      : contractResponse(path, 'get', 404, notConfigured)();
+  const save = async (request: Request) => {
     if (refusal) {
-      return put(refusal.error.status, refusal)(input, init);
+      return contractResponse(path, 'put', refusal.error.status, refusal)();
     }
     const { icaoCode, name, iataCode, timezone } = (await request.clone().json()) as Omit<
       typeof saveRequest,
       'iataCode'
     > & { iataCode: string | null };
     stored = { ...settings, ...stored, icaoCode, name, iataCode, timezone } as typeof settings;
-    return put(200, { data: stored, meta })(input, init);
-  });
-  const change = (values: Partial<typeof settings>) => {
-    stored = { ...settings, ...stored, ...values };
+    return contractResponse(path, 'put', 200, { data: stored, meta })();
   };
-  return { fetch, change };
-}
-
-const put = (status: number, body: unknown) =>
-  stubContractFetch('/api/v1/airport-settings', 'put', status, body);
-
-const sent = (fetch: ReturnType<typeof server>['fetch']) =>
-  fetch.mock.calls.map(([input]) => input as Request).filter(({ method }) => method === 'PUT');
-
-// Holds the next request until the returned function releases it and lets the page settle.
-function holdNext(fetch: ReturnType<typeof server>['fetch']) {
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const respond = fetch.getMockImplementation()!;
-  fetch.mockImplementationOnce(async (input, init) => {
-    await held;
-    return respond(input, init);
-  });
-  return () =>
-    act(async () => {
-      release();
-      await new Promise((resolve) => setTimeout(resolve));
+  // The answer depends on what is stored when it is given; contractResponse still checks it.
+  const answering = (method: Method, normal: OffContractAnswer) =>
+    offContractHandler(path, method, (request) => {
+      const taken = override;
+      override = undefined;
+      return taken ? taken(() => normal(request)) : normal(request);
     });
+  server.use(answering('get', read), answering('put', save));
+
+  return {
+    change(values: Partial<typeof settings>) {
+      stored = { ...settings, ...stored, ...values };
+    },
+    failNextRead() {
+      override = () => Promise.resolve(contractResponse(path, 'get', 503, unavailable)());
+    },
+    neverAnswerNext() {
+      override = () => new Promise<Response>(() => {});
+    },
+    // Holds the next request until the returned function releases it and lets the page settle.
+    holdNext(cache: ReturnType<typeof createQueryClient>) {
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      override = async (normal) => {
+        await held;
+        return normal();
+      };
+      return async () => {
+        release();
+        // The answer takes more than one turn to arrive, so wait for the cache to have it.
+        await waitFor(() => expect(cache.isFetching() + cache.isMutating()).toBe(0));
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+      };
+    },
+  };
 }
+
+const sent = () => receivedRequests().filter(({ method }) => method === 'PUT');
 
 const nameInput = () => screen.getByRole('textbox', { name: /^Name/ });
 const button = (name: string) => screen.getByRole('button', { name });
@@ -126,9 +146,8 @@ const valueOf = (label: string) => screen.getByText(label, { selector: 'dt' }).n
 describe('AirportSettingsPage', () => {
   it('shows the settings with the last update in airport time', async () => {
     const updatedAt = '2026-08-10T02:03:27.125Z';
-    const { container } = show(
-      answer(200, { data: { ...settings, iataCode: 'SYN', updatedAt }, meta }),
-    );
+    answerRead(200, { data: { ...settings, iataCode: 'SYN', updatedAt }, meta });
+    const { container } = show();
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Airport settings' }),
@@ -143,7 +162,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('says when there is no IATA code', async () => {
-    show(answer(200, settingsResponse));
+    answerRead(200, settingsResponse);
+    show();
 
     await screen.findByText('KSYN');
 
@@ -151,7 +171,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('shows the settings without any control to a worker who cannot write', async () => {
-    show(answer(200, settingsResponse), reader);
+    answerRead(200, settingsResponse);
+    show(reader);
 
     await screen.findByText('KSYN');
 
@@ -159,14 +180,16 @@ describe('AirportSettingsPage', () => {
   });
 
   it('offers no setup to a worker who cannot write', async () => {
-    show(answer(404, notConfigured), reader);
+    answerRead(404, notConfigured);
+    show(reader);
 
     expect(await screen.findByText('No airport is set up yet.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('shows the loading state until the read answers', async () => {
-    show(vi.fn(() => new Promise<Response>(() => {})));
+    server.use(offContractHandler(path, 'get', () => new Promise<Response>(() => {})));
+    show();
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent('Loading the airport settings'),
@@ -175,9 +198,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('shows a failed read as unavailable and reads again on Retry', async () => {
-    const fetch = answer(200, settingsResponse);
-    fetch.mockImplementationOnce(answer(503, unavailable));
-    show(fetch);
+    fakeApi(settings).failNextRead();
+    show();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       `The airport settings could not be loaded.Request ID: ${meta.requestId}`,
@@ -191,12 +213,12 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps the settings and warns they may be out of date when a re-read fails', async () => {
-    const fetch = answer(200, settingsResponse);
-    const { cache } = show(fetch);
+    const api = fakeApi(settings);
+    const { cache } = show();
     await screen.findByText('KSYN');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
-    fetch.mockImplementationOnce(answer(503, unavailable));
+    api.failNextRead();
     await act(() => cache.refetchQueries());
 
     await waitFor(() =>
@@ -213,8 +235,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('sets up the airport and shows the saved values as Saved', async () => {
-    const { fetch } = server();
-    const { user, unmount } = show(fetch);
+    fakeApi();
+    const { user, unmount } = show();
 
     await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
@@ -228,18 +250,18 @@ describe('AirportSettingsPage', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
     expect(valueOf('Name')).toHaveTextContent('Synthetic Field');
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    await expect(sent(fetch)[0].json()).resolves.toEqual(saveRequest);
+    expect(JSON.parse(sent()[0].body)).toEqual(saveRequest);
 
     unmount();
-    show(fetch);
+    show();
     expect(await screen.findByText('KSYN')).toBeInTheDocument();
     expect(valueOf('Name')).toHaveTextContent('Synthetic Field');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('saves an edit, and clears Saved when the form is opened again', async () => {
-    const { fetch } = server(settings);
-    const { user, unmount } = show(fetch);
+    fakeApi(settings);
+    const { user, unmount } = show();
 
     await openEdit(user);
     await saveName(user, 'Renamed Field');
@@ -252,13 +274,13 @@ describe('AirportSettingsPage', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     unmount();
-    show(fetch);
+    show();
     expect(await screen.findByText('Renamed Field')).toBeInTheDocument();
   });
 
   it('reads the latest values before Edit opens the form', async () => {
-    const api = server(settings);
-    const { user } = show(api.fetch);
+    const api = fakeApi(settings);
+    const { user } = show();
     await screen.findByText('KSYN');
     api.change({ name: 'Changed Elsewhere' });
 
@@ -268,10 +290,10 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps the read view and warns when the read for Edit fails', async () => {
-    const { fetch } = server(settings);
-    const { user } = show(fetch);
+    const api = fakeApi(settings);
+    const { user } = show();
     await screen.findByText('KSYN');
-    fetch.mockImplementationOnce(answer(503, unavailable));
+    api.failNextRead();
 
     await user.click(button('Edit'));
 
@@ -283,8 +305,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps typed values through a background refresh', async () => {
-    const api = server(settings);
-    const { user, cache } = show(api.fetch);
+    const api = fakeApi(settings);
+    const { user, cache } = show();
     await openEdit(user);
     await typeInto(user, nameInput(), 'Typed Field');
     api.change({ name: 'Changed Elsewhere' });
@@ -295,11 +317,11 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps a first setup through a background refresh', async () => {
-    const { fetch } = server();
-    const { user, cache } = show(fetch);
+    const api = fakeApi();
+    const { user, cache } = show();
     await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
     await user.type(nameInput(), 'Typed Field');
-    fetch.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    api.neverAnswerNext();
 
     // With nothing read yet, TanStack Query goes back to pending while it reads again.
     act(() => void cache.refetchQueries());
@@ -309,8 +331,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('discards typed values on Cancel and when the page is left', async () => {
-    const { fetch } = server(settings);
-    const { user, unmount } = show(fetch);
+    fakeApi(settings);
+    const { user, unmount } = show();
     await openEdit(user);
     await typeInto(user, nameInput(), 'Typed Field');
 
@@ -323,10 +345,10 @@ describe('AirportSettingsPage', () => {
 
     await typeInto(user, nameInput(), 'Typed Field');
     unmount();
-    const again = show(fetch);
+    const again = show();
     await openEdit(again.user);
     expect(nameInput()).toHaveValue('Synthetic Field');
-    expect(sent(fetch)).toHaveLength(0);
+    expect(sent()).toHaveLength(0);
   });
 
   it.each([
@@ -343,8 +365,8 @@ describe('AirportSettingsPage', () => {
       'No.',
     ],
   ])('marks the named field and focuses the summary for %s', async (_, refusal, message) => {
-    const { fetch } = server(settings, refusal);
-    const { user } = show(fetch);
+    fakeApi(settings, refusal);
+    const { user } = show();
     await openEdit(user);
 
     await saveName(user, 'Typed Field');
@@ -358,8 +380,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('shows a refusal that names no field with its message', async () => {
-    const { fetch } = server(settings, failureBody(403, 'ACCESS_DENIED', false));
-    const { user } = show(fetch);
+    fakeApi(settings, failureBody(403, 'ACCESS_DENIED', false));
+    const { user } = show();
     await openEdit(user);
 
     await saveName(user, 'Typed Field');
@@ -372,7 +394,7 @@ describe('AirportSettingsPage', () => {
 
     // Each new answer takes focus back, not only the first.
     await user.click(button('Save'));
-    await waitFor(() => expect(sent(fetch)).toHaveLength(2));
+    await waitFor(() => expect(sent()).toHaveLength(2));
     await waitFor(() =>
       expect(screen.getByRole('alert', { name: 'There is a problem' })).toHaveFocus(),
     );
@@ -381,8 +403,8 @@ describe('AirportSettingsPage', () => {
   it.each(['CONCURRENT_MODIFICATION', 'ADMINISTRATION_CONFLICT'])(
     'shows the conflict state for %s, and Reload shows the latest values',
     async (code) => {
-      const api = server(settings, failureBody(409, code, false));
-      const { user } = show(api.fetch);
+      const api = fakeApi(settings, failureBody(409, code, false));
+      const { user } = show();
       await openEdit(user);
 
       await saveName(user, 'Typed Field');
@@ -399,13 +421,13 @@ describe('AirportSettingsPage', () => {
       expect(await screen.findByText('Changed Elsewhere')).toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
-      expect(sent(api.fetch)).toHaveLength(1);
+      expect(sent()).toHaveLength(1);
     },
   );
 
   it('reloads to the existing airport when a first setup finds one configured', async () => {
-    const api = server(undefined, failureBody(409, 'AIRPORT_ALREADY_CONFIGURED', false));
-    const { user } = show(api.fetch);
+    const api = fakeApi(undefined, failureBody(409, 'AIRPORT_ALREADY_CONFIGURED', false));
+    const { user } = show();
     await user.click(await screen.findByRole('button', { name: 'Set up airport' }));
     await user.type(screen.getByRole('textbox', { name: /ICAO code/ }), 'KOTH');
     await user.type(screen.getByRole('combobox', { name: /Timezone/ }), 'New_Yo');
@@ -421,8 +443,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps the form and says the outcome is unknown when a save gets no clear answer', async () => {
-    const { fetch } = server(settings, unavailable);
-    const { user } = show(fetch);
+    fakeApi(settings, unavailable);
+    const { user } = show();
     await openEdit(user);
 
     await saveName(user, 'Typed Field');
@@ -437,7 +459,7 @@ describe('AirportSettingsPage', () => {
     expect(nameInput()).toHaveValue('Typed Field');
     expect(reason()).toHaveValue('Renamed.');
     expect(screen.queryByText('Saved')).not.toBeInTheDocument();
-    expect(sent(fetch)).toHaveLength(1);
+    expect(sent()).toHaveLength(1);
   });
 
   it.each([
@@ -446,10 +468,10 @@ describe('AirportSettingsPage', () => {
   ] as const)(
     'offers no Cancel while a save is in flight, and shows that it was %s',
     async (_, refusal, role, message) => {
-      const { fetch } = server(settings, refusal);
-      const { user } = show(fetch);
+      const api = fakeApi(settings, refusal);
+      const { user, cache } = show();
       await openEdit(user);
-      const release = holdNext(fetch);
+      const release = api.holdNext(cache);
 
       await saveName(user, 'Sent Field');
 
@@ -461,10 +483,10 @@ describe('AirportSettingsPage', () => {
   );
 
   it('does not let a save from a withdrawn form close a newer one', async () => {
-    const { fetch } = server(settings);
-    const { user, change } = show(fetch);
+    const api = fakeApi(settings);
+    const { user, change, cache } = show();
     await openEdit(user);
-    const release = holdNext(fetch);
+    const release = api.holdNext(cache);
     await saveName(user, 'Sent Field');
 
     change(reader);
@@ -477,10 +499,10 @@ describe('AirportSettingsPage', () => {
   });
 
   it('never opens the form when the write capability is withdrawn during the Edit read', async () => {
-    const { fetch } = server(settings);
-    const { user, change } = show(fetch);
+    const api = fakeApi(settings);
+    const { user, change, cache } = show();
     await screen.findByText('KSYN');
-    const release = holdNext(fetch);
+    const release = api.holdNext(cache);
     await user.click(button('Edit'));
 
     change(reader);
@@ -493,8 +515,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps keyboard focus in the page as the form opens and closes', async () => {
-    const { fetch } = server();
-    const { user } = show(fetch);
+    fakeApi();
+    const { user } = show();
     const heading = () => screen.getByRole('heading', { level: 1 });
     const press = async (name: string) => {
       (await screen.findByRole('button', { name })).focus();
@@ -524,8 +546,8 @@ describe('AirportSettingsPage', () => {
     ['a conflict', failureBody(409, 'CONCURRENT_MODIFICATION', false), 'was not saved'],
     ['an unknown outcome', unavailable, 'may or may not have happened'],
   ])('moves focus to the message after %s', async (_, refusal, message) => {
-    const { fetch } = server(settings, refusal);
-    const { user } = show(fetch);
+    fakeApi(settings, refusal);
+    const { user } = show();
     await openEdit(user);
 
     await saveName(user, 'Typed Field');
@@ -536,8 +558,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('keeps focus in the page when a conflict is reloaded', async () => {
-    const { fetch } = server(settings, failureBody(409, 'CONCURRENT_MODIFICATION', false));
-    const { user } = show(fetch);
+    fakeApi(settings, failureBody(409, 'CONCURRENT_MODIFICATION', false));
+    const { user } = show();
     await openEdit(user);
     await saveName(user, 'Typed Field');
 
@@ -549,14 +571,14 @@ describe('AirportSettingsPage', () => {
 
   it('shows settings saved with a timezone the browser does not know, in UTC', async () => {
     const stored = { ...settings, timezone: 'Mars/Olympus_Mons' };
-    const fetch = answer(200, { data: stored, meta });
-    const { user, cache } = show(fetch);
+    const api = fakeApi(stored);
+    const { user, cache } = show();
 
     await screen.findByText('KSYN');
     expect(valueOf('Timezone')).toHaveTextContent('Mars/Olympus_Mons');
     expect(valueOf('Last updated')).toHaveTextContent(/ UTC \/ \d{2}:\d{2}Z$/);
 
-    fetch.mockImplementationOnce(answer(503, unavailable));
+    api.failNextRead();
     await act(() => cache.refetchQueries());
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(/Last updated \d{2}:\d{2} UTC/),
@@ -567,8 +589,8 @@ describe('AirportSettingsPage', () => {
   });
 
   it('closes the form for good when the write capability is withdrawn', async () => {
-    const { fetch } = server(settings);
-    const { user, change } = show(fetch);
+    fakeApi(settings);
+    const { user, change } = show();
     await openEdit(user);
     await typeInto(user, nameInput(), 'Typed Field');
 

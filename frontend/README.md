@@ -41,10 +41,12 @@ Run these from `frontend/`:
 | `pnpm format` | Rewrites files with Prettier |
 | `pnpm format:check` | Fails on unformatted files |
 | `pnpm test` | Runs the Vitest tests once |
-| `pnpm coverage` | Runs the tests and prints a coverage report; no threshold is enforced |
+| `pnpm coverage` | Runs the tests with a coverage report, and fails below 80% line or 75% branch coverage |
+| `pnpm e2e` | Runs the [browser tests](#browser-tests). **Deletes the local development database** |
+| `pnpm verify` | Runs `pnpm coverage`, then `pnpm e2e` only if it passed. **Deletes the local development database** |
 | `pnpm api:generate` | Regenerates the API types from the contract |
 
-After a frozen-lockfile install, CI regenerates the API types and fails if they differ from the committed ones (the drift check), then runs `typecheck`, `lint`, `format:check`, `coverage` and `build`; see [CI and release promotion](../docs/ci-promotion.md).
+After a frozen-lockfile install, CI regenerates the API types and fails if they differ from the committed ones (the drift check), then runs `typecheck`, `lint`, `format:check`, `coverage` and `build`. A separate workflow runs `pnpm e2e`; see [CI and release promotion](../docs/ci-promotion.md).
 
 ## Technology
 
@@ -61,11 +63,11 @@ The frontend is a client-rendered SPA built into static assets that talks to the
 | Components and grids | Material UI 9 with Emotion; MUI X Data Grid Community (MIT features only), planned and not installed |
 | API client | `openapi-typescript` generated types plus `openapi-fetch` |
 | Lint and format | ESLint with `eslint-plugin-boundaries`; Prettier |
-| Tests | Vitest with axe-core, Testing Library, user-event; MSW and Playwright with axe on Chromium, Firefox, and WebKit are planned |
+| Tests | Vitest with axe-core, Testing Library, user-event; MSW fakes the API in tests; Playwright with axe for the browser tests, on Chromium only |
 
-Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), React Hook Form, Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. MUI X Data Grid arrives with the first issue that needs it. MSW and Playwright arrive with #61. [`package.json`](package.json) has the exact versions.
+Material UI with Emotion, the Geist fonts, user-event, axe-core (run from Vitest), React Hook Form, Zod, TanStack Query, `openapi-typescript`, and `openapi-fetch` are installed. MUI X Data Grid arrives with the first issue that needs it. MSW fakes the API in tests (see [Faking the API in tests](#faking-the-api-in-tests)), and Playwright runs the [browser tests](#browser-tests). [`package.json`](package.json) has the exact versions.
 
-Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support.
+Production dependencies are exact-pinned and CI installs from a frozen lockfile. Supported browsers are Chrome 117+, Edge 121+, Firefox 121+, and Safari 17+ (macOS and iOS); there is no legacy or non-module browser support. The browser tests run Chromium only.
 
 ## Source boundaries
 
@@ -140,7 +142,7 @@ return can('FUEL_WRITE') && <Button>Record receipt</Button>;
 
 The header shows the worker's role and a Sign out button, which sends `POST /auth/logout`. A confirmed sign-out removes the session and cached data and shows a "Signed out" screen, with no `returnTo`, that warns that the identity provider may still have the worker signed in. A 401 answer counts as confirmed only when a new read also finds no session. Any other outcome leaves the worker signed in, with "Sign out did not work. You are still signed in." and a Retry button.
 
-Component tests cover these flows with a stubbed `fetch` or session. Browser tests of them arrive with #61.
+Component tests cover these flows against [MSW handlers](#faking-the-api-in-tests) or a stubbed session. The [browser tests](#browser-tests) cover them against a real Keycloak and API.
 
 ## API client, caching, and mutations
 
@@ -186,6 +188,48 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 - Operational writes are server-confirmed. Visit transitions, parking assignments, task and service transitions, and fuel movements never show optimistic success.
 
 [`src/features/airport-settings`](src/features/airport-settings/index.ts) has the first pair of factories, `airportSettingsQuery`, with the keys in `airportSettingsKeys`, and `updateAirportSettingsMutation`, and the page that uses them, `AirportSettingsPage`.
+
+## Faking the API in tests
+
+Tests fake the API with [MSW](https://mswjs.io) handlers, not by replacing `fetch`. [`src/shared/testing/setup.ts`](src/shared/testing/setup.ts) starts a server for each test file and drops a test's handlers after it. Add the handlers a test needs with `server.use`, using the helpers in [`src/shared/testing/server.ts`](src/shared/testing/server.ts). A later handler for the same operation replaces an earlier one.
+
+```ts
+import { settingsResponse } from '../../shared/testing/airportSettings';
+import { contractHandler, receivedRequests, server } from '../../shared/testing/server';
+
+server.use(contractHandler('/api/v1/airport-settings', 'get', 200, settingsResponse));
+// Render, act, and assert on the screen. receivedRequests() lists what the handlers got.
+```
+
+| Helper | Use it for |
+| --- | --- |
+| `contractHandler(path, method, status, body?, headers?)` | The usual case. `path` is written as in the contract, such as `/api/v1/things/{id}`. A response that does not match the contract throws at once. |
+| `offContractHandler(path, method, answer)` | An answer the contract does not allow, or one the test releases later. `answer` takes the `Request` and returns a `Response` or a promise of one, which is not checked. |
+| `networkFailureHandler(path, method)` | A lost connection. |
+| `receivedRequests()` | Asserting on the method, URL, headers, and body text of what was sent. |
+
+A request without a handler, or a request body that breaks the contract, fails the test. To render the app around the session gate, use `renderServedGate` or `renderServedRoutes` from [`src/app/testing/renderApp.tsx`](src/app/testing/renderApp.tsx), after a handler for `GET /api/v1/session`; [`src/shared/testing/session.ts`](src/shared/testing/session.ts) has example session data and refusals. To record the calls a client makes, give it a spy that passes through to the real `fetch`, as [`src/api/client.test.ts`](src/api/client.test.ts) does.
+
+## Browser tests
+
+The specs in [`e2e/`](e2e) run Playwright on Chromium against the built app and the built API: sign-in, expiry, sign-out, forbidden access, role change, revocation, airport settings, keyboard use, and axe scans with color contrast. Every one of them runs on every PR that changes the frontend, the backend, or the contract.
+
+> **A local run of `pnpm e2e` or `pnpm verify` destroys and recreates this repository's development database**, the one of the `fbo-manager-backend` compose project. Everything in it is lost.
+
+It needs Docker, JDK 25, Node 24 first on `PATH` (see [Quick start](#quick-start)), the installed dependencies, and Chromium, which you install once:
+
+```bash
+pnpm exec playwright install chromium
+pnpm verify
+```
+
+[`e2e/stack.sh`](e2e/stack.sh) builds the API and the app, recreates the database and Keycloak containers from [`backend/compose.yaml`](../backend/compose.yaml), and serves the app on `http://localhost:5173`. It takes its settings from the environment, then `backend/.env`, or `backend/.env.example` when there is no `.env`. When another process holds the database port, set another one in `backend/.env` or in the environment:
+
+```bash
+FBO_DATABASE_PORT=5433 pnpm verify
+```
+
+The script stops without changing anything when a port it needs is in use by something else, so stop `pnpm dev` and a locally running API first. After the run the API and the preview stop, and the containers keep running. A failed browser test leaves a report in `playwright-report/`. A failed test is not retried.
 
 ## Presentation rules
 
@@ -265,4 +309,4 @@ Formatters, in [`src/shared/format`](src/shared/format):
 
 The date formatters and `formatQuantity` throw a `RangeError` on input outside the contract, rather than rolling a date over or showing a guess.
 
-Tests: `findAxeViolations` in [`src/shared/testing/axe.ts`](src/shared/testing/axe.ts) runs axe-core under Vitest. It disables color contrast, because jsdom does no layout, so contrast needs a browser check. `stubContractFetch` in [`src/shared/testing/contract.ts`](src/shared/testing/contract.ts) is a `fetch` stub that first checks its example response against the contract.
+Tests: `findAxeViolations` in [`src/shared/testing/axe.ts`](src/shared/testing/axe.ts) runs axe-core under Vitest. It disables color contrast, because jsdom does no layout; the [browser tests](#browser-tests) check contrast. [Faking the API in tests](#faking-the-api-in-tests) covers the API.

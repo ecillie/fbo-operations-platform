@@ -11,7 +11,13 @@ const element = (type) => ({ element: { type } });
 const apiEntryPoint = { element: { type: 'api', fileInternalPath: 'index.ts' } };
 
 export default defineConfig(
-  globalIgnores(['dist/', 'coverage/', 'src/api/generated/']),
+  globalIgnores([
+    'dist/',
+    'coverage/',
+    'playwright-report/',
+    'test-results/',
+    'src/api/generated/',
+  ]),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx,mts,cts}'],

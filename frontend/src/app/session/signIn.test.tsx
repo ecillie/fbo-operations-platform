@@ -2,12 +2,25 @@ import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { findAxeViolations } from '../../shared/testing/axe';
-import { signedInRead as signedIn, signedOutRead as signedOut } from '../../shared/testing/session';
+import { contractHandler, receivedRequests, server } from '../../shared/testing/server';
+import { refusal, requestId, sessionData } from '../../shared/testing/session';
 import { navigation } from '../shell/navigation';
-import { renderRoutes } from '../testing/renderApp';
+import { renderServedRoutes } from '../testing/renderApp';
 import { localRoute } from './signIn';
 
-const renderApp = (path: string, fetchStub = signedOut()) => renderRoutes(fetchStub, path);
+const sessionPath = '/api/v1/session';
+const signedIn = () =>
+  contractHandler(sessionPath, 'get', 200, {
+    data: sessionData,
+    meta: { requestId, timestamp: '2026-08-09T14:18:02.511Z' },
+  });
+const signedOut = () =>
+  contractHandler(sessionPath, 'get', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
+
+const renderApp = (path: string, session = signedOut()) => {
+  server.use(session);
+  return renderServedRoutes(path);
+};
 
 const signInScreen = () => screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
 const signInLink = () => screen.getByRole('link', { name: 'Sign in' });
@@ -20,8 +33,7 @@ describe('signed out', () => {
   it.each([...navigation.map(({ path }) => path), '/forbidden', '/no/such/page'])(
     'shows only the sign-in screen at %s',
     async (path) => {
-      const fetchStub = signedOut();
-      const { router } = renderApp(path, fetchStub);
+      const { router } = renderApp(path);
 
       await signInScreen();
 
@@ -31,7 +43,7 @@ describe('signed out', () => {
       expect(screen.queryByRole('banner')).not.toBeInTheDocument();
       expect(screen.queryByText('There is nothing here yet.')).not.toBeInTheDocument();
       // Nothing but the session read: the visitor is not sent to the provider.
-      expect(fetchStub).toHaveBeenCalledTimes(1);
+      expect(receivedRequests()).toHaveLength(1);
     },
   );
 

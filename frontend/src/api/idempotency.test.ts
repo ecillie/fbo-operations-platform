@@ -2,7 +2,13 @@ import type { Client } from 'openapi-fetch';
 import { describe, expect, it, vi } from 'vitest';
 
 import { saveRequest, settingsResponse } from '../shared/testing/airportSettings';
-import { contract, stubContractFetch } from '../shared/testing/contract';
+import { contract } from '../shared/testing/contract';
+import {
+  contractHandler,
+  networkFailureHandler,
+  offContractHandler,
+  server,
+} from '../shared/testing/server';
 import { createApiClientFor, type BrowserPaths } from './client';
 import { IDEMPOTENT_OPERATIONS } from './idempotency';
 import {
@@ -41,11 +47,18 @@ const keyPattern = /^[A-Za-z0-9._:-]{16,128}$/;
 
 const session = { getCsrfToken: () => 'csrf-token', onRefused: vi.fn() };
 
-const answer = () => Promise.resolve(Response.json({ note: 'done' }, { status: 201 }));
-const lose = () => Promise.reject(new TypeError('Failed to fetch'));
+// The real fetch, which MSW answers, with the client's calls to it on record.
+const spyFetch = () => vi.fn<typeof globalThis.fetch>((input, init) => fetch(input, init));
+
+// The contract has no such operation, so there is nothing to check the answer against.
+const answerCommand = () =>
+  offContractHandler('/api/v1/test-commands', 'post', () =>
+    Response.json({ note: 'done' }, { status: 201 }),
+  );
 
 function setUp() {
-  const fetch = vi.fn<typeof globalThis.fetch>(answer);
+  server.use(answerCommand());
+  const fetch = spyFetch();
   const client = createApiClientFor(
     { session, fetch },
     new Set(['POST /api/v1/test-commands']),
@@ -71,11 +84,12 @@ describe('createIdempotentAction', () => {
 
   it('sends the original key with a new request ID on an explicit retry', async () => {
     const { fetch, send, sent } = setUp();
-    fetch.mockImplementationOnce(lose);
+    server.use(networkFailureHandler('/api/v1/test-commands', 'post'));
     const action = createIdempotentAction({ note: 'first' });
 
     await expect(send(action)).rejects.toMatchObject({ kind: 'unknown-outcome' });
     expect(fetch).toHaveBeenCalledOnce();
+    server.use(answerCommand());
     await send(action);
 
     const [firstKey, retryKey] = sent('Idempotency-Key');
@@ -96,8 +110,12 @@ describe('createIdempotentAction', () => {
 
 describe('an operation not marked idempotent', () => {
   it('adds no key to a save or a logout that passes none', async () => {
-    const save = stubContractFetch('/api/v1/airport-settings', 'put', 200, settingsResponse);
-    const logout = stubContractFetch('/auth/logout', 'post', 204);
+    server.use(
+      contractHandler('/api/v1/airport-settings', 'put', 200, settingsResponse),
+      contractHandler('/auth/logout', 'post', 204),
+    );
+    const save = spyFetch();
+    const logout = spyFetch();
 
     await createApiClient({ session, fetch: save }).PUT('/api/v1/airport-settings', {
       body: saveRequest,
@@ -178,7 +196,7 @@ describe('a key on an operation not marked idempotent', () => {
   };
 
   it.each(cases)('is never sent, spelled %s in %s', async (name, way) => {
-    const fetch = vi.fn<typeof globalThis.fetch>(answer);
+    const fetch = spyFetch();
     const client = createApiClient({ session, fetch });
     const standIn = client as unknown as Client<BrowserPaths<TestPaths>>;
     const refused = { name: 'ApiFailure', kind: 'idempotency-key-not-allowed' };
@@ -202,6 +220,7 @@ describe('a key on an operation not marked idempotent', () => {
 
   it.each(cases)('is sent to a marked operation, spelled %s in %s', async (name, way) => {
     const { fetch, sent } = setUp();
+    server.use(contractHandler('/auth/logout', 'post', 204));
     const client = createApiClientFor({ session, fetch }, new Set(['POST /auth/logout']));
 
     await client.POST('/auth/logout', withKey(name, way));

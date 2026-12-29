@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { activeWorkPreset, ApiFailure, createApiClient, createQueryClient } from '../../api';
 import { saveRequest as request, settingsResponse } from '../../shared/testing/airportSettings';
-import { stubContractFetch } from '../../shared/testing/contract';
+import {
+  contractHandler,
+  offContractHandler,
+  receivedRequests,
+  server,
+} from '../../shared/testing/server';
 import { airportSettingsKeys, updateAirportSettingsMutation } from './index';
 
 const { data: saved, meta } = settingsResponse;
@@ -11,14 +16,14 @@ const previous = { ...saved, name: 'Old Field' };
 const csrfToken = 'a'.repeat(64);
 
 function setUp(status = 200, body: unknown = settingsResponse, alsoRefetch?: string[][]) {
-  const fetch = stubContractFetch('/api/v1/airport-settings', 'put', status, body);
+  server.use(contractHandler('/api/v1/airport-settings', 'put', status, body));
   const session = { getCsrfToken: () => csrfToken, onRefused: vi.fn() };
   const cache = createQueryClient();
-  const options = updateAirportSettingsMutation(createApiClient({ session, fetch }), cache, {
+  const options = updateAirportSettingsMutation(createApiClient({ session }), cache, {
     alsoRefetch,
   });
   const save = () => cache.getMutationCache().build(cache, options).execute(request);
-  return { fetch, cache, save };
+  return { cache, save };
 }
 
 afterEach(() => {
@@ -27,16 +32,16 @@ afterEach(() => {
 
 describe('updateAirportSettingsMutation', () => {
   it('sends the settings with the CSRF token and no idempotency key', async () => {
-    const { fetch, save } = setUp();
+    const { save } = setUp();
 
     await expect(save()).resolves.toEqual(saved);
 
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const sent = fetch.mock.calls[0][0] as Request;
+    expect(receivedRequests()).toHaveLength(1);
+    const [sent] = receivedRequests();
     expect(sent.method).toBe('PUT');
     expect(sent.headers.get('X-CSRF-Token')).toBe(csrfToken);
     expect(sent.headers.has('Idempotency-Key')).toBe(false);
-    await expect(sent.json()).resolves.toEqual(request);
+    expect(JSON.parse(sent.body)).toEqual(request);
   });
 
   it('puts the returned settings in the cache and leaves unrelated entries', async () => {
@@ -70,7 +75,7 @@ describe('updateAirportSettingsMutation', () => {
   });
 
   it('fails as a conflict and leaves the cached settings unchanged', async () => {
-    const { fetch, cache, save } = setUp(409, {
+    const { cache, save } = setUp(409, {
       error: {
         status: 409,
         code: 'ADMINISTRATION_CONFLICT',
@@ -87,16 +92,16 @@ describe('updateAirportSettingsMutation', () => {
     expect(failure).toMatchObject({ kind: 'conflict', status: 409 });
     expect(cache.getQueryData(airportSettingsKeys.detail())).toEqual(previous);
     expect(cache.getQueryState(airportSettingsKeys.detail())?.isInvalidated).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(receivedRequests()).toHaveLength(1);
   });
 
   it.each([null, {}])(
     'fails as an unknown outcome and invalidates the settings when a 200 answers %j',
     async (body) => {
-      const fetch = vi.fn(() => Promise.resolve(Response.json(body)));
+      server.use(offContractHandler('/api/v1/airport-settings', 'put', () => Response.json(body)));
       const session = { getCsrfToken: () => csrfToken, onRefused: vi.fn() };
       const cache = createQueryClient();
-      const options = updateAirportSettingsMutation(createApiClient({ session, fetch }), cache);
+      const options = updateAirportSettingsMutation(createApiClient({ session }), cache);
       cache.setQueryData(airportSettingsKeys.detail(), previous);
 
       await expect(
@@ -119,7 +124,7 @@ describe('updateAirportSettingsMutation', () => {
   };
 
   it('invalidates the cached settings and what it names after an unknown outcome', async () => {
-    const { fetch, cache, save } = setUp(503, uncertain, [['ramp-board']]);
+    const { cache, save } = setUp(503, uncertain, [['ramp-board']]);
     cache.setQueryData(airportSettingsKeys.detail(), previous);
     cache.setQueryData(['ramp-board'], 'board');
     cache.setQueryData(['unrelated'], 'kept');
@@ -130,7 +135,7 @@ describe('updateAirportSettingsMutation', () => {
     expect(cache.getQueryState(airportSettingsKeys.detail())?.isInvalidated).toBe(true);
     expect(cache.getQueryState(['ramp-board'])?.isInvalidated).toBe(true);
     expect(cache.getQueryState(['unrelated'])?.isInvalidated).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(receivedRequests()).toHaveLength(1);
   });
 
   it.each([
