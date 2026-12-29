@@ -17,6 +17,9 @@ public interface FuelRepository extends FuelQueries {
 
 	Optional<FuelType> findType(String code);
 
+	RepositoryPage<FuelType> findTypes(Boolean active, RepositoryPageRequest page,
+			RepositoryPageRequest.Direction codeOrder);
+
 	FuelTank saveTank(FuelTank tank);
 
 	Optional<FuelTank> findTank(String name);

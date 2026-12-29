@@ -28,6 +28,8 @@ tags:
     description: Signing in, the current session and signing out.
   - name: Administration
     description: Settings of the airport this installation serves.
+  - name: Fuel
+    description: Fuel types.
   - name: Contract
     description: This document, as served by the backend.
 
@@ -300,6 +302,120 @@ paths:
           description: >-
             Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or
             DATABASE_OPERATION_TIMEOUT when the settings cannot be saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/fuel-types:
+    get:
+      operationId: listFuelTypes
+      tags: [Fuel]
+      summary: List the fuel types
+      description: >-
+        Needs the AIRCRAFT_READ capability. No CSRF token is needed. Active and inactive fuel types are both listed
+        unless active filters them. The default order is name,asc; code,asc breaks ties unless code is sorted on.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: Repeatable. A field may appear once.
+          schema:
+            type: array
+            items:
+              type: string
+              enum: ['code,asc', 'code,desc', 'name,asc', 'name,desc']
+          style: form
+          explode: true
+        - name: active
+          in: query
+          description: Lists only active, or only inactive, fuel types.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: One page of fuel types.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FuelTypeCollectionResponse'
+              example:
+                data:
+                  - code: AVGAS_100LL
+                    name: 100LL Avgas
+                    defaultUnit: US_GALLON
+                    active: true
+                  - code: JET_A
+                    name: Jet A
+                    defaultUnit: US_GALLON
+                    active: true
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 2
+                  totalPages: 1
+                  sort: ['name,asc', 'code,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or active value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: >-
+            CAPABILITY_REQUIRED, with details.capability, when the worker lacks AIRCRAFT_READ.
+            CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: >-
+            Retryable. AUTHENTICATION_UNAVAILABLE when the session cannot be checked; DATABASE_UNAVAILABLE or
+            DATABASE_OPERATION_TIMEOUT when the fuel types cannot be read.
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -729,6 +845,61 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/AirportSettings'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    PageMetadata:
+      type: object
+      additionalProperties: false
+      required: [number, size, totalElements, totalPages, sort]
+      properties:
+        number:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+        sort:
+          type: array
+          description: The order applied, tie-breaker included.
+          items:
+            type: string
+    FuelType:
+      type: object
+      additionalProperties: false
+      required: [code, name, defaultUnit, active]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        defaultUnit:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        active:
+          type: boolean
+    FuelTypeCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FuelType'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
         meta:
           $ref: '#/components/schemas/ResponseMeta'
     Session:
