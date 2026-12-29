@@ -33,7 +33,18 @@ class AuditEventTests {
 										AuditAction.ADMINISTRATOR_BOOTSTRAP, AuditAction.WORKER_CREATE,
 										AuditAction.WORKER_ROLE_CHANGE, AuditAction.WORKER_ACTIVATE,
 										AuditAction.WORKER_DEACTIVATE, AuditAction.ROLE_CREATE, AuditAction.ROLE_CHANGE,
-										AuditAction.CAPABILITY_CHECK)));
+										AuditAction.CAPABILITY_CHECK)),
+						Map.entry(AuditCategory.CATALOG,
+								List.of(AuditAction.CUSTOMER_CREATE, AuditAction.CUSTOMER_UPDATE,
+										AuditAction.CUSTOMER_DEACTIVATE, AuditAction.CUSTOMER_ACTIVATE,
+										AuditAction.AIRCRAFT_CATEGORY_CREATE, AuditAction.AIRCRAFT_CATEGORY_UPDATE,
+										AuditAction.OPERATION_TYPE_CREATE, AuditAction.OPERATION_TYPE_UPDATE,
+										AuditAction.OPERATION_TYPE_DEACTIVATE, AuditAction.OPERATION_TYPE_ACTIVATE,
+										AuditAction.MANUFACTURER_CREATE, AuditAction.AIRCRAFT_MODEL_CREATE,
+										AuditAction.AIRCRAFT_MODEL_UPDATE, AuditAction.AIRCRAFT_MODEL_DEACTIVATE,
+										AuditAction.AIRCRAFT_MODEL_ACTIVATE, AuditAction.AIRCRAFT_CREATE,
+										AuditAction.AIRCRAFT_UPDATE, AuditAction.AIRCRAFT_DEACTIVATE,
+										AuditAction.AIRCRAFT_ACTIVATE)));
 		assertThat(AuditOutcome.values()).extracting(AuditOutcome::code).containsExactly("success", "failure",
 				"denied");
 	}

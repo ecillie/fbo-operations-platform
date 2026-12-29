@@ -17,7 +17,26 @@ public enum AuditAction {
 																			AuditCategory.SECURITY), ROLE_CREATE(
 																					AuditCategory.SECURITY), ROLE_CHANGE(
 																							AuditCategory.SECURITY), CAPABILITY_CHECK(
-																									AuditCategory.SECURITY);
+																									AuditCategory.SECURITY), CUSTOMER_CREATE(
+																											AuditCategory.CATALOG), CUSTOMER_UPDATE(
+																													AuditCategory.CATALOG), CUSTOMER_DEACTIVATE(
+																															AuditCategory.CATALOG), CUSTOMER_ACTIVATE(
+																																	AuditCategory.CATALOG), AIRCRAFT_CATEGORY_CREATE(
+																																			AuditCategory.CATALOG), AIRCRAFT_CATEGORY_UPDATE(
+																																					AuditCategory.CATALOG), OPERATION_TYPE_CREATE(
+																																							AuditCategory.CATALOG), OPERATION_TYPE_UPDATE(
+																																									AuditCategory.CATALOG), OPERATION_TYPE_DEACTIVATE(
+																																											AuditCategory.CATALOG), OPERATION_TYPE_ACTIVATE(
+																																													AuditCategory.CATALOG), MANUFACTURER_CREATE(
+																																															AuditCategory.CATALOG), AIRCRAFT_MODEL_CREATE(
+																																																	AuditCategory.CATALOG), AIRCRAFT_MODEL_UPDATE(
+																																																			AuditCategory.CATALOG), AIRCRAFT_MODEL_DEACTIVATE(
+																																																					AuditCategory.CATALOG), AIRCRAFT_MODEL_ACTIVATE(
+																																																							AuditCategory.CATALOG), AIRCRAFT_CREATE(
+																																																									AuditCategory.CATALOG), AIRCRAFT_UPDATE(
+																																																											AuditCategory.CATALOG), AIRCRAFT_DEACTIVATE(
+																																																													AuditCategory.CATALOG), AIRCRAFT_ACTIVATE(
+																																																															AuditCategory.CATALOG);
 
 	private final AuditCategory category;
 
