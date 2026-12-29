@@ -41,9 +41,13 @@ jobs:
   frontend:
     uses: ./.github/workflows/frontend-checks.yml
 
+  # Not behind `source`, for the same reason as `frontend`.
+  e2e:
+    uses: ./.github/workflows/e2e-checks.yml
+
   merge:
     name: Merge into release branch
-    needs: [checks, frontend]
+    needs: [checks, frontend, e2e]
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     steps:

@@ -25,9 +25,13 @@ jobs:
   frontend:
     uses: ./.github/workflows/frontend-checks.yml
 
+  # No condition, for the same reason as `frontend`.
+  e2e:
+    uses: ./.github/workflows/e2e-checks.yml
+
   merge:
     name: Squash merge
-    needs: [checks, frontend]
+    needs: [checks, frontend, e2e]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
