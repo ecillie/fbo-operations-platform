@@ -1,6 +1,10 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelFilter;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
 import com.ecillie.fbomanager.aircraft.AircraftService;
@@ -26,6 +30,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -41,9 +46,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriUtils;
 import tools.jackson.databind.JsonNode;
 
-/** Reads and writes the aircraft categories and operation types. */
+/** Reads and writes the aircraft catalog. */
 @RestController
 @RequestMapping(ApiConstants.V1_PATH)
 class AircraftCatalogController {
@@ -52,7 +58,21 @@ class AircraftCatalogController {
 
 	private static final String OPERATION_TYPES = "/aircraft-operation-types";
 
+	private static final String MANUFACTURERS = "/aircraft-manufacturers";
+
+	private static final String MODELS = MANUFACTURERS + "/{manufacturer}/models";
+
 	private static final String CODE_FORMAT = "[A-Z][A-Z0-9_]{0,31}";
+
+	private static final String CATEGORY_CODE_MESSAGE = "The category code must be a letter followed by up to 31 letters, digits or underscores.";
+
+	// The service judges the form of an ICAO type code. This keeps out what the
+	// model cannot hold: a blank value, and letters that uppercase into ASCII.
+	private static final String ICAO_TEXT = "[\\x01-\\x7F]+";
+
+	private static final String ICAO_TEXT_MESSAGE = "The ICAO type code must be ASCII text; send null when there is none.";
+
+	private static final String ICAO_REQUIRED_MESSAGE = "The ICAO type code is required; send null when there is none.";
 
 	private final AircraftService aircraft;
 	private final Clock clock;
@@ -141,6 +161,80 @@ class AircraftCatalogController {
 				response);
 	}
 
+	@GetMapping(MANUFACTURERS)
+	ApiCollectionResponse<ManufacturerResponse> manufacturers(
+			@BoundedPage(allowedSorts = "name", defaultSort = {"name,asc"}, tieBreaker = "name") ApiPageRequest page,
+			ActorContext actor, HttpServletResponse response) {
+		return collection(this.aircraft.manufacturers(repositoryPage(page), actor), ManufacturerResponse::of, page,
+				response);
+	}
+
+	@PostMapping(path = MANUFACTURERS, produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ApiResponse<ManufacturerResponse>> createManufacturer(
+			@Valid @RequestBody ManufacturerRequest request, ActorContext actor, HttpServletResponse response) {
+		AircraftManufacturer manufacturer = this.aircraft
+				.createManufacturer(new AircraftManufacturer(request.name(), null), actor);
+		return created(MANUFACTURERS, manufacturer.name(), envelope(ManufacturerResponse.of(manufacturer), response));
+	}
+
+	@GetMapping(MANUFACTURERS + "/{manufacturer}")
+	ApiResponse<ManufacturerResponse> manufacturer(@PathVariable String manufacturer, ActorContext actor,
+			HttpServletResponse response) {
+		return envelope(ManufacturerResponse.of(this.aircraft.manufacturer(manufacturerName(manufacturer), actor)),
+				response);
+	}
+
+	@GetMapping(MODELS)
+	ApiCollectionResponse<ModelResponse> models(@PathVariable String manufacturer,
+			@BoundedPage(allowedFilters = "active", allowedSorts = "modelName", defaultSort = {
+					"modelName,asc"}, tieBreaker = "modelName") ApiPageRequest page,
+			ActorContext actor, HttpServletResponse response) {
+		Boolean active = activeFilter(page);
+		// An unknown manufacturer is not found, rather than a list without models.
+		String stored = this.aircraft.manufacturer(manufacturerName(manufacturer), actor).name();
+		return collection(this.aircraft.models(new AircraftModelFilter(stored, active), repositoryPage(page), actor),
+				ModelResponse::of, page, response);
+	}
+
+	@PostMapping(path = MODELS, produces = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<ApiResponse<ModelResponse>> createModel(@PathVariable String manufacturer,
+			@Valid @RequestBody CreateModelRequest request, ActorContext actor, HttpServletResponse response) {
+		AircraftModelKey key = new AircraftModelKey(manufacturerName(manufacturer), request.modelName());
+		AircraftModel model = this.aircraft.createModel(
+				new AircraftModel(key, request.aircraftCategoryCode(), request.icaoTypeCode().orElse(null), true, null),
+				actor);
+		return created(MANUFACTURERS + "/" + pathSegment(model.key().manufacturerName()) + "/models",
+				model.key().modelName(), envelope(ModelResponse.of(model), response));
+	}
+
+	@GetMapping(MODELS + "/{model}")
+	ApiResponse<ModelResponse> model(@PathVariable String manufacturer, @PathVariable String model, ActorContext actor,
+			HttpServletResponse response) {
+		return envelope(ModelResponse.of(this.aircraft.model(modelKey(manufacturer, model), actor)), response);
+	}
+
+	@PutMapping(path = MODELS + "/{model}", produces = MediaType.APPLICATION_JSON_VALUE)
+	ApiResponse<ModelResponse> updateModel(@PathVariable String manufacturer, @PathVariable String model,
+			@Valid @RequestBody UpdateModelRequest request, ActorContext actor, HttpServletResponse response) {
+		// The service keeps the stored active state, whatever is passed here.
+		AircraftModel replacement = new AircraftModel(modelKey(manufacturer, model), request.aircraftCategoryCode(),
+				request.icaoTypeCode().orElse(null), true, null);
+		return envelope(ModelResponse.of(this.aircraft.updateModel(replacement, actor)), response);
+	}
+
+	@PostMapping(path = MODELS + "/{model}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
+	ApiResponse<ModelResponse> deactivateModel(@PathVariable String manufacturer, @PathVariable String model,
+			ActorContext actor, HttpServletResponse response) {
+		return envelope(ModelResponse.of(this.aircraft.deactivateModel(modelKey(manufacturer, model), actor)),
+				response);
+	}
+
+	@PostMapping(path = MODELS + "/{model}/activate", produces = MediaType.APPLICATION_JSON_VALUE)
+	ApiResponse<ModelResponse> activateModel(@PathVariable String manufacturer, @PathVariable String model,
+			ActorContext actor, HttpServletResponse response) {
+		return envelope(ModelResponse.of(this.aircraft.activateModel(modelKey(manufacturer, model), actor)), response);
+	}
+
 	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
 		return new ApiResponse<>(data, meta(response));
 	}
@@ -157,8 +251,13 @@ class AircraftCatalogController {
 				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
 	}
 
-	private static <T> ResponseEntity<T> created(String collection, String code, T body) {
-		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + collection + "/" + code)).body(body);
+	private static <T> ResponseEntity<T> created(String collection, String key, T body) {
+		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + collection + "/" + pathSegment(key)))
+				.body(body);
+	}
+
+	private static String pathSegment(String value) {
+		return UriUtils.encodePathSegment(value, StandardCharsets.UTF_8);
 	}
 
 	private static RepositoryPageRequest repositoryPage(ApiPageRequest page) {
@@ -197,6 +296,24 @@ class AircraftCatalogController {
 
 	private static String operationTypeCode(String path) {
 		return pathCode(path, "OPERATION_TYPE_NOT_FOUND", "The operation type was not found.");
+	}
+
+	private static String manufacturerName(String path) {
+		return pathName(path, "AIRCRAFT_MANUFACTURER_NOT_FOUND", "The aircraft manufacturer was not found.");
+	}
+
+	private static AircraftModelKey modelKey(String manufacturer, String model) {
+		return new AircraftModelKey(
+				pathName(manufacturer, "AIRCRAFT_MODEL_NOT_FOUND", "The aircraft model was not found."),
+				pathName(model, "AIRCRAFT_MODEL_NOT_FOUND", "The aircraft model was not found."));
+	}
+
+	// No record has a blank name, and the key types fail on one.
+	private static String pathName(String path, String errorCode, String message) {
+		if (path.isBlank()) {
+			throw new ApiException(HttpStatus.NOT_FOUND, errorCode, message);
+		}
+		return path;
 	}
 
 	// No record can have a code of another form, and the service fails on a blank
@@ -257,6 +374,61 @@ class AircraftCatalogController {
 		static UpdateRequest fromJson(@JsonProperty("name") JsonNode name,
 				@JsonProperty("description") JsonNode description) {
 			return new UpdateRequest(text(name), nullableText(description));
+		}
+	}
+
+	record ManufacturerRequest(
+			@NotNull @Pattern(regexp = "[^\\x00]{1,120}", message = "The name must be 1 to 120 characters.") String name) {
+
+		@JsonCreator
+		static ManufacturerRequest fromJson(@JsonProperty("name") JsonNode name) {
+			return new ManufacturerRequest(text(name));
+		}
+	}
+
+	/** A new model, trimmed, with its category code uppercased. */
+	record CreateModelRequest(
+			@NotNull @Pattern(regexp = "[^\\x00]{1,120}", message = "The name must be 1 to 120 characters.") String modelName,
+			@NotNull @Pattern(regexp = CODE_FORMAT, message = CATEGORY_CODE_MESSAGE) String aircraftCategoryCode,
+			@NotNull(message = ICAO_REQUIRED_MESSAGE) Optional<@Pattern(regexp = ICAO_TEXT, message = ICAO_TEXT_MESSAGE) String> icaoTypeCode) {
+
+		@JsonCreator
+		static CreateModelRequest fromJson(@JsonProperty("modelName") JsonNode modelName,
+				@JsonProperty("aircraftCategoryCode") JsonNode aircraftCategoryCode,
+				@JsonProperty("icaoTypeCode") JsonNode icaoTypeCode) {
+			String category = text(aircraftCategoryCode);
+			return new CreateModelRequest(text(modelName), category == null ? null : normalizedCode(category),
+					nullableText(icaoTypeCode));
+		}
+	}
+
+	/** A replacement of everything but the names and the active state. */
+	record UpdateModelRequest(
+			@NotNull @Pattern(regexp = CODE_FORMAT, message = CATEGORY_CODE_MESSAGE) String aircraftCategoryCode,
+			@NotNull(message = ICAO_REQUIRED_MESSAGE) Optional<@Pattern(regexp = ICAO_TEXT, message = ICAO_TEXT_MESSAGE) String> icaoTypeCode) {
+
+		@JsonCreator
+		static UpdateModelRequest fromJson(@JsonProperty("aircraftCategoryCode") JsonNode aircraftCategoryCode,
+				@JsonProperty("icaoTypeCode") JsonNode icaoTypeCode) {
+			String category = text(aircraftCategoryCode);
+			return new UpdateModelRequest(category == null ? null : normalizedCode(category),
+					nullableText(icaoTypeCode));
+		}
+	}
+
+	record ManufacturerResponse(String name) {
+
+		static ManufacturerResponse of(AircraftManufacturer manufacturer) {
+			return new ManufacturerResponse(manufacturer.name());
+		}
+	}
+
+	record ModelResponse(String manufacturerName, String modelName, String aircraftCategoryCode,
+			@JsonInclude(JsonInclude.Include.ALWAYS) String icaoTypeCode, boolean active) {
+
+		static ModelResponse of(AircraftModel model) {
+			return new ModelResponse(model.key().manufacturerName(), model.key().modelName(),
+					model.aircraftCategoryCode(), model.icaoTypeCode(), model.active());
 		}
 	}
 

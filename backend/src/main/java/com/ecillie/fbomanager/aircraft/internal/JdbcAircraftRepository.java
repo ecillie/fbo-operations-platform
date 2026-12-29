@@ -122,7 +122,7 @@ public class JdbcAircraftRepository implements AircraftRepository {
 
 	@Override
 	public RepositoryPage<AircraftCategory> findCategories(RepositoryPageRequest page) {
-		return catalogPage("aircraft_categories", CATEGORY_COLUMNS, CATALOG_SORTS, "code", null, page,
+		return catalogPage("aircraft_categories", CATEGORY_COLUMNS, CATALOG_SORTS, "code", Map.of(), page,
 				JdbcAircraftRepository::category);
 	}
 
@@ -169,19 +169,19 @@ public class JdbcAircraftRepository implements AircraftRepository {
 	@Override
 	public RepositoryPage<AircraftOperationType> findOperationTypes(AircraftOperationTypeFilter filter,
 			RepositoryPageRequest page) {
-		return catalogPage("aircraft_operation_types", OPERATION_TYPE_COLUMNS, CATALOG_SORTS, "code", filter.active(),
-				page, JdbcAircraftRepository::operationType);
+		return catalogPage("aircraft_operation_types", OPERATION_TYPE_COLUMNS, CATALOG_SORTS, "code",
+				activeFilter(filter.active()), page, JdbcAircraftRepository::operationType);
 	}
 
 	private <T> RepositoryPage<T> catalogPage(String table, String columns, Map<String, String> sorts, String key,
-			Boolean active, RepositoryPageRequest page, RowMapper<T> mapper) {
+			Map<String, Object> filters, RepositoryPageRequest page, RowMapper<T> mapper) {
 		String order = sorts.get(page.requireAllowedSort(sorts.keySet()));
-		Map<String, Object> params = new LinkedHashMap<>();
-		String where = "";
-		if (active != null) {
-			where = " WHERE is_active = :active";
-			params.put("active", active);
-		}
+		Map<String, Object> params = new LinkedHashMap<>(filters);
+		// Each filter is named after the column it matches.
+		String where = filters.isEmpty()
+				? ""
+				: " WHERE " + String.join(" AND ",
+						filters.keySet().stream().map(column -> column + " = :" + column).toList());
 		long total = this.jdbc.sql("SELECT count(*) FROM " + table + where).params(params).query(Long.class).single();
 		params.put("limit", page.limit());
 		params.put("offset", page.offset());
@@ -233,7 +233,7 @@ public class JdbcAircraftRepository implements AircraftRepository {
 
 	@Override
 	public RepositoryPage<AircraftManufacturer> findManufacturers(RepositoryPageRequest page) {
-		return catalogPage("aircraft_manufacturers", MANUFACTURER_COLUMNS, MANUFACTURER_SORTS, "name", null, page,
+		return catalogPage("aircraft_manufacturers", MANUFACTURER_COLUMNS, MANUFACTURER_SORTS, "name", Map.of(), page,
 				JdbcAircraftRepository::manufacturer);
 	}
 
@@ -286,8 +286,20 @@ public class JdbcAircraftRepository implements AircraftRepository {
 
 	@Override
 	public RepositoryPage<AircraftModel> findModels(AircraftModelFilter filter, RepositoryPageRequest page) {
-		return catalogPage("aircraft_models", MODEL_COLUMNS, MODEL_SORTS, "manufacturer_name, model_name",
-				filter.active(), page, JdbcAircraftRepository::aircraftModel);
+		Map<String, Object> filters = activeFilter(filter.active());
+		if (filter.manufacturerName() != null) {
+			filters.put("manufacturer_name", filter.manufacturerName());
+		}
+		return catalogPage("aircraft_models", MODEL_COLUMNS, MODEL_SORTS, "manufacturer_name, model_name", filters,
+				page, JdbcAircraftRepository::aircraftModel);
+	}
+
+	private static Map<String, Object> activeFilter(Boolean active) {
+		Map<String, Object> filters = new LinkedHashMap<>();
+		if (active != null) {
+			filters.put("is_active", active);
+		}
+		return filters;
 	}
 
 	@Override

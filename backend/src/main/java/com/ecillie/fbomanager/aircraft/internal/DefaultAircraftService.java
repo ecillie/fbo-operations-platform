@@ -47,7 +47,9 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 	private static final String MODEL_TARGET = "AIRCRAFT_MODEL";
 
 	// These change or are rejected inside a URL path, where names are looked up.
-	private static final Pattern UNADDRESSABLE_NAME = Pattern.compile("[/;%\\\\]");
+	// "." and ".." as a whole name are path steps.
+	private static final Pattern UNADDRESSABLE_NAME = Pattern
+			.compile("[/;%\\\\\\p{Cc}\\p{Cs}\\u2028\\u2029]|^\\.\\.?$");
 
 	private static final Pattern ICAO_TYPE_CODE = Pattern.compile("[A-Z0-9]{2,4}");
 
@@ -332,7 +334,7 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 	private static void requireAddressable(String name) {
 		if (UNADDRESSABLE_NAME.matcher(name).find()) {
 			throw new DomainValidationException("AIRCRAFT_NAME_INVALID",
-					"A manufacturer or model name cannot contain \"/\", \";\", \"%\" or a backslash.");
+					"A manufacturer or model name cannot be \".\" or \"..\", or contain \"/\", \";\", \"%\", a backslash or a control character.");
 		}
 	}
 

@@ -40,6 +40,10 @@ class AircraftCatalogHttpIntegrationTests {
 
 	private static final String TYPES = "/api/v1/aircraft-operation-types";
 
+	private static final String MANUFACTURERS = "/api/v1/aircraft-manufacturers";
+
+	private static final String CESSNA_MODELS = MANUFACTURERS + "/T%20Cessna/models";
+
 	private static final OpenApiInteractionValidator VALIDATOR = OpenApiInteractionValidator
 			.createForSpecificationUrl(Path.of("../contracts/openapi/v1.yaml").toUri().toString()).build();
 
@@ -60,9 +64,12 @@ class AircraftCatalogHttpIntegrationTests {
 		SignInFixture.register(registry, POSTGRES);
 	}
 
-	// Beside the seeded rows, the tests only add codes that start with T_.
+	// Beside the seeded rows, the tests only add codes that start with T_. No
+	// manufacturer or model is seeded.
 	@BeforeEach
 	void removeAddedRows() {
+		this.jdbc.sql("DELETE FROM aircraft_models").update();
+		this.jdbc.sql("DELETE FROM aircraft_manufacturers").update();
 		this.jdbc.sql("DELETE FROM aircraft_categories WHERE code LIKE 'T\\_%'").update();
 		this.jdbc.sql("DELETE FROM aircraft_operation_types WHERE code LIKE 'T\\_%'").update();
 	}
@@ -264,6 +271,245 @@ class AircraftCatalogHttpIntegrationTests {
 	@Test
 	void categoriesHaveNoStateRoutes() throws Exception {
 		assertRefused(post(writerHeaders(), CATEGORIES + "/JET/deactivate", ""), 404, "RESOURCE_NOT_FOUND");
+	}
+
+	@Test
+	void aManufacturerIsCreatedReadAndListed() throws Exception {
+		Map<String, String> writer = writerHeaders();
+
+		HttpResponse<String> created = post(writer, MANUFACTURERS, named("\" T Cessna \""));
+		assertMatches(created, 201);
+		assertThat(created.headers().firstValue("Location")).hasValue(MANUFACTURERS + "/T%20Cessna");
+		assertThat(data(created)).isEqualTo(Map.of("name", "T Cessna"));
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Beech\"")), 201);
+
+		HttpResponse<String> read = get(viewerHeaders(), MANUFACTURERS + "/T%20Cessna");
+		assertMatches(read, 200);
+		assertThat(data(read)).isEqualTo(data(created));
+
+		HttpResponse<String> listed = get(viewerHeaders(), MANUFACTURERS);
+		assertMatches(listed, 200);
+		assertThat(JsonPath.<List<String>>read(listed.body(), "$.data[*].name")).containsExactly("T Beech", "T Cessna");
+		assertThat(JsonPath.<List<String>>read(listed.body(), "$.page.sort")).containsExactly("name,asc");
+		assertThat(JsonPath.<List<String>>read(get(writer, MANUFACTURERS + "?sort=name,desc&size=1").body(),
+				"$.data[*].name")).containsExactly("T Cessna");
+
+		assertRefused(post(writer, MANUFACTURERS, named("\"t cessna\"")), 409, "AIRCRAFT_CONFLICT");
+	}
+
+	@Test
+	void aModelIsCreatedReadListedReplacedDeactivatedAndActivated() throws Exception {
+		Map<String, String> writer = writerHeaders();
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Cessna\"")), 201);
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Beech\"")), 201);
+		assertMatches(post(writer, MANUFACTURERS + "/T%20Beech/models", model("\"Baron\"", "\"PISTON\"", "null")), 201);
+
+		HttpResponse<String> created = post(writer, CESSNA_MODELS, model("\" 172 S \"", "\" piston \"", "\" c172 \""));
+		assertMatches(created, 201);
+		assertThat(created.headers().firstValue("Location")).hasValue(CESSNA_MODELS + "/172%20S");
+		assertThat(data(created)).isEqualTo(Map.of("manufacturerName", "T Cessna", "modelName", "172 S",
+				"aircraftCategoryCode", "PISTON", "icaoTypeCode", "C172", "active", true));
+		assertThat(data(get(viewerHeaders(), CESSNA_MODELS + "/172%20S"))).isEqualTo(data(created));
+
+		HttpResponse<String> deactivated = post(writer, CESSNA_MODELS + "/172%20S/deactivate", "");
+		assertMatches(deactivated, 200);
+		assertThat(data(deactivated)).containsEntry("active", false);
+
+		HttpResponse<String> updated = put(writer, CESSNA_MODELS + "/172%20S", replacement("\"jet\"", "null"));
+		assertMatches(updated, 200);
+		assertThat(data(updated)).containsEntry("aircraftCategoryCode", "JET").containsEntry("icaoTypeCode", null)
+				.containsEntry("active", false).containsEntry("modelName", "172 S");
+		assertThat(modelNames("?active=false")).containsExactly("172 S");
+		assertThat(modelNames("?active=true")).isEmpty();
+
+		HttpResponse<String> activated = post(writer, CESSNA_MODELS + "/172%20S/activate", "");
+		assertMatches(activated, 200);
+		assertThat(data(activated)).containsEntry("active", true);
+
+		assertMatches(post(writer, CESSNA_MODELS, model("\"152\"", "\"PISTON\"", "null")), 201);
+		assertThat(modelNames("")).containsExactly("152", "172 S");
+		assertThat(modelNames("?sort=modelName,desc&size=1&page=1")).containsExactly("152");
+	}
+
+	// Each Location is followed, and then used for a write.
+	@ParameterizedTest
+	@ValueSource(strings = {"T Name With Spaces", "?#[]{}|^`<>\"'+=:@,!$&*()~-_", "Société Été 飞机 😀", "...", ".hidden",
+			"a..b", "models", "activate", "a\u00a0b\u200bc\ufeffd\ufffee"})
+	void anAcceptedNameIsReadableByPath(String name) throws Exception {
+		Map<String, String> writer = writerHeaders();
+		String json = "\"" + name.replace("\"", "\\\"") + "\"";
+
+		HttpResponse<String> manufacturer = post(writer, MANUFACTURERS, named(json));
+		assertMatches(manufacturer, 201);
+		String path = manufacturer.headers().firstValue("Location").orElseThrow();
+		assertThat(data(get(writer, path))).containsEntry("name", name);
+
+		HttpResponse<String> model = post(writer, path + "/models", model(json, "\"JET\"", "null"));
+		assertMatches(model, 201);
+		String modelPath = model.headers().firstValue("Location").orElseThrow();
+		HttpResponse<String> read = get(writer, modelPath);
+		assertMatches(read, 200);
+		assertThat(data(read)).containsEntry("manufacturerName", name).containsEntry("modelName", name);
+		assertMatches(post(writer, modelPath + "/deactivate", ""), 200);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {".", "..", " .. ", "a/b", "a;b", "a%b", "a\\\\b", "a\\tb", "a\\nb", "a\\u0001b",
+			"a\\u007fb", "a\\u0085b", "a\\u2028b", "a\\u2029b", "a\\ud800b"})
+	void aNameThatAPathCannotCarryIsRefused(String json) throws Exception {
+		Map<String, String> writer = writerHeaders();
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Cessna\"")), 201);
+
+		assertRefused(post(writer, MANUFACTURERS, named("\"" + json + "\"")), 422, "AIRCRAFT_NAME_INVALID");
+		assertRefused(post(writer, CESSNA_MODELS, model("\"" + json + "\"", "\"JET\"", "null")), 422,
+				"AIRCRAFT_NAME_INVALID");
+
+		assertThat(modelNames("")).isEmpty();
+	}
+
+	@Test
+	void anUnacceptableManufacturerOrModelBodyIsRefused() throws Exception {
+		Map<String, String> writer = writerHeaders();
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Cessna\"")), 201);
+		String longest = "\"" + "n".repeat(120) + "\"";
+		String tooLong = "\"" + "n".repeat(121) + "\"";
+
+		for (String body : List.of(named("null"), named("\" \""), named(tooLong), named("\"a\\u0000b\""), "{}")) {
+			assertRefused(post(writer, MANUFACTURERS, body), 400, "REQUEST_VALIDATION_FAILED");
+		}
+		for (String body : List.of(model("null", "\"JET\"", "null"), model("\" \"", "\"JET\"", "null"),
+				model(tooLong, "\"JET\"", "null"), model("\"M\"", "null", "null"), model("\"M\"", "\" \"", "null"),
+				model("\"M\"", "\"1X\"", "null"), model("\"M\"", "\"JET\"", "\" \""), model("\"M\"", "\"JET\"", "\"\""),
+				model("\"M\"", "\"JET\"", "\"\\ufb01\""),
+				"{\"modelName\": \"M\", \"aircraftCategoryCode\": \"JET\"}")) {
+			assertRefused(post(writer, CESSNA_MODELS, body), 400, "REQUEST_VALIDATION_FAILED");
+		}
+		for (String body : List.of("", "{", "{\"name\": 5}", "{\"name\": \"N\", \"active\": true}")) {
+			assertRefused(post(writer, MANUFACTURERS, body), 400, "INVALID_REQUEST");
+			assertRefused(post(writer, CESSNA_MODELS, body), 400, "INVALID_REQUEST");
+		}
+		for (String icao : List.of("\"C\"", "\"C1720\"", "\"C-7\"")) {
+			assertRefused(post(writer, CESSNA_MODELS, model("\"M\"", "\"JET\"", icao)), 422, "ICAO_TYPE_CODE_INVALID");
+		}
+		assertThat(modelNames("")).isEmpty();
+
+		assertMatches(post(writer, MANUFACTURERS, named(longest)), 201);
+		assertMatches(post(writer, CESSNA_MODELS, model(longest, "\"JET\"", "null")), 201);
+	}
+
+	@Test
+	void anUnacceptableModelReplacementIsRefused() throws Exception {
+		Map<String, String> writer = writerHeaders();
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Cessna\"")), 201);
+		HttpResponse<String> created = post(writer, CESSNA_MODELS, model("\"172\"", "\"PISTON\"", "\"C172\""));
+		assertMatches(created, 201);
+		String path = CESSNA_MODELS + "/172";
+
+		for (String body : List.of(replacement("null", "null"), replacement("\"JET\"", "\" \""),
+				"{\"aircraftCategoryCode\": \"JET\"}")) {
+			assertRefused(put(writer, path, body), 400, "REQUEST_VALIDATION_FAILED");
+		}
+		// The names never change, so a body holding one is refused.
+		assertRefused(put(writer, path, model("\"182\"", "\"JET\"", "null")), 400, "INVALID_REQUEST");
+		assertRefused(put(writer, path, replacement("\"JET\"", "\"C-7\"")), 422, "ICAO_TYPE_CODE_INVALID");
+		assertRefused(put(writer, path, replacement("\"T_NONE\"", "null")), 404, "AIRCRAFT_CATEGORY_NOT_FOUND");
+
+		assertThat(data(get(writer, path))).isEqualTo(data(created));
+	}
+
+	@Test
+	void aDuplicateModelConflictsAndKeepsTheStoredRecord() throws Exception {
+		Map<String, String> writer = writerHeaders();
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Cessna\"")), 201);
+		assertMatches(post(writer, CESSNA_MODELS, model("\"172\"", "\"PISTON\"", "null")), 201);
+
+		assertRefused(post(writer, CESSNA_MODELS, model("\"172\"", "\"JET\"", "null")), 409, "AIRCRAFT_CONFLICT");
+
+		assertThat(data(get(writer, CESSNA_MODELS + "/172"))).containsEntry("aircraftCategoryCode", "PISTON");
+	}
+
+	@Test
+	void aMissingManufacturerModelOrCategoryIsNotFound() throws Exception {
+		Map<String, String> writer = writerHeaders();
+		assertMatches(post(writer, MANUFACTURERS, named("\"T Cessna\"")), 201);
+
+		for (String name : List.of("T%20None", "%20", "x".repeat(200))) {
+			String path = MANUFACTURERS + "/" + name;
+			assertRefused(get(writer, path), 404, "AIRCRAFT_MANUFACTURER_NOT_FOUND");
+			assertRefused(get(writer, path + "/models"), 404, "AIRCRAFT_MANUFACTURER_NOT_FOUND");
+			assertRefused(post(writer, path + "/models", model("\"M\"", "\"JET\"", "null")), 404,
+					"AIRCRAFT_MANUFACTURER_NOT_FOUND");
+		}
+		for (String path : List.of(CESSNA_MODELS + "/999", CESSNA_MODELS + "/%20", MANUFACTURERS + "/%20/models/1")) {
+			assertRefused(get(writer, path), 404, "AIRCRAFT_MODEL_NOT_FOUND");
+			assertRefused(put(writer, path, replacement("\"JET\"", "null")), 404, "AIRCRAFT_MODEL_NOT_FOUND");
+			assertRefused(post(writer, path + "/deactivate", ""), 404, "AIRCRAFT_MODEL_NOT_FOUND");
+			assertRefused(post(writer, path + "/activate", ""), 404, "AIRCRAFT_MODEL_NOT_FOUND");
+		}
+		assertRefused(post(writer, CESSNA_MODELS, model("\"M\"", "\"T_NONE\"", "null")), 404,
+				"AIRCRAFT_CATEGORY_NOT_FOUND");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"aircraft-manufacturers?active=true", "aircraft-manufacturers?sort=code,asc",
+			"aircraft-manufacturers?size=101", "aircraft-manufacturers/T%20Cessna/models?sort=name,asc",
+			"aircraft-manufacturers/T%20Cessna/models?active=yes",
+			"aircraft-manufacturers/T%20Cessna/models?manufacturerName=T"})
+	void anUnsupportedManufacturerOrModelQueryIsRefused(String path) throws Exception {
+		assertRefused(get(viewerHeaders(), "/api/v1/" + path), 400, "INVALID_QUERY");
+	}
+
+	@Test
+	void aViewerCannotWriteManufacturersOrModels() throws Exception {
+		Map<String, String> viewer = viewerHeaders();
+		String path = CESSNA_MODELS + "/172";
+
+		for (HttpResponse<String> response : List.of(post(viewer, MANUFACTURERS, named("\"T No\"")),
+				post(viewer, CESSNA_MODELS, model("\"M\"", "\"JET\"", "null")),
+				put(viewer, path, replacement("\"JET\"", "null")), post(viewer, path + "/deactivate", ""),
+				post(viewer, path + "/activate", ""))) {
+			assertRefused(response, 403, "CAPABILITY_REQUIRED");
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {MANUFACTURERS, MANUFACTURERS + "/T_NONE", CESSNA_MODELS, CESSNA_MODELS + "/172"})
+	void readingManufacturersAndModelsNeedsTheCapabilityAndASession(String path) throws Exception {
+		Map<String, String> none = SignInFixture.sessionHeaders(this.jdbc, this.sessions);
+
+		assertRefused(get(none, path), 403, "CAPABILITY_REQUIRED");
+		assertRefused(get(Map.of(), path), 401, "AUTHENTICATION_REQUIRED");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {MANUFACTURERS + "/T%20Cessna", CESSNA_MODELS + "/172"})
+	void manufacturersAndModelsCannotBeDeleted(String path) throws Exception {
+		assertThat(send("DELETE", path, writerHeaders(), "").statusCode()).isEqualTo(405);
+	}
+
+	@Test
+	void aManufacturerCannotBeReplaced() throws Exception {
+		assertThat(put(writerHeaders(), MANUFACTURERS + "/T%20Cessna", named("\"T Other\"")).statusCode())
+				.isEqualTo(405);
+	}
+
+	private List<String> modelNames(String query) throws Exception {
+		HttpResponse<String> response = get(writerHeaders(), CESSNA_MODELS + query);
+		assertMatches(response, 200);
+		return JsonPath.read(response.body(), "$.data[*].modelName");
+	}
+
+	private static String named(String name) {
+		return "{\"name\": " + name + "}";
+	}
+
+	private static String model(String name, String category, String icao) {
+		return "{\"modelName\": " + name + ", \"aircraftCategoryCode\": " + category + ", \"icaoTypeCode\": " + icao
+				+ "}";
+	}
+
+	private static String replacement(String category, String icao) {
+		return "{\"aircraftCategoryCode\": " + category + ", \"icaoTypeCode\": " + icao + "}";
 	}
 
 	// The fixture signs in a worker without capabilities; the role is read on each

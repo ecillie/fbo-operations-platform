@@ -41,8 +41,18 @@ public final class AircraftModels {
 		}
 	}
 
-	/** A null {@code active} selects models in either state. */
-	public record AircraftModelFilter(Boolean active) {
+	/**
+	 * A null {@code manufacturerName} selects every manufacturer's models, a null
+	 * {@code active} selects models in either state.
+	 */
+	public record AircraftModelFilter(String manufacturerName, Boolean active) {
+		public AircraftModelFilter {
+			manufacturerName = NaturalKey.optionalName(manufacturerName);
+		}
+
+		public AircraftModelFilter(Boolean active) {
+			this(null, active);
+		}
 	}
 
 	public record AircraftModel(AircraftModelKey key, String aircraftCategoryCode, String icaoTypeCode, boolean active,

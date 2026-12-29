@@ -46,7 +46,8 @@ public interface AircraftService {
 
 	/**
 	 * Creating a name that already exists, in any letter case, is a conflict. A
-	 * name cannot contain "/", ";", "%" or a backslash and never changes.
+	 * name cannot be "." or "..", cannot contain "/", ";", "%", a backslash or a
+	 * control character, and never changes.
 	 */
 	AircraftManufacturer createManufacturer(AircraftManufacturer manufacturer, ActorContext actor);
 
@@ -55,8 +56,8 @@ public interface AircraftService {
 	RepositoryPage<AircraftManufacturer> manufacturers(RepositoryPageRequest page, ActorContext actor);
 
 	/**
-	 * Creating a key that already exists is a conflict. A model name cannot contain
-	 * "/", ";", "%" or a backslash.
+	 * Creating a key that already exists is a conflict. A model name is restricted
+	 * like a manufacturer name.
 	 */
 	AircraftModel createModel(AircraftModel model, ActorContext actor);
 
