@@ -115,10 +115,14 @@ test('the session-ended screen passes the scan', async ({ page }) => {
   await expectNoViolations(page, 'session ended');
 });
 
-test('the access denied screen passes the scan', async ({ page }) => {
+test('the screens of a worker without administration access pass the scan', async ({ page }) => {
   seedWorker(nonAdministrator, 'OPERATOR');
   await page.goto('/');
   await signIn(page, nonAdministrator);
+  await expect(heading(page, 'Operations')).toBeVisible();
+  await expect(link(page, 'Administration')).toBeHidden();
+  await expectNoViolations(page, 'operations, without administration access');
+
   await page.goto(airportSettings);
 
   await expect(heading(page, 'Access denied')).toBeVisible();
