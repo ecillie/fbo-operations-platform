@@ -11,6 +11,7 @@ FBO Manager stores everything in one PostgreSQL 18 database for one FBO at one a
 | [`V5__audit_events.sql`](../backend/src/main/resources/db/migration/V5__audit_events.sql) | The append-only `audit_events` table. |
 | [`V6__identity_and_sessions.sql`](../backend/src/main/resources/db/migration/V6__identity_and_sessions.sql) | The `worker_identities` and `application_sessions` tables. |
 | [`V7__role_capabilities.sql`](../backend/src/main/resources/db/migration/V7__role_capabilities.sql) | The `role_capabilities` table. |
+| [`V8__unique_customer_names.sql`](../backend/src/main/resources/db/migration/V8__unique_customer_names.sql) | Makes customer names unique, ignoring case. |
 | [`R__reference_data.sql`](../backend/src/main/resources/db/migration/R__reference_data.sql) | Generic reference catalogs (repeatable migration). |
 
 When the SQL and this document disagree, the SQL is correct and this document should be fixed.
@@ -19,6 +20,7 @@ When the SQL and this document disagree, the SQL is correct and this document sh
 
 - **One airport.** `airport_settings` holds the airport's ICAO code, name, optional IATA code, and IANA timezone. A unique index on the constant expression `(1)` allows only one row. Operational tables have no `airport_id`; every row belongs to the configured airport. Multi-airport tenancy is out of scope. The ICAO code is permanent once saved: the application refuses a save that names another one, so correcting it needs a direct database change.
 - **Natural keys where they are stable.** Codes, tail numbers, vehicle identifiers, tank names, and role names are primary keys. Check constraints require uppercase codes and trimmed, non-empty names. Generated `BIGINT` identity keys are used only where no safe natural key exists: customers, aircraft visits, service requests, workers, worker shifts, tasks, fuel transactions, identity links, and sessions.
+- **Customer names are unique.** Customers keep a generated key, but no two may share a name, ignoring case (unique index `customers_name_uq`); stored names are trimmed. `V8` fails and changes nothing on a database that already holds duplicate names, so rename them before upgrading.
 - **Natural keys do not change.** Foreign keys to natural keys use `ON UPDATE CASCADE`, so a deliberate correction propagates everywhere, but these keys are treated as immutable after creation.
 - **Foreign keys block deletes.** Foreign keys use `ON DELETE RESTRICT`. Only the two parking-preference junction tables cascade on delete. Records with history are deactivated (`is_active`) rather than deleted.
 - **Types.** Timestamps are `TIMESTAMPTZ`, stored in UTC and displayed in the airport timezone. Quantities are `NUMERIC(14, 3)`, never floating point. Statuses are PostgreSQL enum types. Mutable tables have `created_at` and `updated_at`, and a `set_updated_at` trigger maintains `updated_at`; `application_sessions` has `created_at` but no `updated_at`.

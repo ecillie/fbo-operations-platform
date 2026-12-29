@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.FboManagerApplication;
 import com.ecillie.fbomanager.administration.AdministrationModels;
+import com.ecillie.fbomanager.administration.AdministrationService;
 import com.ecillie.fbomanager.administration.internal.AdministrationRepository;
 import com.ecillie.fbomanager.aircraft.AircraftModels;
 import com.ecillie.fbomanager.aircraft.internal.AircraftRepository;
@@ -56,6 +57,7 @@ import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,6 +114,9 @@ class PostgreSqlDataAccessIntegrationTests {
 
 	@Autowired
 	private AdministrationRepository administrationRepository;
+
+	@Autowired
+	private AdministrationService administrationService;
 
 	@Autowired
 	private AircraftRepository aircraftRepository;
@@ -362,6 +367,30 @@ class PostgreSqlDataAccessIntegrationTests {
 	}
 
 	@Test
+	void savingACustomerNameThatDiffersOnlyByCaseOrSurroundingSpaceIsAConflict() {
+		ActorContext actor = new ActorContext("integration-administrator",
+				java.util.Set.of(Capability.ADMINISTRATION_WRITE));
+		this.administrationService.saveCustomer(customerNamed(null, "Duplicate Probe Aviation"), actor);
+		Long otherId = this.administrationService.saveCustomer(customerNamed(null, "Other Probe Aviation"), actor)
+				.customerId();
+
+		for (AdministrationModels.Customer duplicate : List.of(customerNamed(null, "DUPLICATE probe aviation"),
+				customerNamed(null, "  Duplicate Probe Aviation\t"),
+				customerNamed(otherId, " duplicate probe aviation "))) {
+			assertThatThrownBy(() -> this.administrationService.saveCustomer(duplicate, actor))
+					.isInstanceOf(DomainConflictException.class)
+					.satisfies(failure -> assertThat(((DomainConflictException) failure).code())
+							.isEqualTo("ADMINISTRATION_CONFLICT"));
+		}
+		assertThat(this.jdbcClient.sql("SELECT name FROM customers WHERE name ILIKE '%Probe Aviation' ORDER BY name")
+				.query(String.class).list()).containsExactly("Duplicate Probe Aviation", "Other Probe Aviation");
+	}
+
+	private static AdministrationModels.Customer customerNamed(Long customerId, String name) {
+		return new AdministrationModels.Customer(customerId, name, null, null, null, true, null);
+	}
+
+	@Test
 	void mapperClassifiesTriggerRulesStatementTimeoutsAndMissingIdempotencyExpiry() {
 		assertThat(kindOf(() -> this.jdbcClient.sql("DO $$ BEGIN RAISE EXCEPTION 'rule broken'; END $$").update()))
 				.isEqualTo(PersistenceFailure.Kind.CHECK_VIOLATION);
@@ -451,7 +480,7 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(8);
+		assertThat(result.migrationsExecuted).isEqualTo(9);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(integer(owner, "SELECT current_setting('server_version_num')::integer / 10000")).isEqualTo(18);
@@ -524,14 +553,14 @@ class PostgreSqlDataAccessIntegrationTests {
 		MigrateResult result = flyway.migrate();
 
 		assertThat(result.success).isTrue();
-		assertThat(result.migrationsExecuted).isEqualTo(7);
+		assertThat(result.migrationsExecuted).isEqualTo(8);
 		assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
 
 		try (Connection owner = database.ownerConnection()) {
 			assertThat(names(owner,
 					"SELECT version FROM flyway_schema_history "
 							+ "WHERE success AND version IS NOT NULL ORDER BY installed_rank"))
-					.containsExactly("1", "2", "3", "4", "5", "6", "7");
+					.containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
 			assertThat(bool(owner, "SELECT to_regclass('public.idempotency_records') IS NOT NULL")).isTrue();
 			assertThat(bool(owner, "SELECT to_regclass('public.audit_events') IS NOT NULL")).isTrue();
 			assertThat(bool(owner, "SELECT to_regclass('public.worker_identities') IS NOT NULL")).isTrue();
@@ -587,6 +616,27 @@ class PostgreSqlDataAccessIntegrationTests {
 	}
 
 	@Test
+	void customerNameMigrationFailsOnExistingDuplicatesAndLeavesTheDataUnchanged() throws Exception {
+		TestDatabase database = createDatabase("duplicates");
+		Flyway flyway = flyway(database, false);
+		Flyway.configure().configuration(flyway.getConfiguration()).target("7").load().migrate();
+
+		try (Connection owner = database.ownerConnection(); Statement statement = owner.createStatement()) {
+			assertThat(statement.executeUpdate("INSERT INTO customers (name) VALUES ('Acme Air'), ('ACME AIR')"))
+					.isEqualTo(2);
+			String rows = "SELECT c::text FROM customers c ORDER BY customer_id";
+			List<String> before = names(owner, rows);
+
+			assertThatThrownBy(flyway::migrate).isInstanceOf(FlywayException.class)
+					.hasMessageContaining("customers_name_uq");
+
+			assertThat(names(owner, rows)).isEqualTo(before);
+			assertThat(bool(owner, "SELECT to_regclass('public.customers_name_uq') IS NULL")).isTrue();
+			assertThat(integer(owner, "SELECT count(*) FROM flyway_schema_history WHERE version = '8'")).isZero();
+		}
+	}
+
+	@Test
 	void flywayV1IsTheCommittedHistoricalBaselineConvertedFromPsqlToFlyway() throws Exception {
 		String migration = new ClassPathResource("db/migration/V1__baseline_schema.sql")
 				.getContentAsString(StandardCharsets.UTF_8);
@@ -606,7 +656,7 @@ class PostgreSqlDataAccessIntegrationTests {
 				"--spring.flyway.placeholders.applicationRole=" + POSTGRES.getUsername()});
 
 		assertThat(this.jdbcClient.sql("SELECT count(*) FROM flyway_schema_history WHERE success").query(Long.class)
-				.single()).isEqualTo(8);
+				.single()).isEqualTo(9);
 	}
 
 	@Test
