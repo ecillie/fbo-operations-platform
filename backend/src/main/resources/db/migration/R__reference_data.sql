@@ -11,17 +11,14 @@ SET name = EXCLUDED.name,
 WHERE (fuel_types.name, fuel_types.default_unit, fuel_types.is_active)
     IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.default_unit, EXCLUDED.is_active);
 
+-- Operators edit and deactivate these two catalogs, so a rerun only adds missing rows.
 INSERT INTO aircraft_categories (code, name, description)
 VALUES
     ('JET', 'Jet', 'Fixed-wing aircraft powered by one or more jet engines.'),
     ('TURBOPROP', 'Turboprop', 'Fixed-wing aircraft powered by one or more turboprop engines.'),
     ('PISTON', 'Piston', 'Fixed-wing aircraft powered by one or more piston engines.'),
     ('HELICOPTER', 'Helicopter', 'Rotary-wing helicopter aircraft.')
-ON CONFLICT (code) DO UPDATE
-SET name = EXCLUDED.name,
-    description = EXCLUDED.description
-WHERE (aircraft_categories.name, aircraft_categories.description)
-    IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.description);
+ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO aircraft_operation_types (code, name, description, is_active)
 VALUES
@@ -29,12 +26,7 @@ VALUES
     ('GENERAL_AVIATION', 'General Aviation', 'Private, business, training, or other general aviation operation.', TRUE),
     ('MEDICAL', 'Medical', 'Medical transport or emergency medical operation.', TRUE),
     ('MILITARY', 'Military', 'Military or government defense operation.', TRUE)
-ON CONFLICT (code) DO UPDATE
-SET name = EXCLUDED.name,
-    description = EXCLUDED.description,
-    is_active = EXCLUDED.is_active
-WHERE (aircraft_operation_types.name, aircraft_operation_types.description, aircraft_operation_types.is_active)
-    IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.description, EXCLUDED.is_active);
+ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO service_types (code, name, is_fuel_service, default_unit, is_active)
 VALUES

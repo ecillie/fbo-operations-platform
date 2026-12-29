@@ -298,8 +298,9 @@ class AuditLogIntegrationTests {
 		int callers = this.dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
 		CyclicBarrier everyConnectionHeld = new CyclicBarrier(callers);
 		IllegalStateException refusal = new IllegalStateException("refused");
+		// Customer names are unique, so each caller inserts its own under the id.
 		Runnable refusedCommand = () -> inTransaction(status -> {
-			insertCustomer(id);
+			insertCustomer(id + " " + UUID.randomUUID());
 			await(everyConnectionHeld);
 			this.auditLog.recordDenial(ACTOR, denial(id));
 			throw refusal;
@@ -345,8 +346,8 @@ class AuditLogIntegrationTests {
 	}
 
 	private long customers(String name) {
-		return this.jdbc.sql("SELECT count(*) FROM customers WHERE name = :name").param("name", name).query(Long.class)
-				.single();
+		return this.jdbc.sql("SELECT count(*) FROM customers WHERE starts_with(name, :name)").param("name", name)
+				.query(Long.class).single();
 	}
 
 	private List<Map<String, Object>> events(String targetId) {

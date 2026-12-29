@@ -165,6 +165,14 @@ public class DefaultFuelInventoryService implements FuelInventoryService {
 
 	@Override
 	@Transactional(readOnly = true)
+	public RepositoryPage<FuelType> fuelTypes(Boolean active, RepositoryPageRequest page,
+			RepositoryPageRequest.Direction codeOrder, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_READ);
+		return this.repository.findTypes(active, page, codeOrder);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	public TankBalance tankBalance(String tankName, ActorContext actor) {
 		actor.require(Capability.FUEL_READ);
 		return tankBalanceRequired(tankName);

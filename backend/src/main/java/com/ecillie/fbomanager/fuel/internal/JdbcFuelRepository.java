@@ -39,6 +39,7 @@ public class JdbcFuelRepository implements FuelRepository {
 			"currentQuantity", "current_quantity");
 	private static final Map<String, String> TRUCK_SORTS = Map.of("identifier", "service_vehicle_identifier",
 			"fuelTypeCode", "fuel_type_code", "currentQuantity", "current_quantity");
+	private static final Map<String, String> TYPE_SORTS = Map.of("code", "code", "name", "name");
 	private final JdbcClient jdbc;
 	private final PersistenceExceptionMapper failures;
 
@@ -49,19 +50,13 @@ public class JdbcFuelRepository implements FuelRepository {
 
 	@Override
 	public FuelType saveType(FuelType type) {
-		return this.failures
-				.translate(() -> this.jdbc
-						.sql("""
-								INSERT INTO fuel_types (code, name, default_unit, is_active) VALUES (:code, :name, :unit, :active)
-								ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, default_unit = EXCLUDED.default_unit,
-								    is_active = EXCLUDED.is_active
-								RETURNING code, name, default_unit, is_active, created_at, updated_at
-								""")
-						.param("code", type.code()).param("name", type.name()).param("unit", type.defaultUnit())
-						.param("active", type.active())
-						.query((row, ignored) -> new FuelType(row.getString("code"), row.getString("name"),
-								row.getString("default_unit"), row.getBoolean("is_active"), JdbcRows.audit(row)))
-						.single());
+		return this.failures.translate(() -> this.jdbc.sql("""
+				INSERT INTO fuel_types (code, name, default_unit, is_active) VALUES (:code, :name, :unit, :active)
+				ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, default_unit = EXCLUDED.default_unit,
+				    is_active = EXCLUDED.is_active
+				RETURNING code, name, default_unit, is_active, created_at, updated_at
+				""").param("code", type.code()).param("name", type.name()).param("unit", type.defaultUnit())
+				.param("active", type.active()).query(JdbcFuelRepository::fuelType).single());
 	}
 
 	@Override
@@ -69,9 +64,28 @@ public class JdbcFuelRepository implements FuelRepository {
 		return this.jdbc.sql("""
 				SELECT code, name, default_unit, is_active, created_at, updated_at
 				FROM fuel_types WHERE code = :code
-				""").param("code", NaturalKey.code(code)).query((row, ignored) -> new FuelType(row.getString("code"),
-				row.getString("name"), row.getString("default_unit"), row.getBoolean("is_active"), JdbcRows.audit(row)))
-				.optional();
+				""").param("code", NaturalKey.code(code)).query(JdbcFuelRepository::fuelType).optional();
+	}
+
+	@Override
+	public RepositoryPage<FuelType> findTypes(Boolean active, RepositoryPageRequest page,
+			RepositoryPageRequest.Direction codeOrder) {
+		String order = TYPE_SORTS.get(page.requireAllowedSort(TYPE_SORTS.keySet()));
+		String where = active == null ? "" : " WHERE is_active = :active";
+		Map<String, Object> params = new LinkedHashMap<>();
+		if (active != null) {
+			params.put("active", active);
+		}
+		return this.failures.translate(() -> {
+			long total = this.jdbc.sql("SELECT count(*) FROM fuel_types" + where).params(params).query(Long.class)
+					.single();
+			String sql = "SELECT code, name, default_unit, is_active, created_at, updated_at FROM fuel_types" + where
+					+ " ORDER BY " + order + " " + page.direction() + ", code " + codeOrder
+					+ " LIMIT :limit OFFSET :offset";
+			List<FuelType> types = this.jdbc.sql(sql).params(params).param("limit", page.limit())
+					.param("offset", page.offset()).query(JdbcFuelRepository::fuelType).list();
+			return new RepositoryPage<>(types, page.offset(), page.limit(), total);
+		});
 	}
 
 	@Override
@@ -223,6 +237,11 @@ public class JdbcFuelRepository implements FuelRepository {
 				+ " " + page.direction() + ", fuel_transaction_id ASC LIMIT :limit OFFSET :offset";
 		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(JdbcFuelRepository::ledgerEntry).list(),
 				page.offset(), page.limit(), total);
+	}
+
+	private static FuelType fuelType(ResultSet row, int ignored) throws SQLException {
+		return new FuelType(row.getString("code"), row.getString("name"), row.getString("default_unit"),
+				row.getBoolean("is_active"), JdbcRows.audit(row));
 	}
 
 	private static FuelLedgerEntry ledgerEntry(ResultSet row, int ignored) throws SQLException {

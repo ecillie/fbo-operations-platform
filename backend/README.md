@@ -205,6 +205,51 @@ curl -i -X PUT http://localhost:8080/api/v1/airport-settings \
 
 `iataCode` must always be sent: `null` when the airport has none, otherwise the code as a string. If a response sets a new session cookie, use the new value and read the token again; see [rotation](../docs/api-contract.md#54-authentication-sessions-and-csrf). The field rules are under `updateAirportSettings` in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml), and the results are in [section 5.5 of the API contract](../docs/api-contract.md#55-airport-settings-and-the-contract).
 
+### Add an aircraft
+
+An aircraft needs a manufacturer, a model, an operation type, and a fuel type. The reference seed provides the categories, operation types, and fuel types, so a new database needs only a manufacturer and a model. The writes below need a worker with the `AIRCRAFT_WRITE` capability, such as the administrator above, and the same [headers](#save-the-airport-settings) as the airport settings.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/aircraft-manufacturers \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{"name": "Cessna"}'
+
+curl -i -X POST http://localhost:8080/api/v1/aircraft-manufacturers/Cessna/models \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{"modelName": "172 Skyhawk", "aircraftCategoryCode": "PISTON", "icaoTypeCode": "C172"}'
+
+curl -i -X POST http://localhost:8080/api/v1/aircraft \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "tailNumber": "N172SP",
+    "manufacturerName": "Cessna",
+    "modelName": "172 Skyhawk",
+    "operationTypeCode": "GENERAL_AVIATION",
+    "fuelTypeCode": "AVGAS_100LL",
+    "ownerCustomerId": null,
+    "operatorCustomerId": null,
+    "notes": null
+  }'
+```
+
+Each answers `201` with a `Location` header, and sending one again answers `409`. Read the aircraft back with its model, category, fuel type, owner, and operator:
+
+```bash
+curl -i http://localhost:8080/api/v1/aircraft/N172SP \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>'
+```
+
+The other routes and their results are in [section 5.6 of the API contract](../docs/api-contract.md#56-customers-aircraft-and-reference-catalogs).
+
 ### Upgrading an existing local volume
 
 A local volume created before the `fbo_runtime` role existed has to be reset, which **permanently deletes the local database**. The init script that creates the role runs only on an empty data directory, and the already applied `V3` migration does not grant anything to a new role.
@@ -247,6 +292,7 @@ The only runtime schema source is [`src/main/resources/db/migration`](src/main/r
 | `V5__audit_events.sql` | The append-only `audit_events` table. |
 | `V6__identity_and_sessions.sql` | The `worker_identities` and `application_sessions` tables. |
 | `V7__role_capabilities.sql` | The `role_capabilities` table, which the application role can only read. |
+| `V8__unique_customer_names.sql` | Makes customer names unique, ignoring case. |
 | `R__reference_data.sql` | Idempotent generic fuel, aircraft-category/operation, service, vehicle-type, and worker-role catalogs, and the seeded roles' capabilities, removing grants no longer listed. Airport-specific data is never seeded. |
 
 A released `V*` migration is immutable. Never repair a checksum by editing an applied file or manually patch a shared database. Use a new forward migration and expand/migrate/contract: add backward-compatible structures first, backfill in bounded work, switch application behavior, and remove obsolete structures only in a later release. There are no down migrations; a mistake is fixed with a new forward migration.
@@ -426,13 +472,17 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `web` | `persistence`, `shared` |
 | `audit` | `persistence`, `shared` |
 | `administration` | `audit`, `persistence`, `shared`, `web` |
-| `aircraft`, `fleet`, `parking` | `persistence`, `shared` |
+| `aircraft` | `administration`, `audit`, `persistence`, `shared`, `web` |
+| `fleet`, `parking` | `persistence`, `shared` |
 | `workforce` | `audit`, `persistence`, `shared` |
 | `identity` | `audit`, `persistence`, `shared`, `web`, `workforce` |
-| `fuel`, `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
+| `fuel` | `aircraft`, `fleet`, `persistence`, `services`, `shared`, `web`, `workforce` |
+| `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
 | `visits` | `aircraft`, `parking`, `persistence`, `shared` |
 | `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
+
+`aircraft` checks fuel types through its own `FuelTypeLookup` interface, which `fuel` implements. A direct call to `fuel` would form a cycle.
 
 `web` depends on `persistence` only for its error handler: a `PersistenceFailure` or Spring `DataAccessException` that no service converted (a failed read, for example) goes through the same `PostgreSqlPersistenceExceptionMapper` and `DomainFailures` as service writes, so every database failure gets one status and code. A database outage or statement timeout is a retryable `503`; a violated unique index that the API contract names (such as `PARKING_SPOT_OCCUPIED`) keeps its own code.
 
