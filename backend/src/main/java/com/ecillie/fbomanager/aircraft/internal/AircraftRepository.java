@@ -7,6 +7,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import java.util.List;
@@ -17,6 +18,29 @@ public interface AircraftRepository {
 	AircraftCategory saveCategory(AircraftCategory category);
 
 	AircraftOperationType saveOperationType(AircraftOperationType operationType);
+
+	AircraftCategory insertCategory(AircraftCategory category);
+
+	AircraftCategory updateCategory(AircraftCategory category);
+
+	Optional<AircraftCategory> findCategory(String code);
+
+	/** Locks a category before changing it. */
+	Optional<AircraftCategory> lockCategory(String code);
+
+	RepositoryPage<AircraftCategory> findCategories(RepositoryPageRequest page);
+
+	AircraftOperationType insertOperationType(AircraftOperationType operationType);
+
+	AircraftOperationType updateOperationType(AircraftOperationType operationType);
+
+	Optional<AircraftOperationType> findOperationType(String code);
+
+	/** Locks an operation type before changing it. */
+	Optional<AircraftOperationType> lockOperationType(String code);
+
+	RepositoryPage<AircraftOperationType> findOperationTypes(AircraftOperationTypeFilter filter,
+			RepositoryPageRequest page);
 
 	AircraftManufacturer saveManufacturer(AircraftManufacturer manufacturer);
 

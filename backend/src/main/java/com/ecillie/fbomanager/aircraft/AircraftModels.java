@@ -24,6 +24,10 @@ public final class AircraftModels {
 		}
 	}
 
+	/** A null {@code active} selects operation types in either state. */
+	public record AircraftOperationTypeFilter(Boolean active) {
+	}
+
 	public record AircraftManufacturer(String name, AuditMetadata audit) {
 		public AircraftManufacturer {
 			name = NaturalKey.name(name);

@@ -7,6 +7,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
 import com.ecillie.fbomanager.persistence.JdbcRows;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
 import com.ecillie.fbomanager.shared.NaturalKey;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,6 +31,10 @@ public class JdbcAircraftRepository implements AircraftRepository {
 
 	private static final String AIRCRAFT_COLUMNS = "tail_number, manufacturer_name, model_name, aircraft_operation_type_code, fuel_type_code, owner_customer_id, operator_customer_id, notes, is_active, created_at, updated_at";
 	private static final String MODEL_COLUMNS = "manufacturer_name, model_name, aircraft_category_code, icao_type_code, is_active, created_at, updated_at";
+	private static final String CATEGORY_COLUMNS = "code, name, description, created_at, updated_at";
+	private static final String OPERATION_TYPE_COLUMNS = "code, name, description, is_active, created_at, updated_at";
+	private static final Map<String, String> CATALOG_SORTS = Map.of("code", "code", "name", "name", "updatedAt",
+			"updated_at");
 	private static final Map<String, String> SORTS = Map.of("tailNumber", "a.tail_number", "manufacturerName",
 			"a.manufacturer_name", "modelName", "a.model_name", "updatedAt", "a.updated_at");
 	private final JdbcClient jdbc;
@@ -70,6 +76,113 @@ public class JdbcAircraftRepository implements AircraftRepository {
 						.query((row, ignored) -> new AircraftOperationType(row.getString("code"), row.getString("name"),
 								row.getString("description"), row.getBoolean("is_active"), JdbcRows.audit(row)))
 						.single());
+	}
+
+	@Override
+	public AircraftCategory insertCategory(AircraftCategory category) {
+		return writeCategory(
+				"INSERT INTO aircraft_categories (code, name, description) VALUES (:code, :name, :description)",
+				category);
+	}
+
+	@Override
+	public AircraftCategory updateCategory(AircraftCategory category) {
+		return writeCategory(
+				"UPDATE aircraft_categories SET name = :name, description = :description WHERE code = :code", category);
+	}
+
+	private AircraftCategory writeCategory(String statement, AircraftCategory category) {
+		return this.failures.translate(() -> this.jdbc.sql(statement + " RETURNING " + CATEGORY_COLUMNS)
+				.param("code", category.code()).param("name", category.name())
+				.param("description", category.description()).query(JdbcAircraftRepository::category).single());
+	}
+
+	@Override
+	public Optional<AircraftCategory> findCategory(String code) {
+		return categoryQuery(code, false);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<AircraftCategory> lockCategory(String code) {
+		return this.failures.translate(() -> categoryQuery(code, true));
+	}
+
+	private Optional<AircraftCategory> categoryQuery(String code, boolean lock) {
+		return this.jdbc
+				.sql("SELECT " + CATEGORY_COLUMNS + " FROM aircraft_categories WHERE code = :code"
+						+ (lock ? " FOR UPDATE" : ""))
+				.param("code", NaturalKey.code(code)).query(JdbcAircraftRepository::category).optional();
+	}
+
+	@Override
+	public RepositoryPage<AircraftCategory> findCategories(RepositoryPageRequest page) {
+		return catalogPage("aircraft_categories", CATEGORY_COLUMNS, null, page, JdbcAircraftRepository::category);
+	}
+
+	@Override
+	public AircraftOperationType insertOperationType(AircraftOperationType type) {
+		return writeOperationType("""
+				INSERT INTO aircraft_operation_types (code, name, description, is_active)
+				VALUES (:code, :name, :description, :active)
+				""", type);
+	}
+
+	@Override
+	public AircraftOperationType updateOperationType(AircraftOperationType type) {
+		return writeOperationType("""
+				UPDATE aircraft_operation_types SET name = :name, description = :description, is_active = :active
+				WHERE code = :code
+				""", type);
+	}
+
+	private AircraftOperationType writeOperationType(String statement, AircraftOperationType type) {
+		return this.failures.translate(() -> this.jdbc.sql(statement + " RETURNING " + OPERATION_TYPE_COLUMNS)
+				.param("code", type.code()).param("name", type.name()).param("description", type.description())
+				.param("active", type.active()).query(JdbcAircraftRepository::operationType).single());
+	}
+
+	@Override
+	public Optional<AircraftOperationType> findOperationType(String code) {
+		return operationTypeQuery(code, false);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<AircraftOperationType> lockOperationType(String code) {
+		return this.failures.translate(() -> operationTypeQuery(code, true));
+	}
+
+	private Optional<AircraftOperationType> operationTypeQuery(String code, boolean lock) {
+		return this.jdbc
+				.sql("SELECT " + OPERATION_TYPE_COLUMNS + " FROM aircraft_operation_types WHERE code = :code"
+						+ (lock ? " FOR UPDATE" : ""))
+				.param("code", NaturalKey.code(code)).query(JdbcAircraftRepository::operationType).optional();
+	}
+
+	@Override
+	public RepositoryPage<AircraftOperationType> findOperationTypes(AircraftOperationTypeFilter filter,
+			RepositoryPageRequest page) {
+		return catalogPage("aircraft_operation_types", OPERATION_TYPE_COLUMNS, filter.active(), page,
+				JdbcAircraftRepository::operationType);
+	}
+
+	private <T> RepositoryPage<T> catalogPage(String table, String columns, Boolean active, RepositoryPageRequest page,
+			RowMapper<T> mapper) {
+		String order = CATALOG_SORTS.get(page.requireAllowedSort(CATALOG_SORTS.keySet()));
+		Map<String, Object> params = new LinkedHashMap<>();
+		String where = "";
+		if (active != null) {
+			where = " WHERE is_active = :active";
+			params.put("active", active);
+		}
+		long total = this.jdbc.sql("SELECT count(*) FROM " + table + where).params(params).query(Long.class).single();
+		params.put("limit", page.limit());
+		params.put("offset", page.offset());
+		String sql = "SELECT " + columns + " FROM " + table + where + " ORDER BY " + order + " " + page.direction()
+				+ ", code ASC LIMIT :limit OFFSET :offset";
+		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(mapper).list(), page.offset(), page.limit(),
+				total);
 	}
 
 	@Override
@@ -189,6 +302,16 @@ public class JdbcAircraftRepository implements AircraftRepository {
 
 	private static String prefixedAircraftColumns() {
 		return AIRCRAFT_COLUMNS.replaceAll("(^|, )([a-z_]+)", "$1a.$2");
+	}
+
+	private static AircraftCategory category(ResultSet row, int ignored) throws SQLException {
+		return new AircraftCategory(row.getString("code"), row.getString("name"), row.getString("description"),
+				JdbcRows.audit(row));
+	}
+
+	private static AircraftOperationType operationType(ResultSet row, int ignored) throws SQLException {
+		return new AircraftOperationType(row.getString("code"), row.getString("name"), row.getString("description"),
+				row.getBoolean("is_active"), JdbcRows.audit(row));
 	}
 
 	private static AircraftModel aircraftModel(ResultSet row, int ignored) throws SQLException {
