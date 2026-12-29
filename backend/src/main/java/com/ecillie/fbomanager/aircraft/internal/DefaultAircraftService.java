@@ -1,8 +1,12 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
+import com.ecillie.fbomanager.administration.AdministrationService;
 import com.ecillie.fbomanager.aircraft.AircraftModels.Aircraft;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftDetail;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFilter;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFuelType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelFilter;
@@ -11,6 +15,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
 import com.ecillie.fbomanager.aircraft.AircraftResourceAccess;
 import com.ecillie.fbomanager.aircraft.AircraftService;
+import com.ecillie.fbomanager.aircraft.FuelTypeLookup;
 import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
@@ -25,12 +30,15 @@ import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +54,14 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 
 	private static final String MODEL_TARGET = "AIRCRAFT_MODEL";
 
+	private static final String AIRCRAFT_TARGET = "AIRCRAFT";
+
+	// Named as changed in audit events, but their values are never stored.
+	private static final Set<String> UNSTORED_AUDIT_VALUES = Set.of("notes");
+
+	// The database's format, which leaves nothing a URL path cannot carry.
+	private static final Pattern TAIL_NUMBER = Pattern.compile("[A-Z0-9][A-Z0-9-]{1,11}");
+
 	// These change or are rejected inside a URL path, where names are looked up.
 	// "." and ".." as a whole name are path steps.
 	private static final Pattern UNADDRESSABLE_NAME = Pattern
@@ -57,11 +73,16 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 	private static final int TARGET_ID_LIMIT = 200;
 
 	private final AircraftRepository repository;
+	private final AdministrationService administration;
+	private final FuelTypeLookup fuelTypes;
 	private final AuditLog auditLog;
 	private final Clock clock;
 
-	public DefaultAircraftService(AircraftRepository repository, AuditLog auditLog, Clock clock) {
+	public DefaultAircraftService(AircraftRepository repository, AdministrationService administration,
+			FuelTypeLookup fuelTypes, AuditLog auditLog, Clock clock) {
 		this.repository = repository;
+		this.administration = administration;
+		this.fuelTypes = fuelTypes;
 		this.auditLog = auditLog;
 		this.clock = clock;
 	}
@@ -261,17 +282,62 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_CREATE, targetType = AIRCRAFT_TARGET)
 	@Transactional
-	public Aircraft saveAircraft(Aircraft aircraft, ActorContext actor) {
+	public Aircraft createAircraft(Aircraft aircraft, ActorContext actor) {
 		actor.require(Capability.AIRCRAFT_WRITE);
-		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> this.repository.saveAircraft(aircraft));
+		requireTailNumber(aircraft.tailNumber());
+		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> {
+			requireUsableReferences(aircraft, null, actor);
+			Aircraft saved = this.repository.insertAircraft(aircraft);
+			record(actor, AuditAction.AIRCRAFT_CREATE, AIRCRAFT_TARGET, saved.tailNumber(), Map.of(),
+					auditValues(saved));
+			return saved;
+		});
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_UPDATE, targetType = AIRCRAFT_TARGET)
+	@Transactional
+	public Aircraft updateAircraft(Aircraft aircraft, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_WRITE);
+		return changeAircraft(aircraft.tailNumber(), AuditAction.AIRCRAFT_UPDATE, actor, previous -> {
+			requireUsableReferences(aircraft, previous, actor);
+			return new Aircraft(previous.tailNumber(), aircraft.modelKey(), aircraft.operationTypeCode(),
+					aircraft.fuelTypeCode(), aircraft.ownerCustomerId(), aircraft.operatorCustomerId(),
+					aircraft.notes(), previous.active(), null);
+		});
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_DEACTIVATE, targetType = AIRCRAFT_TARGET)
+	@Transactional
+	public Aircraft deactivateAircraft(String tailNumber, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_WRITE);
+		return changeAircraft(tailNumber, AuditAction.AIRCRAFT_DEACTIVATE, actor,
+				previous -> withActive(previous, false));
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_ACTIVATE, targetType = AIRCRAFT_TARGET)
+	@Transactional
+	public Aircraft activateAircraft(String tailNumber, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_WRITE);
+		return changeAircraft(tailNumber, AuditAction.AIRCRAFT_ACTIVATE, actor, previous -> withActive(previous, true));
 	}
 
 	@Override
 	@Transactional(readOnly = true)
-	public Aircraft aircraft(String tailNumber, ActorContext actor) {
+	public AircraftDetail aircraft(String tailNumber, ActorContext actor) {
 		actor.require(Capability.AIRCRAFT_READ);
-		return required(tailNumber, false);
+		Aircraft aircraft = required(tailNumber, false);
+		AircraftModel model = this.repository.findModel(aircraft.modelKey()).orElseThrow();
+		Map<Long, CustomerSummary> customers = customerSummaries(
+				Stream.of(aircraft.ownerCustomerId(), aircraft.operatorCustomerId()), actor);
+		return new AircraftDetail(aircraft, model,
+				this.repository.findCategory(model.aircraftCategoryCode()).orElseThrow(),
+				this.fuelTypes.findFuelType(aircraft.fuelTypeCode()).orElseThrow(),
+				customers.get(aircraft.ownerCustomerId()), customers.get(aircraft.operatorCustomerId()));
 	}
 
 	@Override
@@ -296,6 +362,86 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 		return (lock ? this.repository.lockAircraft(tailNumber) : this.repository.findAircraft(tailNumber))
 				.orElseThrow(() -> new DomainNotFoundException("AIRCRAFT_NOT_FOUND", "The aircraft was not found.",
 						Map.of("tailNumber", tailNumber)));
+	}
+
+	private Aircraft changeAircraft(String tailNumber, AuditAction action, ActorContext actor,
+			UnaryOperator<Aircraft> change) {
+		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> {
+			Aircraft previous = required(tailNumber, true);
+			Aircraft saved = this.repository.updateAircraft(change.apply(previous));
+			record(actor, action, AIRCRAFT_TARGET, saved.tailNumber(), auditValues(previous), auditValues(saved));
+			return saved;
+		});
+	}
+
+	// Only a reference that is new or changed is checked, so an aircraft can still
+	// be edited after something it already points at is deactivated.
+	private void requireUsableReferences(Aircraft aircraft, Aircraft previous, ActorContext actor) {
+		if (previous == null || !aircraft.modelKey().equals(previous.modelKey())) {
+			requireActiveModel(aircraft.modelKey());
+		}
+		if (previous == null || !aircraft.operationTypeCode().equals(previous.operationTypeCode())) {
+			requireActiveOperationType(aircraft.operationTypeCode());
+		}
+		if (previous == null || !aircraft.fuelTypeCode().equals(previous.fuelTypeCode())) {
+			requireActiveFuelType(aircraft.fuelTypeCode());
+		}
+		Long owner = changedCustomer(aircraft.ownerCustomerId(), previous == null ? null : previous.ownerCustomerId());
+		Long operator = changedCustomer(aircraft.operatorCustomerId(),
+				previous == null ? null : previous.operatorCustomerId());
+		Map<Long, CustomerSummary> customers = customerSummaries(Stream.of(owner, operator), actor);
+		Stream.of(owner, operator).filter(Objects::nonNull).forEach(id -> requireActiveCustomer(id, customers.get(id)));
+	}
+
+	private void requireActiveModel(AircraftModelKey key) {
+		if (!this.repository.findModel(key).orElseThrow(DefaultAircraftService::modelNotFound).active()) {
+			throw new DomainValidationException("AIRCRAFT_MODEL_INACTIVE", "The aircraft model is not active.");
+		}
+	}
+
+	private void requireActiveOperationType(String code) {
+		if (!this.repository.findOperationType(code).orElseThrow(() -> operationTypeNotFound(code)).active()) {
+			throw new DomainValidationException("OPERATION_TYPE_INACTIVE", "The operation type is not active.",
+					Map.of("code", code));
+		}
+	}
+
+	private void requireActiveFuelType(String code) {
+		AircraftFuelType type = this.fuelTypes.findFuelType(code)
+				.orElseThrow(() -> new DomainNotFoundException("FUEL_TYPE_NOT_FOUND", "The fuel type was not found.",
+						Map.of("code", code)));
+		if (!type.active()) {
+			throw new DomainValidationException("FUEL_TYPE_INACTIVE", "The fuel type is not active.",
+					Map.of("code", code));
+		}
+	}
+
+	private static void requireActiveCustomer(long customerId, CustomerSummary customer) {
+		if (customer == null) {
+			throw new DomainNotFoundException("CUSTOMER_NOT_FOUND", "The customer was not found.",
+					Map.of("customerId", Long.toString(customerId)));
+		}
+		if (!customer.active()) {
+			throw new DomainValidationException("CUSTOMER_INACTIVE", "The customer is not active.",
+					Map.of("customerId", Long.toString(customerId)));
+		}
+	}
+
+	private static Long changedCustomer(Long customerId, Long previousId) {
+		return Objects.equals(customerId, previousId) ? null : customerId;
+	}
+
+	// A mutable map, because absent owners and operators are looked up as null.
+	private Map<Long, CustomerSummary> customerSummaries(Stream<Long> customerIds, ActorContext actor) {
+		List<Long> ids = customerIds.filter(Objects::nonNull).distinct().toList();
+		return ids.isEmpty() ? new HashMap<>() : new HashMap<>(this.administration.customerSummaries(ids, actor));
+	}
+
+	private static void requireTailNumber(String tailNumber) {
+		if (!TAIL_NUMBER.matcher(tailNumber).matches()) {
+			throw new DomainValidationException("AIRCRAFT_TAIL_NUMBER_INVALID",
+					"A tail number is 2 to 12 letters, digits or hyphens and does not start with a hyphen.");
+		}
 	}
 
 	private AircraftOperationType changeOperationType(String code, AuditAction action, ActorContext actor,
@@ -360,6 +506,12 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 				model.audit());
 	}
 
+	private static Aircraft withActive(Aircraft aircraft, boolean active) {
+		return new Aircraft(aircraft.tailNumber(), aircraft.modelKey(), aircraft.operationTypeCode(),
+				aircraft.fuelTypeCode(), aircraft.ownerCustomerId(), aircraft.operatorCustomerId(), aircraft.notes(),
+				active, aircraft.audit());
+	}
+
 	private static AircraftOperationType withActive(AircraftOperationType type, boolean active) {
 		return new AircraftOperationType(type.code(), type.name(), type.description(), active, type.audit());
 	}
@@ -384,7 +536,7 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 				.filter(field -> !Objects.equals(previous.get(field), current.get(field))).toList();
 		Map<String, String> before = new LinkedHashMap<>();
 		Map<String, String> after = new LinkedHashMap<>();
-		changed.forEach(field -> {
+		changed.stream().filter(field -> !UNSTORED_AUDIT_VALUES.contains(field)).forEach(field -> {
 			if (!previous.isEmpty()) {
 				before.put(field, previous.get(field));
 			}
@@ -419,6 +571,20 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 		values.put("aircraftCategoryCode", model.aircraftCategoryCode());
 		values.put("icaoTypeCode", model.icaoTypeCode());
 		values.put("active", Boolean.toString(model.active()));
+		return values;
+	}
+
+	private static Map<String, String> auditValues(Aircraft aircraft) {
+		Map<String, String> values = new LinkedHashMap<>();
+		values.put("tailNumber", aircraft.tailNumber());
+		values.put("manufacturerName", aircraft.modelKey().manufacturerName());
+		values.put("modelName", aircraft.modelKey().modelName());
+		values.put("operationTypeCode", aircraft.operationTypeCode());
+		values.put("fuelTypeCode", aircraft.fuelTypeCode());
+		values.put("ownerCustomerId", Objects.toString(aircraft.ownerCustomerId(), null));
+		values.put("operatorCustomerId", Objects.toString(aircraft.operatorCustomerId(), null));
+		values.put("notes", aircraft.notes());
+		values.put("active", Boolean.toString(aircraft.active()));
 		return values;
 	}
 

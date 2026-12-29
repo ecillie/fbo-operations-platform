@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.administration.AdministrationModels.Customer;
 import com.ecillie.fbomanager.administration.AdministrationService;
+import com.ecillie.fbomanager.aircraft.AircraftModels.Aircraft;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftService;
 import com.ecillie.fbomanager.fleet.FleetModels.ServiceVehicleType;
@@ -147,6 +148,17 @@ class RoleBoundaryIntegrationTests {
 		assertRefused(() -> this.aircraft.createManufacturer(manufacturer, actor("VIEWER")));
 		assertThat(this.aircraft.createManufacturer(manufacturer, actor("DISPATCHER")).name())
 				.isEqualTo(manufacturer.name());
+
+		Aircraft stored = this.aircraft.aircraft(tail(), actor("VIEWER")).aircraft();
+		long owner = this.administration.createCustomer(
+				new Customer(null, unique("Owner"), null, null, null, true, null), actor("ADMINISTRATOR")).customerId();
+		Aircraft owned = new Aircraft(stored.tailNumber(), stored.modelKey(), stored.operationTypeCode(),
+				stored.fuelTypeCode(), owner, null, null, true, null);
+
+		assertRefused(() -> this.aircraft.updateAircraft(owned, actor("VIEWER")));
+		this.aircraft.updateAircraft(owned, actor("DISPATCHER"));
+		// Roles that cannot read customers still see the owner's summary.
+		assertThat(this.aircraft.aircraft(stored.tailNumber(), actor("VIEWER")).owner().customerId()).isEqualTo(owner);
 	}
 
 	@Test

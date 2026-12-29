@@ -68,9 +68,13 @@ public interface AircraftRepository {
 
 	Aircraft saveAircraft(Aircraft aircraft);
 
+	Aircraft insertAircraft(Aircraft aircraft);
+
+	Aircraft updateAircraft(Aircraft aircraft);
+
 	Optional<Aircraft> findAircraft(String tailNumber);
 
-	/** Locks an aircraft before creating an active visit. */
+	/** Locks an aircraft before changing it or creating an active visit. */
 	Optional<Aircraft> lockAircraft(String tailNumber);
 
 	RepositoryPage<Aircraft> findAircraft(AircraftFilter filter, RepositoryPageRequest page);

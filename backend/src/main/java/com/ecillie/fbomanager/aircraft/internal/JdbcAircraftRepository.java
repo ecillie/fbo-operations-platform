@@ -331,6 +331,34 @@ public class JdbcAircraftRepository implements AircraftRepository {
 	}
 
 	@Override
+	public Aircraft insertAircraft(Aircraft aircraft) {
+		return writeAircraft("""
+				INSERT INTO aircraft (tail_number, manufacturer_name, model_name, aircraft_operation_type_code,
+				    fuel_type_code, owner_customer_id, operator_customer_id, notes, is_active)
+				VALUES (:tail, :manufacturer, :model, :operation, :fuel, :owner, :operator, :notes, :active)
+				""", aircraft);
+	}
+
+	@Override
+	public Aircraft updateAircraft(Aircraft aircraft) {
+		return writeAircraft("""
+				UPDATE aircraft SET manufacturer_name = :manufacturer, model_name = :model,
+				    aircraft_operation_type_code = :operation, fuel_type_code = :fuel, owner_customer_id = :owner,
+				    operator_customer_id = :operator, notes = :notes, is_active = :active
+				WHERE tail_number = :tail
+				""", aircraft);
+	}
+
+	private Aircraft writeAircraft(String statement, Aircraft aircraft) {
+		return this.failures.translate(() -> this.jdbc.sql(statement + " RETURNING " + AIRCRAFT_COLUMNS)
+				.param("tail", aircraft.tailNumber()).param("manufacturer", aircraft.modelKey().manufacturerName())
+				.param("model", aircraft.modelKey().modelName()).param("operation", aircraft.operationTypeCode())
+				.param("fuel", aircraft.fuelTypeCode()).param("owner", aircraft.ownerCustomerId())
+				.param("operator", aircraft.operatorCustomerId()).param("notes", aircraft.notes())
+				.param("active", aircraft.active()).query(JdbcAircraftRepository::aircraft).single());
+	}
+
+	@Override
 	public Optional<Aircraft> findAircraft(String tailNumber) {
 		return aircraftQuery(tailNumber, false);
 	}

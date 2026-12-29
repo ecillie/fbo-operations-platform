@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.aircraft;
 
 import com.ecillie.fbomanager.aircraft.AircraftModels.Aircraft;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftDetail;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
@@ -77,9 +78,26 @@ public interface AircraftService {
 
 	List<AircraftModel> modelsByCategory(String categoryCode, ActorContext actor);
 
-	Aircraft saveAircraft(Aircraft aircraft, ActorContext actor);
+	/**
+	 * Creating a tail number that already exists, in any letter case, is a
+	 * conflict. A tail number is 2 to 12 letters, digits or hyphens, does not start
+	 * with a hyphen, and never changes. The model, operation type, fuel type, owner
+	 * and operator must exist and be active.
+	 */
+	Aircraft createAircraft(Aircraft aircraft, ActorContext actor);
 
-	Aircraft aircraft(String tailNumber, ActorContext actor);
+	/**
+	 * Replaces the details of the aircraft with this tail number. A reference that
+	 * changes must be active; one that stays may be inactive. The stored active
+	 * state is kept; only deactivation and activation change it.
+	 */
+	Aircraft updateAircraft(Aircraft aircraft, ActorContext actor);
+
+	Aircraft deactivateAircraft(String tailNumber, ActorContext actor);
+
+	Aircraft activateAircraft(String tailNumber, ActorContext actor);
+
+	AircraftDetail aircraft(String tailNumber, ActorContext actor);
 
 	RepositoryPage<Aircraft> aircraft(AircraftFilter filter, RepositoryPageRequest page, ActorContext actor);
 }

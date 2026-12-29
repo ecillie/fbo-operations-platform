@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.aircraft;
 
+import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.shared.AuditMetadata;
 import com.ecillie.fbomanager.shared.NaturalKey;
 
@@ -76,6 +77,14 @@ public final class AircraftModels {
 			operationTypeCode = NaturalKey.code(operationTypeCode);
 			fuelTypeCode = NaturalKey.code(fuelTypeCode);
 		}
+	}
+
+	public record AircraftFuelType(String code, String name, String defaultUnit, boolean active) {
+	}
+
+	/** An aircraft without an owner or operator has a null summary for it. */
+	public record AircraftDetail(Aircraft aircraft, AircraftModel model, AircraftCategory category,
+			AircraftFuelType fuelType, CustomerSummary owner, CustomerSummary operator) {
 	}
 
 	public record AircraftFilter(Boolean active, String operationTypeCode, String categoryCode, String query) {
