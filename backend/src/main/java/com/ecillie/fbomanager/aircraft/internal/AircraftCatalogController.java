@@ -62,7 +62,7 @@ class AircraftCatalogController {
 
 	private static final String MODELS = MANUFACTURERS + "/{manufacturer}/models";
 
-	private static final String CODE_FORMAT = "[A-Z][A-Z0-9_]{0,31}";
+	static final String CODE_FORMAT = "[A-Z][A-Z0-9_]{0,31}";
 
 	private static final String CATEGORY_CODE_MESSAGE = "The category code must be a letter followed by up to 31 letters, digits or underscores.";
 
@@ -275,7 +275,7 @@ class AircraftCatalogController {
 				Direction.valueOf(first.direction().name()));
 	}
 
-	private static Boolean activeFilter(ApiPageRequest page) {
+	static Boolean activeFilter(ApiPageRequest page) {
 		List<String> values = page.filters().get("active");
 		if (values == null) {
 			return null;
@@ -286,7 +286,7 @@ class AircraftCatalogController {
 		return Boolean.valueOf(values.getFirst());
 	}
 
-	private static ApiException invalid(String message) {
+	static ApiException invalid(String message) {
 		return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_QUERY", message);
 	}
 
@@ -329,14 +329,14 @@ class AircraftCatalogController {
 	// Uppercasing turns some other letters into ASCII ones, so a value holding any
 	// is left for the format to refuse. So is a blank one, on which NaturalKey
 	// throws.
-	private static String normalizedCode(String value) {
+	static String normalizedCode(String value) {
 		String stripped = value.strip();
 		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
 	}
 
 	// The exception makes the body unreadable, so the request is refused as a
 	// whole.
-	private static String text(JsonNode value) {
+	static String text(JsonNode value) {
 		if (value == null || value.isNull()) {
 			return null;
 		}
@@ -347,7 +347,7 @@ class AircraftCatalogController {
 	}
 
 	// Null only when the property was not sent.
-	private static Optional<String> nullableText(JsonNode value) {
+	static Optional<String> nullableText(JsonNode value) {
 		return value == null ? null : Optional.ofNullable(text(value));
 	}
 
