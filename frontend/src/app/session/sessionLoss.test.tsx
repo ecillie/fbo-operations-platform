@@ -6,16 +6,38 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiFailure } from '../../api';
 import { findAxeViolations } from '../../shared/testing/axe';
-import { stubContractFetch } from '../../shared/testing/contract';
-import { refusal, signedInRead, signedOutRead as signedOut } from '../../shared/testing/session';
-import { renderRoutes, splitFetch } from '../testing/renderApp';
+import {
+  contractHandler,
+  networkFailureHandler,
+  offContractHandler,
+  receivedRequests,
+  server,
+} from '../../shared/testing/server';
+import { refusal, requestId, sessionData } from '../../shared/testing/session';
+import { renderServedRoutes } from '../testing/renderApp';
 import { useSession } from './session';
 
+const sessionPath = '/api/v1/session';
+const savePath = '/api/v1/airport-settings';
+
+const signedInRead = (fields: Partial<Record<keyof typeof sessionData, string | string[]>> = {}) =>
+  contractHandler(sessionPath, 'get', 200, {
+    data: { ...sessionData, ...fields },
+    meta: { requestId, timestamp: '2026-08-09T14:18:02.511Z' },
+  });
+const signedOut = () =>
+  contractHandler(sessionPath, 'get', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
 const otherWorker = () =>
   signedInRead({ workerId: '8', role: 'DISPATCHER', csrfToken: 'b'.repeat(64) });
 
-const refusedSave = (code: string) =>
-  stubContractFetch('/api/v1/airport-settings', 'put', 403, refusal(403, code));
+const refusedSave = (code: string) => contractHandler(savePath, 'put', 403, refusal(403, code));
+const expiredSave = () =>
+  contractHandler(savePath, 'put', 401, refusal(401, 'AUTHENTICATION_REQUIRED'));
+
+const requestsBy = (method: 'GET' | 'PUT') =>
+  receivedRequests().filter((request) => request.method === method);
+const reads = () => requestsBy('GET');
+const saves = () => requestsBy('PUT');
 
 // Stands in for any page that saves, so these tests need no feature.
 function Save({ failures }: { failures: unknown[] }) {
@@ -65,24 +87,23 @@ async function renderPendingSave() {
   const answer = new Promise<string[]>((resolve) => {
     finish = () => resolve(['saved by worker 7']);
   });
-  const reads = signedInRead();
-  const view = renderRoutes(reads, '/operations', { beside: <CachedSave answer={answer} /> });
+  server.use(signedInRead());
+  const view = renderServedRoutes('/operations', { beside: <CachedSave answer={answer} /> });
   await screen.findByRole('navigation', { name: 'Main' });
   await view.user.click(screen.getByRole('button', { name: 'Save to cache' }));
   const finishSave = async () => {
     finish();
     await settle();
   };
-  return { ...view, reads, finishSave };
+  return { ...view, finishSave };
 }
 
-/** The app with a save button, answering session reads and saves from two separate stubs. */
+/** The app with a save button, answering session reads and saves from two separate handlers. */
 async function renderApp(path = '/operations', capabilities: string[] = []) {
-  const reads = signedInRead({ capabilities });
-  const saves = refusedSave('CSRF_TOKEN_INVALID');
+  server.use(signedInRead({ capabilities }), refusedSave('CSRF_TOKEN_INVALID'));
   const renders: [string, unknown][] = [];
   const failures: unknown[] = [];
-  const view = renderRoutes(splitFetch(reads, saves), path, {
+  const view = renderServedRoutes(path, {
     beside: (
       <>
         <Save failures={failures} />
@@ -91,11 +112,12 @@ async function renderApp(path = '/operations', capabilities: string[] = []) {
     ),
   });
   await screen.findByRole('navigation', { name: 'Main' });
-  return { ...view, reads, saves, renders, failures };
+  return { ...view, renders, failures };
 }
 
 const save = () => screen.getByRole('button', { name: 'Save' });
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve)));
+// Long enough for a request sent by mistake to reach its handler.
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 const focusWindow = () =>
   act(() => {
     window.dispatchEvent(new Event('focus'));
@@ -108,25 +130,16 @@ afterEach(() => {
 
 describe('a session lost mid-work', () => {
   it('clears cached data and shows one "session ended" message on the sign-in screen', async () => {
-    const { user, router, queryClient, pagesCache, reads, saves, baseElement } =
+    const { user, router, queryClient, pagesCache, baseElement } =
       await renderApp('/customers?tab=open');
     const cache = pagesCache();
     cache.setQueryData(['customers'], ['cached']);
-    reads.mockImplementation(signedOut());
-    saves.mockImplementation(
-      stubContractFetch(
-        '/api/v1/airport-settings',
-        'put',
-        401,
-        refusal(401, 'AUTHENTICATION_REQUIRED'),
-      ),
-    );
+    server.use(signedOut(), expiredSave());
 
     await user.click(save());
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Sign-in required' }),
-    ).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('alert')).toHaveTextContent('Your session ended');
     expect(new URLSearchParams(router.state.location.search).get('returnTo')).toBe(
@@ -141,20 +154,13 @@ describe('a session lost mid-work', () => {
   });
 
   it('keeps the app and its cached data when the re-read finds the session', async () => {
-    const { user, pagesCache, reads, saves } = await renderApp();
+    const { user, pagesCache } = await renderApp();
     const cache = pagesCache();
     cache.setQueryData(['customers'], ['cached']);
-    saves.mockImplementation(
-      stubContractFetch(
-        '/api/v1/airport-settings',
-        'put',
-        401,
-        refusal(401, 'AUTHENTICATION_REQUIRED'),
-      ),
-    );
+    server.use(expiredSave());
 
     await user.click(save());
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(reads()).toHaveLength(2));
     await settle();
 
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
@@ -163,13 +169,13 @@ describe('a session lost mid-work', () => {
   });
 
   it('keeps the same cache when a later read fails', async () => {
-    const { pagesCache, reads } = await renderApp();
+    const { pagesCache } = await renderApp();
     const cache = pagesCache();
     cache.setQueryData(['customers'], ['cached']);
-    reads.mockImplementation(() => Promise.reject(new TypeError('offline')));
+    server.use(networkFailureHandler(sessionPath, 'get'));
 
     await focusWindow();
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(reads()).toHaveLength(4));
     await settle();
 
     expect(pagesCache()).toBe(cache);
@@ -177,8 +183,8 @@ describe('a session lost mid-work', () => {
   });
 
   it('keeps nothing of a save that finishes afterwards', async () => {
-    const { pagesCache, reads, finishSave } = await renderPendingSave();
-    reads.mockImplementation(signedOut());
+    const { pagesCache, finishSave } = await renderPendingSave();
+    server.use(signedOut());
     await focusWindow();
     await screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
 
@@ -187,7 +193,7 @@ describe('a session lost mid-work', () => {
     expect(pagesCache().getQueryData(['customers'])).toBeUndefined();
     expect(pagesCache().getMutationCache().getAll()).toEqual([]);
 
-    reads.mockImplementation(otherWorker());
+    server.use(otherWorker());
     await focusWindow();
 
     expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
@@ -195,9 +201,21 @@ describe('a session lost mid-work', () => {
   });
 });
 
+describe('a first page load with no session', () => {
+  it('leaves focus alone on the sign-in screen', async () => {
+    server.use(signedOut());
+    renderServedRoutes('/customers');
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign-in required' });
+    await settle();
+
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe('a change straight from one worker to another', () => {
   it('drops everything kept for the first worker before showing the second', async () => {
-    const { user, queryClient, pagesCache, reads, renders } = await renderApp('/operations', [
+    const { user, queryClient, pagesCache, renders } = await renderApp('/operations', [
       'OPERATIONS_READ',
     ]);
     const cache = pagesCache();
@@ -205,7 +223,7 @@ describe('a change straight from one worker to another', () => {
     const mutations = cache.getMutationCache();
     await mutations.build(cache, { mutationFn: () => Promise.resolve() }).execute(undefined);
     await user.type(screen.getByRole('textbox', { name: 'Draft' }), 'unsent');
-    reads.mockImplementation(otherWorker());
+    server.use(otherWorker());
 
     await focusWindow();
 
@@ -222,8 +240,8 @@ describe('a change straight from one worker to another', () => {
   });
 
   it('shows the second worker nothing of a save the first one left running', async () => {
-    const { pagesCache, reads, finishSave } = await renderPendingSave();
-    reads.mockImplementation(otherWorker());
+    const { pagesCache, finishSave } = await renderPendingSave();
+    server.use(otherWorker());
     await focusWindow();
     expect(await screen.findByText('Dispatcher')).toBeInTheDocument();
 
@@ -234,8 +252,8 @@ describe('a change straight from one worker to another', () => {
   });
 
   it("does not tell the second worker about the first one's refused save", async () => {
-    const { user, reads, saves } = await renderApp();
-    reads.mockImplementation(otherWorker());
+    const { user } = await renderApp();
+    server.use(otherWorker());
 
     await user.click(save());
 
@@ -246,15 +264,15 @@ describe('a change straight from one worker to another', () => {
     await user.click(save());
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your change was not saved');
-    expect(saves).toHaveBeenCalledTimes(2);
+    expect(saves()).toHaveLength(2);
   });
 });
 
 describe('a save refused for a stale CSRF token', () => {
   it('reads the session again, says to try again, and does not resend', async () => {
     const fresh = 'b'.repeat(64);
-    const { user, reads, saves, baseElement } = await renderApp();
-    reads.mockImplementation(signedInRead({ csrfToken: fresh }));
+    const { user, baseElement } = await renderApp();
+    server.use(signedInRead({ csrfToken: fresh }));
 
     await user.click(save());
 
@@ -262,8 +280,8 @@ describe('a save refused for a stale CSRF token', () => {
       'Your change was not saved. Try again.',
     );
     await settle();
-    expect(reads).toHaveBeenCalledTimes(2);
-    expect(saves).toHaveBeenCalledTimes(1);
+    expect(reads()).toHaveLength(2);
+    expect(saves()).toHaveLength(1);
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
@@ -271,30 +289,33 @@ describe('a save refused for a stale CSRF token', () => {
     await user.click(save());
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect((saves.mock.calls[1][0] as Request).headers.get('X-CSRF-Token')).toBe(fresh);
+    expect(saves()[1].headers.get('X-CSRF-Token')).toBe(fresh);
   });
 
   it('reads the session again and shows no warning for another refusal', async () => {
-    const { user, reads, saves } = await renderApp();
-    saves.mockImplementation(refusedSave('ACCESS_DENIED'));
+    const { user } = await renderApp();
+    server.use(refusedSave('ACCESS_DENIED'));
 
     await user.click(save());
-    await waitFor(() => expect(saves).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saves()).toHaveLength(1));
     await settle();
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads()).toHaveLength(2);
   });
 
   it('reads the session again and shows no warning for a 403 that is not JSON', async () => {
-    const { user, reads, saves, failures } = await renderApp();
-    // The contract stub only builds JSON answers, so this one is written by hand.
-    saves.mockImplementation(() =>
-      Promise.resolve(
-        new Response('<html>Forbidden</html>', {
-          status: 403,
-          headers: { 'Content-Type': 'text/html' },
-        }),
+    const { user, failures } = await renderApp();
+    // Off the contract on purpose: the API answers in JSON, and something in front of it may not.
+    server.use(
+      offContractHandler(
+        savePath,
+        'put',
+        () =>
+          new Response('<html>Forbidden</html>', {
+            status: 403,
+            headers: { 'Content-Type': 'text/html' },
+          }),
       ),
     );
 
@@ -305,7 +326,7 @@ describe('a save refused for a stale CSRF token', () => {
     expect(failures[0]).toBeInstanceOf(ApiFailure);
     expect(failures[0]).toMatchObject({ kind: 'forbidden', status: 403, code: undefined });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads()).toHaveLength(2);
   });
 });
 
@@ -317,10 +338,10 @@ describe('a re-read of the session', () => {
     ['a forbidden answer', (user: ReturnType<typeof userEvent.setup>) => user.click(save())],
     ['window focus', () => focusWindow()],
   ])('after %s shows changed capabilities without a reload', async (_, ask) => {
-    const { user, router, reads, saves } = await renderApp('/operations', ['OPERATIONS_READ']);
-    saves.mockImplementation(refusedSave('ACCESS_DENIED'));
+    const { user, router } = await renderApp('/operations', ['OPERATIONS_READ']);
+    server.use(refusedSave('ACCESS_DENIED'));
     expect(sectionLink()).toBeInTheDocument();
-    reads.mockImplementation(signedInRead());
+    server.use(signedInRead());
 
     await ask(user);
 
@@ -330,8 +351,8 @@ describe('a re-read of the session', () => {
   });
 
   it('on focus shows "session ended" for a session that ended elsewhere', async () => {
-    const { reads } = await renderApp();
-    reads.mockImplementation(signedOut());
+    await renderApp();
+    server.use(signedOut());
 
     await focusWindow();
 
@@ -342,32 +363,32 @@ describe('a re-read of the session', () => {
     ['another focus', () => focusWindow()],
     ['a forbidden answer', (user: ReturnType<typeof userEvent.setup>) => user.click(save())],
   ])('asked for by %s during a running read happens after it, once', async (_, ask) => {
-    const { user, reads, saves } = await renderApp('/operations', ['OPERATIONS_READ']);
-    saves.mockImplementation(refusedSave('ACCESS_DENIED'));
+    const { user } = await renderApp('/operations', ['OPERATIONS_READ']);
     // A read that never answers: only a read made after it can show the change.
-    reads.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    server.use(
+      refusedSave('ACCESS_DENIED'),
+      offContractHandler(sessionPath, 'get', () => new Promise<Response>(() => {})),
+    );
     await focusWindow();
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
-    reads.mockImplementation(signedInRead());
+    await waitFor(() => expect(reads()).toHaveLength(2));
+    server.use(signedInRead());
 
     await ask(user);
 
     expect(await forbidden()).toBeInTheDocument();
     await settle();
-    expect(reads).toHaveBeenCalledTimes(3);
+    expect(reads()).toHaveLength(3);
   });
 
   it('is not repeated when the read itself is forbidden', async () => {
-    const { reads } = await renderApp();
-    reads.mockImplementation(
-      stubContractFetch('/api/v1/session', 'get', 403, refusal(403, 'ACCESS_DENIED')),
-    );
+    await renderApp();
+    server.use(contractHandler(sessionPath, 'get', 403, refusal(403, 'ACCESS_DENIED')));
 
     await focusWindow();
     await settle();
     await settle();
 
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads()).toHaveLength(2);
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 });

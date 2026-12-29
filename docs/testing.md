@@ -15,10 +15,12 @@ Testing follows risk, not a target number of tests. Fast unit and component test
 | PostgreSQL integration | Repository adapters, migrations, constraints, indexes, triggers, views, transactions, query shape; Testcontainers with pinned PostgreSQL 18 | Every backend PR. No H2/SQLite substitute for accepted database behavior. |
 | API/security/contract | Full HTTP serialization, envelopes, validation, auth/CSRF/capabilities, idempotency, status/error mapping, OpenAPI conformance; Spring Boot test server and real PostgreSQL | Every API/backend PR; compare implementation and `contracts/openapi/v1.yaml`. |
 | Concurrency | Two or more real database connections/HTTP clients synchronized at contested decision points | Every backend PR for core race cases; repeat enough to detect nondeterminism, with deterministic barriers rather than sleeps. |
-| Frontend unit/component | Formatting and state helpers; React Testing Library/Vitest for routes, forms, accessibility, capability rendering, loading/error/conflict/unknown-outcome states; MSW generated/validated against OpenAPI examples | Every frontend PR in browser-like DOM; test observable behavior rather than component internals. |
-| Browser end-to-end | Built `fbo-web`, built `fbo-api`, PostgreSQL 18, deterministic test OIDC adapter, and Playwright against a real supported browser | Critical smoke paths on every PR; complete critical workflow suite on `Release-x.x.x` branches. No real identity-provider credentials. |
+| Frontend unit/component | Formatting and state helpers; React Testing Library/Vitest for routes, forms, accessibility, capability rendering, loading/error/conflict/unknown-outcome states; MSW handlers, with request and response bodies checked against the OpenAPI schemas | Every frontend PR in browser-like DOM; test observable behavior rather than component internals. |
+| Browser end-to-end | Built `fbo-web`, built `fbo-api`, PostgreSQL 18, a pinned local Keycloak with synthetic users, and Playwright on Chromium | Every browser flow on every PR that changes the frontend, backend, or contract. No real identity-provider credentials. |
 | Performance/reliability | Representative PostgreSQL dataset, 50 simulated authenticated users, dependency failure, graceful drain, and query-plan checks | Scheduled, and before a release when affected; baseline evidence kept with commit and run metadata. |
 | Manual exploratory/accessibility/security | Human review of usability, keyboard/screen-reader behavior, and threat-model changes | Local full stack built from the release branch; supplements but never replaces automated rules. |
+
+From `frontend/`, `pnpm verify` runs the component tests with coverage and then, only if they pass, the browser flows. **A local run of the browser flows destroys and recreates this repository's development database.** The [frontend guide](../frontend/README.md#browser-tests) lists what it needs.
 
 An end-to-end test does not replace a focused unit or PostgreSQL test. A mocked repository cannot prove a partial unique index, transaction rollback, or row lock. A snapshot cannot prove accessible names, keyboard behavior, or correct API errors.
 
@@ -68,7 +70,7 @@ Migrations are forward-only. Released migrations are never edited and there are 
 
 ## 5. Coverage and flaky tests
 
-Coverage is a backstop, not proof of correctness. CI does not enforce these required thresholds yet: it prints a frontend coverage report and measures no backend coverage.
+Coverage is a backstop, not proof of correctness. CI enforces the frontend threshold: `pnpm coverage` fails below it. CI does not measure backend coverage yet, so the backend thresholds are not enforced.
 
 - at least 90% line and 85% branch coverage for backend domain and application packages combined;
 - at least 80% line and 75% branch coverage for backend code overall, excluding generated code, records with no behavior, and configuration explicitly excluded in the build;
@@ -85,7 +87,7 @@ Flaky tests are defects. CI retries infrastructure setup only when the test itse
 | --- | --- |
 | Source hygiene | Repository formatting, frontend/backend lint, Java compiler warnings/static analysis, TypeScript strict typecheck, generated-file consistency, and documentation/link/Mermaid checks. |
 | Reproducible dependencies | Maven Wrapper and pinned plugin/dependency rules; package-manager frozen lockfile. CI fails on uncommitted lockfile or generated OpenAPI client drift. |
-| Architecture and tests | Backend unit/module/architecture, PostgreSQL integration, API/security/contract, concurrency, frontend unit/component/accessibility, and critical browser smoke suites. |
+| Architecture and tests | Backend unit/module/architecture, PostgreSQL integration, API/security/contract, concurrency, frontend unit/component/accessibility, and browser suites. |
 | Database/API | Empty and prior-version migration checks, seed rerun, OpenAPI lint, implementation conformance, examples, generated-client build, and breaking-change comparison against the PR base (`Dev` for feature PRs, `Prod` for release compatibility). |
 | Security/supply chain | Secret scan over history and diff, dependency vulnerability review, static security analysis, license allowlist, and least-privilege workflow check. |
 | Build | Frontend and backend production packages build from the reviewed commit. CI never runs with secrets in an untrusted fork context. |
@@ -123,7 +125,7 @@ Update the relevant guide, the [architecture summary](architecture.md), and Merm
 ## 9. Intentional MVP compromises
 
 - The system runs only in CI and on the local full stack; nothing is deployed.
-- Critical browser smoke runs on every PR; the broader E2E, performance, and fault suites run on a schedule and on `Release-x.x.x` branches, according to risk, because they are slower.
+- Every browser flow runs on every PR that changes the frontend, backend, or contract, on Chromium only. Performance and fault suites run on a schedule and on `Release-x.x.x` branches, according to risk, because they are slower.
 - Feature PRs merge into `Dev` without human review while the project has one developer; the release PR into `Prod` is the review point.
 - Coverage thresholds target behavior-bearing code and enumerated critical cases rather than 100% of generated or configuration code.
 

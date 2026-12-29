@@ -12,10 +12,11 @@ tag yet. Its PR into `Prod` always shows what the next release contains.
 | Workflow | Does |
 | --- | --- |
 | `checks.yml` | Backend verify on JDK 25 against a PostgreSQL 18 service: Maven format check, tests and package, then a migration run and private health-probe smoke test. Runs on every PR into `Dev`, `Release-*`, `hotfix/*` and `Prod`, and can be run by hand. |
-| `frontend-checks.yml` | Frontend verify on Node 24: frozen-lockfile install, API type drift check, typecheck, lint, format check, tests with a coverage report (not enforced) and build. Called by both merge workflows, runs itself on PRs into `hotfix/*` and `Prod`, and can be run by hand. |
-| `merge-to-dev.yml` | Squash merges a PR into `Dev` after `checks.yml` and `frontend-checks.yml` pass, pinned to the checked commit, and deletes the branch. |
+| `frontend-checks.yml` | Frontend verify on Node 24: frozen-lockfile install, API type drift check, typecheck, lint, format check, tests with coverage (fails below 80% lines or 75% branches) and build. Called by both merge workflows, runs itself on PRs into `hotfix/*` and `Prod`, and can be run by hand. |
+| `e2e-checks.yml` | Browser tests: `pnpm e2e`, which builds the API and the app, starts PostgreSQL 18 and Keycloak from `backend/compose.yaml`, and runs every Playwright flow on Chromium, with a 15-minute limit. Uploads the Playwright report when it fails. Called by both merge workflows, runs itself on PRs into `hotfix/*` and `Prod`, and can be run by hand. |
+| `merge-to-dev.yml` | Squash merges a PR into `Dev` after `checks.yml`, `frontend-checks.yml` and `e2e-checks.yml` pass, pinned to the checked commit, and deletes the branch. |
 | `promote-dev.yml` | On every push to `Dev`, opens a `Dev` into `Release-x.x.x` PR for the current release branch, unless one is open or `Dev` has nothing new. |
-| `merge-to-release.yml` | Merges that PR with a merge commit after `checks.yml` and `frontend-checks.yml` pass, then opens the release PR into `Prod` if it is missing. Fails any PR into a release branch whose source is not `Dev`. |
+| `merge-to-release.yml` | Merges that PR with a merge commit after `checks.yml`, `frontend-checks.yml` and `e2e-checks.yml` pass, then opens the release PR into `Prod` if it is missing. Fails any PR into a release branch whose source is not `Dev`. |
 | `release.yml` | Run by hand. Cuts `Release-x.x.x` from `Dev` and opens the PR into `Prod`, or cuts `hotfix/x.x.x` from `Prod`. |
 | `open-hotfix-pr.yml` | Opens the hotfix PR into `Prod` on the first push to a `hotfix/*` branch. |
 | `publish-release.yml` | Tags `vx.x.x` and publishes a GitHub Release when a release or hotfix PR merges into `Prod`. |
@@ -27,6 +28,11 @@ in the API contract (`contracts/openapi/v1.yaml`), in the workflow itself or in
 its change-detection scripts (`.github/scripts/frontend-changed*.sh`). A skipped
 job would also skip the merge job that waits for it. A manual run, or a base it
 cannot compare with, runs every step.
+
+`e2e-checks.yml` works the same way. It skips the browser test steps when the PR
+changes nothing under `frontend/`, `backend/` or `contracts/`, in the workflow
+itself or in its change-detection scripts (`.github/scripts/e2e-changed*.sh`).
+Markdown files do not count.
 
 The drift check runs `pnpm api:generate` and fails if anything under
 `frontend/src/api/generated` differs from what is committed.
@@ -80,8 +86,8 @@ repositories. Each workflow narrows its token to the permissions it needs
 back-merges can carry changes under `.github/workflows/`). The repository
 variable `FBO_OPERATIONS_APP_CLIENT_ID` holds the App's client ID and the
 secret `FBO_OPERATIONS_APP_PRIVATE_KEY` holds its private key. Without both,
-every workflow except `checks.yml` and `frontend-checks.yml` fails at its first
-step.
+every workflow except `checks.yml`, `frontend-checks.yml` and `e2e-checks.yml`
+fails at its first step.
 
 A manually run workflow only shows a Run button once its file is on the default
 branch, `Prod`.
@@ -93,4 +99,4 @@ branch, `Prod`.
 - Required status checks on any branch.
 - The remaining CI gates in issue #26: OpenAPI lint and drift, secret,
   dependency, static-security and license scanning.
-- Frontend coverage thresholds, accessibility and browser tests.
+- Backend coverage measurement and thresholds.

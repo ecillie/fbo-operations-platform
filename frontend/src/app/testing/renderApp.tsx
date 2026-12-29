@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { vi } from 'vitest';
 
 import { createQueryClient } from '../../api';
 import { AppTheme } from '../../shared';
@@ -20,11 +19,11 @@ function CacheProbe({ onCache }: { onCache: (cache: QueryClient) => void }) {
 }
 
 /**
- * The session gate around `content`, reading through `fetchStub`. `queryClient` holds the session,
- * and `pagesCache` answers the cache the gate gives to `content` at the time of the call.
+ * The session gate around `content`, reading through the MSW server's handlers. `queryClient` holds
+ * the session, and `pagesCache` answers the cache the gate gives to `content` at the time of the
+ * call.
  */
-export function renderGate(content: ReactNode, fetchStub: typeof fetch) {
-  vi.stubGlobal('fetch', fetchStub);
+export function renderServedGate(content: ReactNode) {
   const queryClient = createQueryClient();
   const defaults = queryClient.getDefaultOptions();
   // The real retry rules, without their backoff.
@@ -56,26 +55,23 @@ export function renderGate(content: ReactNode, fetchStub: typeof fetch) {
   };
 }
 
+interface RoutesOptions {
+  width?: number;
+  beside?: ReactNode;
+}
+
 /** The gate around the app's routes, with `beside` rendered next to them. */
-export function renderRoutes(
-  fetchStub: typeof fetch,
+export function renderServedRoutes(
   path = '/operations',
-  { width = 1280, beside }: { width?: number; beside?: ReactNode } = {},
+  { width = 1280, beside }: RoutesOptions = {},
 ) {
   stubWindowWidth(width);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const view = renderGate(
+  const view = renderServedGate(
     <>
       {beside}
       <RouterProvider router={router} />
     </>,
-    fetchStub,
   );
   return { router, ...view };
 }
-
-/** A fetch that answers session reads and writes from two separate stubs. */
-export const splitFetch = (reads: typeof fetch, writes: typeof fetch) =>
-  vi.fn<typeof fetch>((input, init) =>
-    (input as Request).method === 'GET' ? reads(input, init) : writes(input, init),
-  );

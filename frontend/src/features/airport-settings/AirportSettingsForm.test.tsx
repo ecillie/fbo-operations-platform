@@ -75,6 +75,14 @@ describe('AirportSettingsForm', () => {
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
 
+  it('keeps the open timezone list inside the page landmark', async () => {
+    const { user } = show();
+
+    await user.click(timezone());
+
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('listbox'));
+  });
+
   it('lists every missing value in a focused summary and sends nothing', async () => {
     const { user, onSubmit, container } = show();
 

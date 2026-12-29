@@ -4,7 +4,14 @@ import {
   saveRequest as update,
   settingsResponse as settings,
 } from '../shared/testing/airportSettings';
-import { contract, stubContractFetch } from '../shared/testing/contract';
+import { contract } from '../shared/testing/contract';
+import {
+  contractHandler,
+  networkFailureHandler,
+  offContractHandler,
+  server,
+  type OffContractAnswer,
+} from '../shared/testing/server';
 import { ApiFailure, createApiClient, type ApiClient, type SessionProvider } from './index';
 
 const csrfToken = '0123456789abcdef'.repeat(4);
@@ -26,11 +33,19 @@ function clientFor(
   return { client: createApiClient({ session, fetch, timeoutMs }), session };
 }
 
-const sentRequests = (fetch: ReturnType<typeof stubContractFetch>) =>
+// The real fetch, which MSW answers, with the client's calls to it on record.
+const spyFetch = () => vi.fn<typeof globalThis.fetch>((input, init) => fetch(input, init));
+
+function contractFetch(...example: Parameters<typeof contractHandler>) {
+  server.use(contractHandler(...example));
+  return spyFetch();
+}
+
+const sentRequests = (fetch: ReturnType<typeof spyFetch>) =>
   fetch.mock.calls.map(([input]) => input as Request);
 
-const stubRead = () => stubContractFetch('/api/v1/airport-settings', 'get', 200, settings);
-const stubSave = () => stubContractFetch('/api/v1/airport-settings', 'put', 200, settings);
+const stubRead = () => contractFetch('/api/v1/airport-settings', 'get', 200, settings);
+const stubSave = () => contractFetch('/api/v1/airport-settings', 'put', 200, settings);
 
 describe('createApiClient', () => {
   it('sends same-origin credentials and a fresh request ID on every request', async () => {
@@ -62,7 +77,7 @@ describe('createApiClient', () => {
 
   it("puts the provider's CSRF token on unsafe requests", async () => {
     const save = stubSave();
-    const logout = stubContractFetch('/auth/logout', 'post', 204);
+    const logout = contractFetch('/auth/logout', 'post', 204);
 
     await clientFor(save).client.PUT('/api/v1/airport-settings', { body: update });
     await clientFor(logout).client.POST('/auth/logout', { redirect: 'follow' });
@@ -112,12 +127,7 @@ describe('createApiClient', () => {
   ] as const)(
     'reports a %i to the provider and throws the same failure',
     async (status, code, kind) => {
-      const fetch = stubContractFetch(
-        '/api/v1/airport-settings',
-        'get',
-        status,
-        refusal(status, code),
-      );
+      const fetch = contractFetch('/api/v1/airport-settings', 'get', status, refusal(status, code));
       const { client, session } = clientFor(fetch);
 
       const failure = await client.GET('/api/v1/airport-settings').catch((error: unknown) => error);
@@ -133,7 +143,7 @@ describe('createApiClient', () => {
   );
 
   it('reports a refusal with the sender at the time of sending', async () => {
-    const fetch = stubContractFetch(
+    const fetch = contractFetch(
       '/api/v1/airport-settings',
       'put',
       403,
@@ -157,7 +167,7 @@ describe('createApiClient', () => {
   });
 
   it('throws other failures without reporting them as a refusal', async () => {
-    const fetch = stubContractFetch(
+    const fetch = contractFetch(
       '/api/v1/airport-settings',
       'get',
       404,
@@ -170,27 +180,31 @@ describe('createApiClient', () => {
   });
 });
 
-// A fetch that never answers, and rejects with the abort reason as the real one does.
-const hangingFetch = () =>
-  vi.fn<typeof fetch>((input) => {
-    const { signal } = input as Request;
-    return new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason as Error));
-    });
-  });
+// Reads and saves of the settings both get `answer`.
+function offContractFetch(answer: OffContractAnswer) {
+  server.use(
+    offContractHandler('/api/v1/airport-settings', 'get', answer),
+    offContractHandler('/api/v1/airport-settings', 'put', answer),
+  );
+  return spyFetch();
+}
+
+const hangingFetch = () => offContractFetch(() => new Promise<Response>(() => {}));
 
 const answeringFetch = (status: number, body: BodyInit | null) =>
-  vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status })));
+  offContractFetch(() => new Response(body, { status }));
 
 // Headers arrive, then the body fails the way `breakOff` says.
 const brokenBodyFetch = (breakOff: (signal: AbortSignal, fail: () => void) => void) =>
-  vi.fn<typeof fetch>((input) => {
+  offContractFetch((request) => {
     const stream = new ReadableStream({
       start(controller) {
-        breakOff((input as Request).signal, () => controller.error(new TypeError('terminated')));
+        breakOff(request.signal, () => controller.error(new TypeError('terminated')));
       },
     });
-    return Promise.resolve(new Response(stream, { status: 200 }));
+    // With a length, the closed connection reads as a body cut short. Without one, undici takes the
+    // close for the end of the body and fails an assertion of its own on an aborted request.
+    return new Response(stream, { status: 200, headers: { 'Content-Length': '100' } });
   });
 
 describe('requests with no usable answer', () => {
@@ -234,9 +248,11 @@ describe('requests with no usable answer', () => {
     });
 
     it('reports a lost connection', async () => {
-      const fetch = vi.fn<typeof globalThis.fetch>(() =>
-        Promise.reject(new TypeError('Failed to fetch')),
+      server.use(
+        networkFailureHandler('/api/v1/airport-settings', 'get'),
+        networkFailureHandler('/api/v1/airport-settings', 'put'),
       );
+      const fetch = spyFetch();
 
       const failure = await send(clientFor(fetch).client);
 
@@ -299,7 +315,7 @@ describe('requests with no usable answer', () => {
     [409, 'CONCURRENT_MODIFICATION', true, 'conflict'],
     [422, 'TRANSITION_NOT_ALLOWED', false, 'rule-violation'],
   ])('reports a write answered %i %s, retryable %s, as %s', async (status, code, retry, kind) => {
-    const fetch = stubContractFetch(
+    const fetch = contractFetch(
       '/api/v1/airport-settings',
       'put',
       status,

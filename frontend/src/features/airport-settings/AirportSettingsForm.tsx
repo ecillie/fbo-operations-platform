@@ -145,6 +145,8 @@ export function AirportSettingsForm({
         value={timezone.value || null}
         onChange={(_, zone) => timezone.onChange(zone ?? '')}
         onBlur={timezone.onBlur}
+        // A list portalled to the body would be outside every landmark.
+        disablePortal
         renderInput={(params) => (
           <FormField
             {...params}

@@ -10,11 +10,12 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["vite.config.ts", "build"]
+  "include": ["vite.config.ts", "playwright.config.ts", "build", "e2e"]
 }
