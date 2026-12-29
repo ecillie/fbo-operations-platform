@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class DefaultAdministrationService implements AdministrationService {
 
 	private static final String AIRPORT_SETTINGS_TARGET = "AIRPORT_SETTINGS";
+
+	private static final String CUSTOMER_TARGET = "CUSTOMER";
+
+	private static final Set<String> AUDITED_CUSTOMER_VALUES = Set.of("name", "active");
 
 	private static final int MAXIMUM_REASON_LENGTH = 500;
 
@@ -75,9 +81,7 @@ public class DefaultAdministrationService implements AdministrationService {
 	@Transactional(readOnly = true)
 	public Customer customer(long customerId, ActorContext actor) {
 		actor.require(Capability.ADMINISTRATION_READ);
-		return this.repository.findCustomer(customerId)
-				.orElseThrow(() -> new DomainNotFoundException("CUSTOMER_NOT_FOUND", "The customer was not found.",
-						Map.of("customerId", Long.toString(customerId))));
+		return this.repository.findCustomer(customerId).orElseThrow(() -> customerNotFound(customerId));
 	}
 
 	@Override
@@ -88,10 +92,65 @@ public class DefaultAdministrationService implements AdministrationService {
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.CUSTOMER_CREATE, targetType = CUSTOMER_TARGET)
 	@Transactional
-	public Customer saveCustomer(Customer customer, ActorContext actor) {
+	public Customer createCustomer(Customer customer, ActorContext actor) {
 		actor.require(Capability.ADMINISTRATION_WRITE);
-		return DomainFailures.translate("ADMINISTRATION_CONFLICT", () -> this.repository.saveCustomer(customer));
+		Customer unsaved = new Customer(null, customer.name(), customer.phone(), customer.email(), customer.notes(),
+				customer.active(), null);
+		return DomainFailures.translate("ADMINISTRATION_CONFLICT", () -> {
+			Customer saved = this.repository.saveCustomer(unsaved);
+			this.auditLog.record(actor, customerChanged(AuditAction.CUSTOMER_CREATE, null, saved));
+			return saved;
+		});
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.CUSTOMER_UPDATE, targetType = CUSTOMER_TARGET)
+	@Transactional
+	public Customer updateCustomer(Customer customer, ActorContext actor) {
+		actor.require(Capability.ADMINISTRATION_WRITE);
+		return changeCustomer(customer.customerId(), AuditAction.CUSTOMER_UPDATE, actor,
+				previous -> new Customer(previous.customerId(), customer.name(), customer.phone(), customer.email(),
+						customer.notes(), previous.active(), null));
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.CUSTOMER_DEACTIVATE, targetType = CUSTOMER_TARGET)
+	@Transactional
+	public Customer deactivateCustomer(long customerId, ActorContext actor) {
+		actor.require(Capability.ADMINISTRATION_WRITE);
+		return changeCustomer(customerId, AuditAction.CUSTOMER_DEACTIVATE, actor,
+				previous -> withActive(previous, false));
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.CUSTOMER_ACTIVATE, targetType = CUSTOMER_TARGET)
+	@Transactional
+	public Customer activateCustomer(long customerId, ActorContext actor) {
+		actor.require(Capability.ADMINISTRATION_WRITE);
+		return changeCustomer(customerId, AuditAction.CUSTOMER_ACTIVATE, actor, previous -> withActive(previous, true));
+	}
+
+	private Customer changeCustomer(long customerId, AuditAction action, ActorContext actor,
+			UnaryOperator<Customer> change) {
+		return DomainFailures.translate("ADMINISTRATION_CONFLICT", () -> {
+			Customer previous = this.repository.lockCustomer(customerId)
+					.orElseThrow(() -> customerNotFound(customerId));
+			Customer saved = this.repository.saveCustomer(change.apply(previous));
+			this.auditLog.record(actor, customerChanged(action, previous, saved));
+			return saved;
+		});
+	}
+
+	private static Customer withActive(Customer customer, boolean active) {
+		return new Customer(customer.customerId(), customer.name(), customer.phone(), customer.email(),
+				customer.notes(), active, customer.audit());
+	}
+
+	private static DomainNotFoundException customerNotFound(long customerId) {
+		return new DomainNotFoundException("CUSTOMER_NOT_FOUND", "The customer was not found.",
+				Map.of("customerId", Long.toString(customerId)));
 	}
 
 	private static String requireReason(String reason) {
@@ -120,6 +179,35 @@ public class DefaultAdministrationService implements AdministrationService {
 		});
 		return new AuditEvent(AuditAction.CONFIGURATION_CHANGE, AuditOutcome.SUCCESS, this.clock.instant(), null, null,
 				null, AIRPORT_SETTINGS_TARGET, saved.icaoCode(), null, changed, before, after, reason, null);
+	}
+
+	private AuditEvent customerChanged(AuditAction action, Customer previous, Customer saved) {
+		Map<String, String> old = previous == null ? Map.of() : comparedValues(previous);
+		Map<String, String> current = comparedValues(saved);
+		List<String> changed = current.keySet().stream()
+				.filter(field -> !Objects.equals(old.get(field), current.get(field))).toList();
+		Map<String, String> before = new LinkedHashMap<>();
+		Map<String, String> after = new LinkedHashMap<>();
+		// Contact fields and notes are named as changed, but their values are never
+		// stored.
+		changed.stream().filter(AUDITED_CUSTOMER_VALUES::contains).forEach(field -> {
+			if (previous != null) {
+				before.put(field, old.get(field));
+			}
+			after.put(field, current.get(field));
+		});
+		return new AuditEvent(action, AuditOutcome.SUCCESS, this.clock.instant(), null, null, null, CUSTOMER_TARGET,
+				Long.toString(saved.customerId()), null, changed, before, after, null, null);
+	}
+
+	private static Map<String, String> comparedValues(Customer customer) {
+		Map<String, String> values = new LinkedHashMap<>();
+		values.put("name", customer.name());
+		values.put("phone", customer.phone());
+		values.put("email", customer.email());
+		values.put("notes", customer.notes());
+		values.put("active", Boolean.toString(customer.active()));
+		return values;
 	}
 
 	// Allowlist of the values an audit event may store.

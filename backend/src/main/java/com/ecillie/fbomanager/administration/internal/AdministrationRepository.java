@@ -23,5 +23,8 @@ public interface AdministrationRepository {
 
 	RepositoryPage<Customer> findCustomers(CustomerFilter filter, RepositoryPageRequest page);
 
+	/** Locks the customer's row until the transaction ends. */
+	Optional<Customer> lockCustomer(long customerId);
+
 	Customer saveCustomer(Customer customer);
 }

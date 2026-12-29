@@ -370,15 +370,20 @@ class PostgreSqlDataAccessIntegrationTests {
 	void savingACustomerNameThatDiffersOnlyByCaseOrSurroundingSpaceIsAConflict() {
 		ActorContext actor = new ActorContext("integration-administrator",
 				java.util.Set.of(Capability.ADMINISTRATION_WRITE));
-		this.administrationService.saveCustomer(customerNamed(null, "Duplicate Probe Aviation"), actor);
-		Long otherId = this.administrationService.saveCustomer(customerNamed(null, "Other Probe Aviation"), actor)
+		this.administrationService.createCustomer(customerNamed(null, "Duplicate Probe Aviation"), actor);
+		Long otherId = this.administrationService.createCustomer(customerNamed(null, "Other Probe Aviation"), actor)
 				.customerId();
 
 		for (AdministrationModels.Customer duplicate : List.of(customerNamed(null, "DUPLICATE probe aviation"),
 				customerNamed(null, "  Duplicate Probe Aviation\t"),
 				customerNamed(otherId, " duplicate probe aviation "))) {
-			assertThatThrownBy(() -> this.administrationService.saveCustomer(duplicate, actor))
-					.isInstanceOf(DomainConflictException.class)
+			assertThatThrownBy(() -> {
+				if (duplicate.customerId() == null) {
+					this.administrationService.createCustomer(duplicate, actor);
+				} else {
+					this.administrationService.updateCustomer(duplicate, actor);
+				}
+			}).isInstanceOf(DomainConflictException.class)
 					.satisfies(failure -> assertThat(((DomainConflictException) failure).code())
 							.isEqualTo("ADMINISTRATION_CONFLICT"));
 		}

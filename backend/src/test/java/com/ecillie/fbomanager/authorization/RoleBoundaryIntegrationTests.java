@@ -111,8 +111,8 @@ class RoleBoundaryIntegrationTests {
 	void anAdministratorSavesCustomersAndADispatcherDoesNot() {
 		Customer customer = new Customer(null, unique("Customer"), null, null, null, true, null);
 
-		assertRefused(() -> this.administration.saveCustomer(customer, actor("DISPATCHER")));
-		assertThat(this.administration.saveCustomer(customer, actor("ADMINISTRATOR")).customerId()).isNotNull();
+		assertRefused(() -> this.administration.createCustomer(customer, actor("DISPATCHER")));
+		assertThat(this.administration.createCustomer(customer, actor("ADMINISTRATOR")).customerId()).isNotNull();
 	}
 
 	@Test

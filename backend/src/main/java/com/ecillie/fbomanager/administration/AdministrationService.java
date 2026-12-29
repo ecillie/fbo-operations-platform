@@ -27,5 +27,19 @@ public interface AdministrationService {
 
 	RepositoryPage<Customer> customers(CustomerFilter filter, RepositoryPageRequest page, ActorContext actor);
 
-	Customer saveCustomer(Customer customer, ActorContext actor);
+	/**
+	 * Creates a customer under a new ID, ignoring any ID given. A name another
+	 * customer has, whatever its case, is a conflict.
+	 */
+	Customer createCustomer(Customer customer, ActorContext actor);
+
+	/**
+	 * Replaces the customer's name, contact details and notes. The stored active
+	 * flag is kept.
+	 */
+	Customer updateCustomer(Customer customer, ActorContext actor);
+
+	Customer deactivateCustomer(long customerId, ActorContext actor);
+
+	Customer activateCustomer(long customerId, ActorContext actor);
 }

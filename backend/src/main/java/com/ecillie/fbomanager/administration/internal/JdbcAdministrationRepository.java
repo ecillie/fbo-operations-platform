@@ -64,6 +64,13 @@ public class JdbcAdministrationRepository implements AdministrationRepository {
 	}
 
 	@Override
+	public Optional<Customer> lockCustomer(long customerId) {
+		return this.failures.translate(
+				() -> this.jdbc.sql("SELECT " + CUSTOMER_COLUMNS + " FROM customers WHERE customer_id = :id FOR UPDATE")
+						.param("id", customerId).query(JdbcAdministrationRepository::customer).optional());
+	}
+
+	@Override
 	public RepositoryPage<Customer> findCustomers(CustomerFilter filter, RepositoryPageRequest page) {
 		String order = CUSTOMER_SORTS.get(page.requireAllowedSort(CUSTOMER_SORTS.keySet()));
 		Map<String, Object> params = new LinkedHashMap<>();
