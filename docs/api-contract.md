@@ -194,7 +194,7 @@ The backend owns the session. The browser holds only the `__Host-fbo_session` co
 | `GET /api/v1/session` | `200` with the worker's session | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
 | `POST /auth/logout` | `204` with no body; the session is revoked and the cookie cleared | `401 AUTHENTICATION_REQUIRED`; `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID`; `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`) or `409 IDENTITY_CONFLICT`; `500 INTERNAL_ERROR` or `500 PERSISTENCE_FAILURE`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
 
-The table lists each route's own errors. Under `/api/v1`, the session route and the routes in section 5.5 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
+The table lists each route's own errors. Under `/api/v1`, the session route and the routes in sections 5.5 and 5.6 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
 
 Both sign-in routes are full-page navigations, so they answer a failure with a redirect and not with the error envelope:
 
@@ -253,6 +253,30 @@ Saving needs the `ADMINISTRATION_WRITE` capability, which only the `ADMINISTRATO
 - The ICAO code is permanent once saved. A save naming another one gets `409 AIRPORT_ALREADY_CONFIGURED`, and correcting it needs a direct database change.
 - Saves are not versioned, so the last write wins. The route takes no `Idempotency-Key`.
 - Every accepted save is [audited](security.md#7-security-audit-events) with its reason, including one that changes nothing.
+
+### 5.6 Customers, aircraft, and reference catalogs
+
+| Resource | Routes under `/api/v1` | Capability to read, to write |
+| --- | --- | --- |
+| Customers | `GET`, `POST /customers`; `GET`, `PUT /customers/{customerId}`; `POST .../deactivate`, `.../activate` | `ADMINISTRATION_READ`, `ADMINISTRATION_WRITE` |
+| Aircraft categories | `GET`, `POST /aircraft-categories`; `GET`, `PUT /aircraft-categories/{code}` | `AIRCRAFT_READ`, `AIRCRAFT_WRITE` |
+| Operation types | `GET`, `POST /aircraft-operation-types`; `GET`, `PUT /aircraft-operation-types/{code}`; `POST .../deactivate`, `.../activate` | `AIRCRAFT_READ`, `AIRCRAFT_WRITE` |
+| Manufacturers | `GET`, `POST /aircraft-manufacturers`; `GET /aircraft-manufacturers/{manufacturer}` | `AIRCRAFT_READ`, `AIRCRAFT_WRITE` |
+| Models | `GET`, `POST /aircraft-manufacturers/{manufacturer}/models`; `GET`, `PUT .../models/{model}`; `POST .../deactivate`, `.../activate` | `AIRCRAFT_READ`, `AIRCRAFT_WRITE` |
+| Aircraft | `GET`, `POST /aircraft`; `GET`, `PUT /aircraft/{tailNumber}`; `POST .../deactivate`, `.../activate` | `AIRCRAFT_READ`, `AIRCRAFT_WRITE` |
+| Fuel types | `GET /fuel-types` | `AIRCRAFT_READ`; read only |
+
+[`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) holds the fields, examples, and errors of each operation. These rules apply across them:
+
+- `POST` on a collection creates and answers `201` with `Location`. A duplicate is `409` (`ADMINISTRATION_CONFLICT` for customers, `AIRCRAFT_CONFLICT` otherwise) and changes nothing. Customer names are unique ignoring case.
+- `PUT` replaces the record, except its natural key and its active state. A property that may be empty is still sent, as `null`. Saves are not versioned, so the last write wins.
+- No route takes an `Idempotency-Key`, and nothing can be deleted. Categories and manufacturers cannot be deactivated either, and a manufacturer cannot be updated.
+- Deactivating a customer, operation type, or model that aircraft still use is allowed. An aircraft that is created with an inactive model, operation type, fuel type, owner, or operator, or changed to one, is refused with `422`; a reference it already holds survives later edits. A referenced record that does not exist is `404`.
+- A manufacturer or model name cannot be `.` or `..`, or contain `/`, `;`, `%`, a backslash, or a control character (`422 AIRCRAFT_NAME_INVALID`), so that every name can be a percent-encoded path segment.
+- `GET /aircraft/{tailNumber}` also returns the model, category, fuel type, owner, and operator. The owner and operator are shown as ID, name, and active flag only. Setting or changing either also needs `AIRCRAFT_READ`.
+- Lists return active and inactive records unless `active` filters them. Customers also filter by name with `q`; aircraft by `operationTypeCode`, `categoryCode`, and `q`. Only one sort field is supported on customers and aircraft, optionally followed by the tie-breaker in ascending order.
+- Unsafe methods need the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers.
+- Every successful create, update, deactivation, and activation is [audited](security.md#7-security-audit-events).
 
 ## 6. Idempotency and explicit retries
 
