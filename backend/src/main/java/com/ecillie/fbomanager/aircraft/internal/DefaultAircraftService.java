@@ -5,6 +5,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,18 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 	private static final String CATEGORY_TARGET = "AIRCRAFT_CATEGORY";
 
 	private static final String OPERATION_TYPE_TARGET = "OPERATION_TYPE";
+
+	private static final String MANUFACTURER_TARGET = "AIRCRAFT_MANUFACTURER";
+
+	private static final String MODEL_TARGET = "AIRCRAFT_MODEL";
+
+	// These change or are rejected inside a URL path, where names are looked up.
+	private static final Pattern UNADDRESSABLE_NAME = Pattern.compile("[/;%\\\\]");
+
+	private static final Pattern ICAO_TYPE_CODE = Pattern.compile("[A-Z0-9]{2,4}");
+
+	// The longest target ID an audit event accepts.
+	private static final int TARGET_ID_LIMIT = 200;
 
 	private final AircraftRepository repository;
 	private final AuditLog auditLog;
@@ -149,25 +163,92 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.MANUFACTURER_CREATE, targetType = MANUFACTURER_TARGET)
 	@Transactional
-	public AircraftManufacturer saveManufacturer(AircraftManufacturer manufacturer, ActorContext actor) {
+	public AircraftManufacturer createManufacturer(AircraftManufacturer manufacturer, ActorContext actor) {
 		actor.require(Capability.AIRCRAFT_WRITE);
-		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> this.repository.saveManufacturer(manufacturer));
+		requireAddressable(manufacturer.name());
+		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> {
+			AircraftManufacturer saved = this.repository.insertManufacturer(manufacturer);
+			record(actor, AuditAction.MANUFACTURER_CREATE, MANUFACTURER_TARGET, saved.name(), Map.of(),
+					Map.of("name", saved.name()));
+			return saved;
+		});
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public AircraftManufacturer manufacturer(String name, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_READ);
+		return requiredManufacturer(name);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public RepositoryPage<AircraftManufacturer> manufacturers(RepositoryPageRequest page, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_READ);
+		return this.repository.findManufacturers(page);
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_MODEL_CREATE, targetType = MODEL_TARGET)
 	@Transactional
-	public AircraftModel saveModel(AircraftModel model, ActorContext actor) {
+	public AircraftModel createModel(AircraftModel model, ActorContext actor) {
 		actor.require(Capability.AIRCRAFT_WRITE);
-		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> this.repository.saveModel(model));
+		requireAddressable(model.key().modelName());
+		requireIcaoTypeCode(model.icaoTypeCode());
+		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> {
+			requiredManufacturer(model.key().manufacturerName());
+			requireCategory(model.aircraftCategoryCode());
+			AircraftModel saved = this.repository.insertModel(model);
+			record(actor, AuditAction.AIRCRAFT_MODEL_CREATE, MODEL_TARGET, targetId(saved.key()), Map.of(),
+					auditValues(saved));
+			return saved;
+		});
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_MODEL_UPDATE, targetType = MODEL_TARGET)
+	@Transactional
+	public AircraftModel updateModel(AircraftModel model, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_WRITE);
+		requireIcaoTypeCode(model.icaoTypeCode());
+		return changeModel(model.key(), AuditAction.AIRCRAFT_MODEL_UPDATE, actor, previous -> {
+			requireCategory(model.aircraftCategoryCode());
+			return new AircraftModel(previous.key(), model.aircraftCategoryCode(), model.icaoTypeCode(),
+					previous.active(), null);
+		});
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public RepositoryPage<AircraftModel> models(AircraftModelFilter filter, RepositoryPageRequest page,
+			ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_READ);
+		return this.repository.findModels(filter, page);
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_MODEL_DEACTIVATE, targetType = MODEL_TARGET)
+	@Transactional
+	public AircraftModel deactivateModel(AircraftModelKey key, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_WRITE);
+		return changeModel(key, AuditAction.AIRCRAFT_MODEL_DEACTIVATE, actor, previous -> withActive(previous, false));
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.AIRCRAFT_MODEL_ACTIVATE, targetType = MODEL_TARGET)
+	@Transactional
+	public AircraftModel activateModel(AircraftModelKey key, ActorContext actor) {
+		actor.require(Capability.AIRCRAFT_WRITE);
+		return changeModel(key, AuditAction.AIRCRAFT_MODEL_ACTIVATE, actor, previous -> withActive(previous, true));
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public AircraftModel model(AircraftModelKey key, ActorContext actor) {
 		actor.require(Capability.AIRCRAFT_READ);
-		return this.repository.findModel(key).orElseThrow(
-				() -> new DomainNotFoundException("AIRCRAFT_MODEL_NOT_FOUND", "The aircraft model was not found."));
+		return this.repository.findModel(key).orElseThrow(DefaultAircraftService::modelNotFound);
 	}
 
 	@Override
@@ -226,8 +307,63 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 		});
 	}
 
+	private AircraftModel changeModel(AircraftModelKey key, AuditAction action, ActorContext actor,
+			UnaryOperator<AircraftModel> change) {
+		return DomainFailures.translate("AIRCRAFT_CONFLICT", () -> {
+			AircraftModel previous = this.repository.lockModel(key).orElseThrow(DefaultAircraftService::modelNotFound);
+			AircraftModel saved = this.repository.updateModel(change.apply(previous));
+			record(actor, action, MODEL_TARGET, targetId(saved.key()), auditValues(previous), auditValues(saved));
+			return saved;
+		});
+	}
+
+	private AircraftManufacturer requiredManufacturer(String name) {
+		return this.repository.findManufacturer(name)
+				.orElseThrow(() -> new DomainNotFoundException("AIRCRAFT_MANUFACTURER_NOT_FOUND",
+						"The aircraft manufacturer was not found.", Map.of("name", NaturalKey.name(name))));
+	}
+
+	private void requireCategory(String code) {
+		if (this.repository.findCategory(code).isEmpty()) {
+			throw categoryNotFound(code);
+		}
+	}
+
+	private static void requireAddressable(String name) {
+		if (UNADDRESSABLE_NAME.matcher(name).find()) {
+			throw new DomainValidationException("AIRCRAFT_NAME_INVALID",
+					"A manufacturer or model name cannot contain \"/\", \";\", \"%\" or a backslash.");
+		}
+	}
+
+	private static void requireIcaoTypeCode(String code) {
+		if (code != null && !ICAO_TYPE_CODE.matcher(code).matches()) {
+			throw new DomainValidationException("ICAO_TYPE_CODE_INVALID",
+					"An ICAO type code is 2 to 4 letters or digits.");
+		}
+	}
+
+	// Names cannot contain "/", so it separates the two without ambiguity. Two
+	// 120-character names overrun the limit and are cut.
+	private static String targetId(AircraftModelKey key) {
+		String id = key.manufacturerName() + "/" + key.modelName();
+		if (id.codePointCount(0, id.length()) <= TARGET_ID_LIMIT) {
+			return id;
+		}
+		return id.substring(0, id.offsetByCodePoints(0, TARGET_ID_LIMIT)).strip();
+	}
+
+	private static AircraftModel withActive(AircraftModel model, boolean active) {
+		return new AircraftModel(model.key(), model.aircraftCategoryCode(), model.icaoTypeCode(), active,
+				model.audit());
+	}
+
 	private static AircraftOperationType withActive(AircraftOperationType type, boolean active) {
 		return new AircraftOperationType(type.code(), type.name(), type.description(), active, type.audit());
+	}
+
+	private static DomainNotFoundException modelNotFound() {
+		return new DomainNotFoundException("AIRCRAFT_MODEL_NOT_FOUND", "The aircraft model was not found.");
 	}
 
 	private static DomainNotFoundException categoryNotFound(String code) {
@@ -271,6 +407,16 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 		values.put("name", type.name());
 		values.put("description", type.description());
 		values.put("active", Boolean.toString(type.active()));
+		return values;
+	}
+
+	private static Map<String, String> auditValues(AircraftModel model) {
+		Map<String, String> values = new LinkedHashMap<>();
+		values.put("manufacturerName", model.key().manufacturerName());
+		values.put("modelName", model.key().modelName());
+		values.put("aircraftCategoryCode", model.aircraftCategoryCode());
+		values.put("icaoTypeCode", model.icaoTypeCode());
+		values.put("active", Boolean.toString(model.active()));
 		return values;
 	}
 

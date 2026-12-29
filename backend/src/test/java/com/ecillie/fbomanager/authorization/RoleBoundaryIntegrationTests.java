@@ -144,8 +144,8 @@ class RoleBoundaryIntegrationTests {
 	void aDispatcherSavesAircraftRecordsAndAViewerDoesNot() {
 		AircraftManufacturer manufacturer = new AircraftManufacturer(unique("Maker"), null);
 
-		assertRefused(() -> this.aircraft.saveManufacturer(manufacturer, actor("VIEWER")));
-		assertThat(this.aircraft.saveManufacturer(manufacturer, actor("DISPATCHER")).name())
+		assertRefused(() -> this.aircraft.createManufacturer(manufacturer, actor("VIEWER")));
+		assertThat(this.aircraft.createManufacturer(manufacturer, actor("DISPATCHER")).name())
 				.isEqualTo(manufacturer.name());
 	}
 

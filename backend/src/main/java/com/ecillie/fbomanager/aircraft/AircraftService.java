@@ -5,6 +5,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
@@ -43,11 +44,35 @@ public interface AircraftService {
 
 	AircraftOperationType activateOperationType(String code, ActorContext actor);
 
-	AircraftManufacturer saveManufacturer(AircraftManufacturer manufacturer, ActorContext actor);
+	/**
+	 * Creating a name that already exists, in any letter case, is a conflict. A
+	 * name cannot contain "/", ";", "%" or a backslash and never changes.
+	 */
+	AircraftManufacturer createManufacturer(AircraftManufacturer manufacturer, ActorContext actor);
 
-	AircraftModel saveModel(AircraftModel model, ActorContext actor);
+	AircraftManufacturer manufacturer(String name, ActorContext actor);
+
+	RepositoryPage<AircraftManufacturer> manufacturers(RepositoryPageRequest page, ActorContext actor);
+
+	/**
+	 * Creating a key that already exists is a conflict. A model name cannot contain
+	 * "/", ";", "%" or a backslash.
+	 */
+	AircraftModel createModel(AircraftModel model, ActorContext actor);
+
+	/**
+	 * Replaces the category and ICAO type code of the model with this key. The
+	 * stored active state is kept; only deactivation and activation change it.
+	 */
+	AircraftModel updateModel(AircraftModel model, ActorContext actor);
 
 	AircraftModel model(AircraftModelKey key, ActorContext actor);
+
+	RepositoryPage<AircraftModel> models(AircraftModelFilter filter, RepositoryPageRequest page, ActorContext actor);
+
+	AircraftModel deactivateModel(AircraftModelKey key, ActorContext actor);
+
+	AircraftModel activateModel(AircraftModelKey key, ActorContext actor);
 
 	List<AircraftModel> modelsByCategory(String categoryCode, ActorContext actor);
 

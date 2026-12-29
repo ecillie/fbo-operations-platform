@@ -5,6 +5,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
@@ -46,7 +47,22 @@ public interface AircraftRepository {
 
 	AircraftModel saveModel(AircraftModel model);
 
+	AircraftManufacturer insertManufacturer(AircraftManufacturer manufacturer);
+
+	Optional<AircraftManufacturer> findManufacturer(String name);
+
+	RepositoryPage<AircraftManufacturer> findManufacturers(RepositoryPageRequest page);
+
+	AircraftModel insertModel(AircraftModel model);
+
+	AircraftModel updateModel(AircraftModel model);
+
 	Optional<AircraftModel> findModel(AircraftModelKey key);
+
+	/** Locks a model before changing it. */
+	Optional<AircraftModel> lockModel(AircraftModelKey key);
+
+	RepositoryPage<AircraftModel> findModels(AircraftModelFilter filter, RepositoryPageRequest page);
 
 	List<AircraftModel> findModelsByCategory(String categoryCode);
 

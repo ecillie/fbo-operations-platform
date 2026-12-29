@@ -41,6 +41,10 @@ public final class AircraftModels {
 		}
 	}
 
+	/** A null {@code active} selects models in either state. */
+	public record AircraftModelFilter(Boolean active) {
+	}
+
 	public record AircraftModel(AircraftModelKey key, String aircraftCategoryCode, String icaoTypeCode, boolean active,
 			AuditMetadata audit) {
 		public AircraftModel {

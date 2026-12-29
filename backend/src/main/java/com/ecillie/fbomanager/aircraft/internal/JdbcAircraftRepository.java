@@ -5,6 +5,7 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
+import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelFilter;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModelKey;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
@@ -33,8 +34,12 @@ public class JdbcAircraftRepository implements AircraftRepository {
 	private static final String MODEL_COLUMNS = "manufacturer_name, model_name, aircraft_category_code, icao_type_code, is_active, created_at, updated_at";
 	private static final String CATEGORY_COLUMNS = "code, name, description, created_at, updated_at";
 	private static final String OPERATION_TYPE_COLUMNS = "code, name, description, is_active, created_at, updated_at";
+	private static final String MANUFACTURER_COLUMNS = "name, created_at, updated_at";
 	private static final Map<String, String> CATALOG_SORTS = Map.of("code", "code", "name", "name", "updatedAt",
 			"updated_at");
+	private static final Map<String, String> MANUFACTURER_SORTS = Map.of("name", "name", "updatedAt", "updated_at");
+	private static final Map<String, String> MODEL_SORTS = Map.of("manufacturerName", "manufacturer_name", "modelName",
+			"model_name", "updatedAt", "updated_at");
 	private static final Map<String, String> SORTS = Map.of("tailNumber", "a.tail_number", "manufacturerName",
 			"a.manufacturer_name", "modelName", "a.model_name", "updatedAt", "a.updated_at");
 	private final JdbcClient jdbc;
@@ -117,7 +122,8 @@ public class JdbcAircraftRepository implements AircraftRepository {
 
 	@Override
 	public RepositoryPage<AircraftCategory> findCategories(RepositoryPageRequest page) {
-		return catalogPage("aircraft_categories", CATEGORY_COLUMNS, null, page, JdbcAircraftRepository::category);
+		return catalogPage("aircraft_categories", CATEGORY_COLUMNS, CATALOG_SORTS, "code", null, page,
+				JdbcAircraftRepository::category);
 	}
 
 	@Override
@@ -163,13 +169,13 @@ public class JdbcAircraftRepository implements AircraftRepository {
 	@Override
 	public RepositoryPage<AircraftOperationType> findOperationTypes(AircraftOperationTypeFilter filter,
 			RepositoryPageRequest page) {
-		return catalogPage("aircraft_operation_types", OPERATION_TYPE_COLUMNS, filter.active(), page,
-				JdbcAircraftRepository::operationType);
+		return catalogPage("aircraft_operation_types", OPERATION_TYPE_COLUMNS, CATALOG_SORTS, "code", filter.active(),
+				page, JdbcAircraftRepository::operationType);
 	}
 
-	private <T> RepositoryPage<T> catalogPage(String table, String columns, Boolean active, RepositoryPageRequest page,
-			RowMapper<T> mapper) {
-		String order = CATALOG_SORTS.get(page.requireAllowedSort(CATALOG_SORTS.keySet()));
+	private <T> RepositoryPage<T> catalogPage(String table, String columns, Map<String, String> sorts, String key,
+			Boolean active, RepositoryPageRequest page, RowMapper<T> mapper) {
+		String order = sorts.get(page.requireAllowedSort(sorts.keySet()));
 		Map<String, Object> params = new LinkedHashMap<>();
 		String where = "";
 		if (active != null) {
@@ -180,7 +186,7 @@ public class JdbcAircraftRepository implements AircraftRepository {
 		params.put("limit", page.limit());
 		params.put("offset", page.offset());
 		String sql = "SELECT " + columns + " FROM " + table + where + " ORDER BY " + order + " " + page.direction()
-				+ ", code ASC LIMIT :limit OFFSET :offset";
+				+ ", " + key + " LIMIT :limit OFFSET :offset";
 		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(mapper).list(), page.offset(), page.limit(),
 				total);
 	}
@@ -213,12 +219,75 @@ public class JdbcAircraftRepository implements AircraftRepository {
 	}
 
 	@Override
+	public AircraftManufacturer insertManufacturer(AircraftManufacturer manufacturer) {
+		return this.failures.translate(() -> this.jdbc
+				.sql("INSERT INTO aircraft_manufacturers (name) VALUES (:name) RETURNING " + MANUFACTURER_COLUMNS)
+				.param("name", manufacturer.name()).query(JdbcAircraftRepository::manufacturer).single());
+	}
+
+	@Override
+	public Optional<AircraftManufacturer> findManufacturer(String name) {
+		return this.jdbc.sql("SELECT " + MANUFACTURER_COLUMNS + " FROM aircraft_manufacturers WHERE name = :name")
+				.param("name", NaturalKey.name(name)).query(JdbcAircraftRepository::manufacturer).optional();
+	}
+
+	@Override
+	public RepositoryPage<AircraftManufacturer> findManufacturers(RepositoryPageRequest page) {
+		return catalogPage("aircraft_manufacturers", MANUFACTURER_COLUMNS, MANUFACTURER_SORTS, "name", null, page,
+				JdbcAircraftRepository::manufacturer);
+	}
+
+	@Override
+	public AircraftModel insertModel(AircraftModel model) {
+		return writeModel(
+				"""
+						INSERT INTO aircraft_models (manufacturer_name, model_name, aircraft_category_code, icao_type_code, is_active)
+						VALUES (:manufacturer, :model, :category, :icao, :active)
+						""",
+				model);
+	}
+
+	@Override
+	public AircraftModel updateModel(AircraftModel model) {
+		return writeModel(
+				"""
+						UPDATE aircraft_models SET aircraft_category_code = :category, icao_type_code = :icao, is_active = :active
+						WHERE manufacturer_name = :manufacturer AND model_name = :model
+						""",
+				model);
+	}
+
+	private AircraftModel writeModel(String statement, AircraftModel model) {
+		return this.failures.translate(() -> this.jdbc.sql(statement + " RETURNING " + MODEL_COLUMNS)
+				.param("manufacturer", model.key().manufacturerName()).param("model", model.key().modelName())
+				.param("category", model.aircraftCategoryCode()).param("icao", model.icaoTypeCode())
+				.param("active", model.active()).query(JdbcAircraftRepository::aircraftModel).single());
+	}
+
+	@Override
 	public Optional<AircraftModel> findModel(AircraftModelKey key) {
+		return modelQuery(key, false);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Optional<AircraftModel> lockModel(AircraftModelKey key) {
+		return this.failures.translate(() -> modelQuery(key, true));
+	}
+
+	private Optional<AircraftModel> modelQuery(AircraftModelKey key, boolean lock) {
 		return this.jdbc
 				.sql("SELECT " + MODEL_COLUMNS
-						+ " FROM aircraft_models WHERE manufacturer_name = :manufacturer AND model_name = :model")
+						+ " FROM aircraft_models WHERE manufacturer_name = :manufacturer AND model_name = :model"
+						+ (lock ? " FOR UPDATE" : ""))
 				.param("manufacturer", key.manufacturerName()).param("model", key.modelName())
 				.query(JdbcAircraftRepository::aircraftModel).optional();
+	}
+
+	@Override
+	public RepositoryPage<AircraftModel> findModels(AircraftModelFilter filter, RepositoryPageRequest page) {
+		return catalogPage("aircraft_models", MODEL_COLUMNS, MODEL_SORTS, "manufacturer_name, model_name",
+				filter.active(), page, JdbcAircraftRepository::aircraftModel);
 	}
 
 	@Override
@@ -312,6 +381,10 @@ public class JdbcAircraftRepository implements AircraftRepository {
 	private static AircraftOperationType operationType(ResultSet row, int ignored) throws SQLException {
 		return new AircraftOperationType(row.getString("code"), row.getString("name"), row.getString("description"),
 				row.getBoolean("is_active"), JdbcRows.audit(row));
+	}
+
+	private static AircraftManufacturer manufacturer(ResultSet row, int ignored) throws SQLException {
+		return new AircraftManufacturer(row.getString("name"), JdbcRows.audit(row));
 	}
 
 	private static AircraftModel aircraftModel(ResultSet row, int ignored) throws SQLException {
