@@ -238,7 +238,7 @@ The script stops without changing anything when a port it needs is in use by som
 
 It needs:
 
-- the local app running: the backend, the sign-in service, and the frontend's `pnpm dev`, as in [Quick start](#quick-start) and the [backend guide](../backend/README.md#start-locally);
+- the local app running: the backend, Keycloak (the sign-in service), and the frontend's `pnpm dev`, as in [Quick start](#quick-start) and the [backend guide](../backend/README.md#start-locally);
 - the local test administrator, `fbo-test-user`, [created as the first administrator](../backend/README.md#create-the-first-administrator);
 - Chromium for Playwright, installed once with `pnpm exec playwright install chromium`.
 

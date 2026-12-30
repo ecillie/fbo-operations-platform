@@ -354,15 +354,18 @@ The browser does not automatically retry mutations. A user may explicitly retry 
 
 The header is required for operations that can create a duplicate operational or inventory effect:
 
-| Operation family | Requirement |
-| --- | --- |
-| Create an aircraft visit, service request, or task | Required |
-| Mark a visit inbound, arrive/depart/cancel it, or assign/reassign parking | Required |
-| Update an aircraft visit | Not used: the route takes no key, and the last save wins |
-| Dispatch/start/complete a task or transition a service request | Required |
-| Record a fuel receipt, tank-to-truck transfer, aircraft dispense, or adjustment | Required and retained with the ledger evidence |
-| Ordinary idempotent read | Not used |
-| Configuration update with an explicit target state | Optional unless its OpenAPI operation requires it |
+| Operation family | Requirement | In the contract today |
+| --- | --- | --- |
+| Create an aircraft visit | Required | Takes the key: `createAircraftVisit` |
+| Mark a visit inbound, arrive/depart/cancel it, or assign/reassign parking | Required | Takes the key: `markAircraftVisitInbound`, `arriveAircraftVisit`, `departAircraftVisit`, `cancelAircraftVisit`, `assignAircraftVisitParking` |
+| Update an aircraft visit | Not used: the route takes no key, and the last save wins | Takes no key |
+| Create a service request or task | Required | Planned |
+| Dispatch/start/complete a task or transition a service request | Required | Planned |
+| Record a fuel receipt, tank-to-truck transfer, aircraft dispense, or adjustment | Required and retained with the ledger evidence | Planned |
+| Ordinary idempotent read | Not used | Takes no key |
+| Configuration update with an explicit target state | Optional unless its OpenAPI operation requires it | Takes no key |
+
+The six visit operations named in the table are the only ones that take the key in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) today. The operations marked planned are not in the contract yet. They take the key when they are added.
 
 Keys are opaque values of 16 through 128 ASCII characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `:`, and `-`; UUIDv4 or UUIDv7 is the recommended client format. The server namespaces a key by API major version and OpenAPI operation ID, then fingerprints the validated canonical command including trusted actor context.
 
