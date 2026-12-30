@@ -165,11 +165,11 @@ class ClosedAreaArrivalIntegrationTests {
 	}
 
 	private void arrive(long visitId, String spotCode) {
-		this.visits.arrive(new ArriveVisit(visitId, spotCode, Instant.now()), this.writer, key());
+		this.visits.arrive(new ArriveVisit(visitId, spotCode, Instant.now(), null), this.writer, key());
 	}
 
 	private void move(long visitId, String spotCode) {
-		this.visits.assignParking(new AssignParking(visitId, spotCode), this.writer, key());
+		this.visits.assignParking(new AssignParking(visitId, spotCode, null), this.writer, key());
 	}
 
 	private static IdempotencyKey key() {

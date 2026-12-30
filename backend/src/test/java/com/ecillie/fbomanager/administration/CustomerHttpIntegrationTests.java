@@ -216,6 +216,21 @@ class CustomerHttpIntegrationTests {
 		assertThat(names("")).containsExactly("Kept");
 	}
 
+	// The first two are well formed: a malformed value changes nothing.
+	@ParameterizedTest
+	@ValueSource(strings = {"", "/999999", "?active=yes", "?active=true&active=false", "?q=a&q=b", "?q=%00", "/0",
+			"/01", "/abc", "/%20", "/9223372036854775808"})
+	void aReadWithoutTheCapabilityIsRefusedBeforeItsValuesAndRecordedOnce(String request) throws Exception {
+		HttpResponse<String> response = get(headersFor("VIEWER"), CUSTOMERS + request);
+
+		assertRefused(response, 403, "CAPABILITY_REQUIRED");
+		assertThat(this.jdbc.sql("""
+				SELECT action, outcome, reason, error_code FROM audit_events WHERE request_id = :request
+				""").param("request", response.headers().firstValue("X-Request-Id").orElseThrow()).query().listOfRows())
+				.containsExactly(Map.of("action", "CAPABILITY_CHECK", "outcome", "denied", "reason",
+						"Missing capability ADMINISTRATION_READ", "error_code", "CAPABILITY_REQUIRED"));
+	}
+
 	@Test
 	void aSessionAndTheCsrfTokenAreNeeded() throws Exception {
 		assertRefused(get(Map.of(), CUSTOMERS), 401, "AUTHENTICATION_REQUIRED");

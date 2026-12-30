@@ -26,6 +26,13 @@ public interface AdministrationService {
 	 */
 	AirportSettings saveAirportSettings(AirportSettings settings, String reason, ActorContext actor);
 
+	/**
+	 * Refuses an actor who may not read administration records. A caller that
+	 * parses request values asks this first, so that the refusal does not depend on
+	 * them.
+	 */
+	void requireAdministrationRead(ActorContext actor);
+
 	Customer customer(long customerId, ActorContext actor);
 
 	RepositoryPage<Customer> customers(CustomerFilter filter, RepositoryPageRequest page, ActorContext actor);

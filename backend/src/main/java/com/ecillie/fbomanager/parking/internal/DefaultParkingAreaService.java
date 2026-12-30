@@ -14,6 +14,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.NaturalKey;
+import com.ecillie.fbomanager.shared.StatedReason;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,10 +91,8 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 	@Transactional
 	public AreaNode deactivateArea(String areaCode, String reason, ActorContext actor) {
 		actor.require(Capability.PARKING_WRITE);
-		// An audit reason cannot be blank or padded.
-		String given = reason == null || reason.isBlank() ? null : reason.strip();
-		return change(NaturalKey.code(areaCode), AuditAction.PARKING_AREA_DEACTIVATE, given, actor,
-				previous -> withActive(previous, false));
+		return change(NaturalKey.code(areaCode), AuditAction.PARKING_AREA_DEACTIVATE, StatedReason.optional(reason),
+				actor, previous -> withActive(previous, false));
 	}
 
 	@Override

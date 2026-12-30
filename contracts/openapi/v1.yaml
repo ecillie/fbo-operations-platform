@@ -18,7 +18,10 @@ info:
     A request with an HTTP method the framework does not know, or a path its firewall rejects (for example one
     containing ";"), gets 400 with the framework's own body instead of the error envelope.
 
-    No operation here takes an Idempotency-Key.
+    An operation takes an Idempotency-Key only when it lists that header among its parameters. Sending the same
+    command with the same key again answers the status and data of the first time, with
+    Idempotency-Replayed: true, and changes nothing. A key is kept for at least 24 hours. A command that was
+    refused is not kept, so the key may be sent again.
 servers:
   - url: /
 security:
@@ -34,6 +37,8 @@ tags:
     description: Aircraft categories, operation types, manufacturers and models.
   - name: Parking
     description: Parking areas and spots.
+  - name: Visits
+    description: Aircraft visits.
   - name: Contract
     description: This document, as served by the backend.
 
@@ -5017,6 +5022,1181 @@ paths:
         '503':
           $ref: '#/components/responses/WriteUnavailable'
 
+  /api/v1/aircraft-visits:
+    get:
+      operationId: listAircraftVisits
+      tags: [Visits]
+      summary: List the aircraft visits
+      description: >-
+        Needs the VISITS_READ capability. No CSRF token is needed. The filters combine. The default order is
+        estimatedArrivalAt,asc; visits that compare equal are listed by ascending visitId. status orders by the
+        lifecycle: EXPECTED, INBOUND, ON_RAMP, DEPARTED, CANCELLED. A date window is a range of days at the
+        airport, in the airport time zone that the backend is configured with, and includes both of its dates.
+        Either date of a window may be sent alone. The arrival window goes by the actual arrival, or the estimated
+        arrival when there is no actual one; the departure window does the same with the departure times. A visit
+        with neither time is outside every window of that kind.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by visitId,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - estimatedArrivalAt,asc
+                - estimatedArrivalAt,desc
+                - estimatedDepartureAt,asc
+                - estimatedDepartureAt,desc
+                - tailNumber,asc
+                - tailNumber,desc
+                - status,asc
+                - status,desc
+                - updatedAt,asc
+                - updatedAt,desc
+                - visitId,asc
+                - visitId,desc
+          style: form
+          explode: true
+        - name: status
+          in: query
+          description: Lists only visits in one of these statuses. Repeat the parameter for more than one.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              $ref: '#/components/schemas/VisitStatus'
+          style: form
+          explode: true
+        - name: tailNumber
+          in: query
+          description: Lists only the visits of this aircraft. The letter case is ignored.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z0-9][A-Za-z0-9-]{1,11}\s*$'
+        - name: parkingSpotCode
+          in: query
+          description: >-
+            Lists only the visits that hold this spot. The letter case is ignored. A code no spot has gives an
+            empty page. A departed visit keeps the last spot it held, so departed visits are listed too unless
+            status narrows the list.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+        - name: parkingAreaCode
+          in: query
+          description: >-
+            Lists only the visits whose spot is in this area or an area beneath it. The letter case is ignored. A
+            code no area has gives an empty page. A departed visit keeps the last spot it held, so departed visits
+            are listed too unless status narrows the list.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+        - name: arrivalDateFrom
+          in: query
+          description: The first airport date of the arrival window. It may not be after arrivalDateTo.
+          schema:
+            type: string
+            format: date
+        - name: arrivalDateTo
+          in: query
+          description: The last airport date of the arrival window.
+          schema:
+            type: string
+            format: date
+        - name: departureDateFrom
+          in: query
+          description: The first airport date of the departure window. It may not be after departureDateTo.
+          schema:
+            type: string
+            format: date
+        - name: departureDateTo
+          in: query
+          description: The last airport date of the departure window.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of visits.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitCollectionResponse'
+              example:
+                data:
+                  - visitId: '1842'
+                    tailNumber: N172SP
+                    status: ON_RAMP
+                    parkingSpotCode: A1
+                    estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                    actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                    estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                    actualDepartureAt: null
+                    notes: null
+                    createdAt: '2026-08-08T10:03:27.125Z'
+                    updatedAt: '2026-08-09T14:07:11.441Z'
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['estimatedArrivalAt,asc', 'visitId,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, a bad page, size or filter value, a date that
+            is not YYYY-MM-DD, or a date window whose first date is after its last.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitReadDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    post:
+      operationId: createAircraftVisit
+      tags: [Visits]
+      summary: Create an aircraft visit
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. The visit is created as EXPECTED, without a spot. An
+        aircraft has at most one active visit, one that is not DEPARTED or CANCELLED.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AircraftVisitCreateRequest'
+            example:
+              tailNumber: N172SP
+              estimatedArrivalAt: '2026-08-09T14:15:00Z'
+              estimatedDepartureAt: '2026-08-10T16:00:00Z'
+              notes: null
+      responses:
+        '201':
+          description: The created visit.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Location:
+              description: The path of the created record.
+              schema:
+                type: string
+                format: uri-reference
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: EXPECTED
+                  parkingSpotCode: null
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: null
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: null
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-08T10:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-08T10:03:27.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitWriteDenied'
+        '404':
+          description: >-
+            AIRCRAFT_NOT_FOUND. No aircraft has the tailNumber. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            AIRCRAFT_ALREADY_ACTIVE when the aircraft has an active visit; VISIT_CONFLICT on another conflict with
+            what is stored; nothing is saved.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            VISIT_TIME_ORDER_INVALID when the estimated arrival is not before the estimated departure.
+            AIRCRAFT_INACTIVE when the aircraft is not active. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}:
+    get:
+      operationId: getAircraftVisit
+      tags: [Visits]
+      summary: Read one aircraft visit
+      description: >-
+        Needs the VISITS_READ capability. No CSRF token is needed. The answer holds the visit, its aircraft, the
+        spot it holds, and its service requests and tasks, each by ascending ID.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The visit.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitDetailResponse'
+              example:
+                data:
+                  visit:
+                    visitId: '1842'
+                    tailNumber: N172SP
+                    status: ON_RAMP
+                    parkingSpotCode: A1
+                    estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                    actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                    estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                    actualDepartureAt: null
+                    notes: null
+                    createdAt: '2026-08-08T10:03:27.125Z'
+                    updatedAt: '2026-08-09T14:07:11.441Z'
+                  aircraft:
+                    manufacturerName: Cessna
+                    modelName: 172 Skyhawk
+                    categoryCode: PISTON
+                    operationTypeCode: GENERAL_AVIATION
+                    fuelTypeCode: AVGAS_100LL
+                  parking:
+                    spotCode: A1
+                    spotName: Stand 1
+                    areaCode: APRON-1
+                  serviceRequests:
+                    - serviceRequestId: '311'
+                      serviceTypeCode: FUEL
+                      status: REQUESTED
+                      fuelTypeCode: AVGAS_100LL
+                      requestedQuantity: '40.000'
+                      quantityUnit: US_GALLON
+                  tasks:
+                    - taskId: '907'
+                      title: Chock the aircraft
+                      status: PENDING
+                      assignedWorkerId: null
+                      serviceVehicleIdentifier: null
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitReadDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    put:
+      operationId: updateAircraftVisit
+      tags: [Visits]
+      summary: Replace the estimated times and notes of an aircraft visit
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Replaces the estimated arrival, the estimated departure and the notes of a visit that is not DEPARTED or
+        CANCELLED, and keeps everything else, so a body holding another property is refused. Saves are not
+        versioned, so the last write wins. A body that changes nothing answers the visit as it is.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AircraftVisitUpdateRequest'
+            example:
+              estimatedArrivalAt: '2026-08-09T14:15:00Z'
+              estimatedDepartureAt: '2026-08-10T16:00:00Z'
+              notes: null
+      responses:
+        '200':
+          description: The saved visit.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: EXPECTED
+                  parkingSpotCode: null
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: null
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: null
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-08T10:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-08T10:03:27.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitWriteDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is DEPARTED or CANCELLED.
+            VISIT_CONFLICT on another conflict with what is stored.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            VISIT_TIME_ORDER_INVALID when the estimated arrival is not before the estimated departure. Nothing was
+            saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}/inbound:
+    post:
+      operationId: markAircraftVisitInbound
+      tags: [Visits]
+      summary: Mark an aircraft visit as inbound
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a visit from EXPECTED to INBOUND. There is no request body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The visit, now INBOUND.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: INBOUND
+                  parkingSpotCode: null
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: null
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: null
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-09T13:40:02.511Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T13:40:02.514Z'
+        '400':
+          description: >-
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitWriteDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not EXPECTED.
+            VISIT_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}/arrival:
+    post:
+      operationId: arriveAircraftVisit
+      tags: [Visits]
+      summary: Record the arrival of an aircraft visit
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a visit from INBOUND to ON_RAMP, saves the actual arrival and parks the aircraft at the spot.
+        Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE
+        capability and an overrideReason, which is kept in an audit record. A spot is free when it is in
+        service, not occupied and in an open area. A reason that was not needed is accepted and not kept.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AircraftVisitArrivalRequest'
+            example:
+              actualArrivalAt: '2026-08-09T14:07:11.432Z'
+              parkingSpotCode: A1
+      responses:
+        '200':
+          description: The visit, now ON_RAMP at the spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: ON_RAMP
+                  parkingSpotCode: A1
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: null
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-09T14:08:03.270Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:08:03.274Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when actualArrivalAt or parkingSpotCode is missing or
+            unacceptable, or overrideReason is longer than 500 characters.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitPlacementDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND when no visit has this ID. PARKING_SPOT_NOT_FOUND when no spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not INBOUND.
+            PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when another aircraft holds the
+            spot.
+            VISIT_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            PARKING_SPOT_OUT_OF_SERVICE when the spot is out of service. PARKING_AREA_CLOSED when it is in a
+            closed area.
+            PARKING_OVERRIDE_REASON_REQUIRED when the placement passes over a preferred spot and overrideReason is
+            missing or blank.
+            ACTUAL_TIME_IN_FUTURE when the arrival is more than five minutes in the future.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}/parking:
+    post:
+      operationId: assignAircraftVisitParking
+      tags: [Visits]
+      summary: Change the parking spot of an aircraft visit
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves the aircraft of an ON_RAMP visit to another spot. Naming the spot it already holds changes
+        nothing.
+        Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE
+        capability and an overrideReason, which is kept in an audit record. Moving an aircraft off a
+        preferred spot to one that is not preferred is an override too. A reason that was not needed is
+        accepted and not kept.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AircraftVisitParkingRequest'
+            example:
+              parkingSpotCode: B2
+              overrideReason: Fuel truck access
+      responses:
+        '200':
+          description: The visit, ON_RAMP at the spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: ON_RAMP
+                  parkingSpotCode: B2
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: null
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-09T18:21:40.602Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T18:21:40.606Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when parkingSpotCode is missing or unacceptable, or
+            overrideReason is longer than 500 characters.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitPlacementDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND when no visit has this ID. PARKING_SPOT_NOT_FOUND when no spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not ON_RAMP.
+            PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when another aircraft holds the
+            spot.
+            VISIT_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            PARKING_SPOT_OUT_OF_SERVICE when the spot is out of service. PARKING_AREA_CLOSED when it is in a
+            closed area.
+            PARKING_OVERRIDE_REASON_REQUIRED when the placement passes over a preferred spot and overrideReason is
+            missing or blank.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}/departure:
+    post:
+      operationId: departAircraftVisit
+      tags: [Visits]
+      summary: Record the departure of an aircraft visit
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a visit from ON_RAMP to DEPARTED and saves the actual departure.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AircraftVisitDepartureRequest'
+            example:
+              actualDepartureAt: '2026-08-10T15:52:00Z'
+      responses:
+        '200':
+          description: The visit, now DEPARTED.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: DEPARTED
+                  parkingSpotCode: A1
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: '2026-08-10T15:52:00Z'
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-10T15:53:04.118Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-10T15:53:04.121Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when actualDepartureAt is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitWriteDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not ON_RAMP.
+            VISIT_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            VISIT_TIME_ORDER_INVALID when the departure is before the arrival.
+            ACTUAL_TIME_IN_FUTURE when the departure is more than five minutes in the future. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}/cancellation:
+    post:
+      operationId: cancelAircraftVisit
+      tags: [Visits]
+      summary: Cancel an aircraft visit
+      description: >-
+        Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a visit from EXPECTED or INBOUND to CANCELLED. The body is optional, as is its reason, which is
+        kept in the audit record.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AircraftVisitCancellationRequest'
+            example:
+              reason: Trip called off
+      responses:
+        '200':
+          description: The visit, now CANCELLED.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitResponse'
+              example:
+                data:
+                  visitId: '1842'
+                  tailNumber: N172SP
+                  status: CANCELLED
+                  parkingSpotCode: null
+                  estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                  actualArrivalAt: null
+                  estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                  actualDepartureAt: null
+                  notes: null
+                  createdAt: '2026-08-08T10:03:27.125Z'
+                  updatedAt: '2026-08-09T09:12:44.301Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T09:12:44.305Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is longer than 500 characters.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitWriteDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not EXPECTED or INBOUND.
+            VISIT_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
   /api/v1/session:
     get:
       operationId: getSession
@@ -5283,11 +6463,26 @@ components:
       schema:
         type: string
 
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A new value for each new command, and the same one when the same command is sent again.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9._:-]{16,128}$'
+
   headers:
     RequestId:
       description: The request ID, as in the body's requestId.
       schema:
         type: string
+    IdempotencyReplayed:
+      description: >-
+        true, only when this answers a command that was already carried out under this Idempotency-Key.
+      schema:
+        type: string
+        enum: ['true']
     RotatedSession:
       description: A new __Host-fbo_session cookie, only when the session value was rotated.
       schema:
@@ -5405,6 +6600,50 @@ components:
     AdministrationWriteDenied:
       description: >-
         CAPABILITY_REQUIRED, with details.capability, when the worker lacks ADMINISTRATION_WRITE.
+        CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
+        not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
+        without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    VisitReadDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_READ.
+        CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    VisitWriteDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_WRITE.
+        CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
+        not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
+        without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    VisitPlacementDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_WRITE, or lacks
+        DISPATCH_OVERRIDE and the placement passes over a preferred spot.
         CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
         not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
         without a session.
@@ -5560,7 +6799,10 @@ components:
         reason:
           type: string
           pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
-          description: Why the settings change, 1 to 500 characters. Kept in the audit record.
+          description: >-
+            Why the settings change, 1 to 500 characters. Kept in the audit record.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
     AirportSettingsResponse:
       type: object
       additionalProperties: false
@@ -6232,7 +7474,10 @@ components:
           type: string
           pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
           nullable: true
-          description: Why the area closes, 1 to 500 characters without surrounding whitespace.
+          description: >-
+            Why the area closes, 1 to 500 characters without surrounding whitespace.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
     ParkingSpot:
       type: object
       additionalProperties: false
@@ -6358,7 +7603,10 @@ components:
           type: string
           pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
           nullable: true
-          description: Why the spot closes, 1 to 500 characters without surrounding whitespace.
+          description: >-
+            Why the spot closes, 1 to 500 characters without surrounding whitespace.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
     ParkingPreferenceRank:
       type: integer
       minimum: 1
@@ -6445,6 +7693,286 @@ components:
             $ref: '#/components/schemas/ParkingSpotPreference'
         meta:
           $ref: '#/components/schemas/ResponseMeta'
+    VisitStatus:
+      type: string
+      enum: [EXPECTED, INBOUND, ON_RAMP, DEPARTED, CANCELLED]
+    AircraftVisit:
+      type: object
+      additionalProperties: false
+      required: [visitId, tailNumber, status, parkingSpotCode, estimatedArrivalAt, actualArrivalAt,
+        estimatedDepartureAt, actualDepartureAt, notes, createdAt, updatedAt]
+      properties:
+        visitId:
+          $ref: '#/components/schemas/GeneratedId'
+        tailNumber:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{1,11}$'
+        status:
+          $ref: '#/components/schemas/VisitStatus'
+        parkingSpotCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+          nullable: true
+          description: >-
+            Always present; null when the visit holds no spot. A departed visit keeps the last spot it held, which
+            another aircraft may hold by then.
+        estimatedArrivalAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null when not known. UTC.
+        actualArrivalAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null until the aircraft arrives. UTC.
+        estimatedDepartureAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null when not known. UTC.
+        actualDepartureAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null until the aircraft departs. UTC.
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    AircraftVisitResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AircraftVisit'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    AircraftVisitCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [tailNumber, estimatedArrivalAt, estimatedDepartureAt, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        tailNumber:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9-]{1,11}\s*$'
+          description: The tail number of an active aircraft, in any letter case.
+        estimatedArrivalAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        estimatedDepartureAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+    AircraftVisitUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [estimatedArrivalAt, estimatedDepartureAt, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        estimatedArrivalAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        estimatedDepartureAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+    AircraftVisitArrivalRequest:
+      type: object
+      additionalProperties: false
+      required: [actualArrivalAt, parkingSpotCode]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        actualArrivalAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        parkingSpotCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+          description: The code of the spot, in any letter case.
+        overrideReason:
+          type: string
+          pattern: '^\s*(([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,498}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*)?$'
+          nullable: true
+          description: >-
+            Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
+    AircraftVisitParkingRequest:
+      type: object
+      additionalProperties: false
+      required: [parkingSpotCode]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        parkingSpotCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+          description: The code of the spot, in any letter case.
+        overrideReason:
+          type: string
+          pattern: '^\s*(([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,498}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*)?$'
+          nullable: true
+          description: >-
+            Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
+    AircraftVisitDepartureRequest:
+      type: object
+      additionalProperties: false
+      required: [actualDepartureAt]
+      description: Surrounding whitespace is ignored in every value.
+      properties:
+        actualDepartureAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    AircraftVisitCancellationRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        reason:
+          type: string
+          pattern: '^\s*(([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,498}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*)?$'
+          nullable: true
+          description: >-
+            Why the visit is cancelled, at most 500 characters. A blank one is the same as none.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
+    AircraftVisitCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AircraftVisit'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    AircraftVisitDetail:
+      type: object
+      additionalProperties: false
+      required: [visit, aircraft, parking, serviceRequests, tasks]
+      properties:
+        visit:
+          $ref: '#/components/schemas/AircraftVisit'
+        aircraft:
+          type: object
+          additionalProperties: false
+          required: [manufacturerName, modelName, categoryCode, operationTypeCode, fuelTypeCode]
+          properties:
+            manufacturerName:
+              type: string
+              minLength: 1
+              maxLength: 120
+            modelName:
+              type: string
+              minLength: 1
+              maxLength: 120
+            categoryCode:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+            operationTypeCode:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+            fuelTypeCode:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        parking:
+          type: object
+          additionalProperties: false
+          required: [spotCode, spotName, areaCode]
+          nullable: true
+          description: >-
+            Always present; null when the visit holds no spot. A departed visit keeps the last spot it held, which
+            another aircraft may hold by then.
+          properties:
+            spotCode:
+              type: string
+              pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+            spotName:
+              type: string
+              minLength: 1
+              maxLength: 120
+            areaCode:
+              type: string
+              pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        serviceRequests:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [serviceRequestId, serviceTypeCode, status, fuelTypeCode, requestedQuantity, quantityUnit]
+            properties:
+              serviceRequestId:
+                $ref: '#/components/schemas/GeneratedId'
+              serviceTypeCode:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+              status:
+                type: string
+                enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+              fuelTypeCode:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+                nullable: true
+                description: Always present; null when there is none.
+              requestedQuantity:
+                type: string
+                pattern: '^[0-9]{1,11}\.[0-9]{3}$'
+                nullable: true
+                description: Always present; null when there is none. A decimal with three fractional digits.
+              quantityUnit:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+                nullable: true
+                description: Always present; null when there is none.
+        tasks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [taskId, title, status, assignedWorkerId, serviceVehicleIdentifier]
+            properties:
+              taskId:
+                $ref: '#/components/schemas/GeneratedId'
+              title:
+                type: string
+                minLength: 1
+                maxLength: 200
+              status:
+                type: string
+                enum: [PENDING, IN_PROGRESS, COMPLETED, CANCELLED]
+              assignedWorkerId:
+                type: string
+                pattern: '^[1-9][0-9]{0,18}$'
+                nullable: true
+                description: Always present; null while nobody is assigned.
+              serviceVehicleIdentifier:
+                type: string
+                pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+                nullable: true
+                description: Always present; null when no vehicle is assigned.
+    AircraftVisitDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AircraftVisitDetail'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
     Session:
       type: object
       additionalProperties: false
@@ -6461,7 +7989,7 @@ components:
           type: array
           description: >-
             The capabilities of the worker's current role, in the order of the Capability enum. SECURITY_WRITE,
-            FUEL_ADJUST and TASKS_EXECUTE are enforced by the server and never listed.
+            FUEL_ADJUST, TASKS_EXECUTE and DISPATCH_OVERRIDE are enforced by the server and never listed.
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Capability'

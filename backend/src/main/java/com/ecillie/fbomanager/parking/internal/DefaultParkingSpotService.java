@@ -17,6 +17,7 @@ import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.shared.StatedReason;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -113,8 +114,7 @@ public class DefaultParkingSpotService implements ParkingSpotService {
 	@Transactional
 	public SpotView takeOutOfService(String spotCode, String reason, ActorContext actor) {
 		actor.require(Capability.PARKING_WRITE);
-		// An audit reason cannot be blank or padded.
-		String statedReason = reason == null || reason.isBlank() ? null : reason.strip();
+		String statedReason = StatedReason.optional(reason);
 		return changeStatus(spotCode, AuditAction.PARKING_SPOT_TAKE_OUT_OF_SERVICE, statedReason, actor, previous -> {
 			// The spot is already locked, so this sees every arrival that beat the lock.
 			requireUnoccupied(previous.spotCode());

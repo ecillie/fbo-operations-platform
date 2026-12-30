@@ -1,6 +1,5 @@
 package com.ecillie.fbomanager.parking.internal;
 
-import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
 import static com.ecillie.fbomanager.web.RequestText.pathCode;
 
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingAreaPreference;
@@ -59,7 +58,7 @@ class ParkingPreferenceController {
 	@GetMapping(AREA_PREFERENCES)
 	ApiResponse<List<AreaPreferenceResponse>> areaPreferences(@PathVariable String areaCode, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(this.preferences.areaPreferences(areaCode(areaCode), actor).stream()
+		return ApiResponse.of(this.preferences.areaPreferences(areaCode(areaCode), actor).stream()
 				.map(AreaPreferenceResponse::of).toList(), this.clock, response);
 	}
 
@@ -70,8 +69,8 @@ class ParkingPreferenceController {
 			HttpServletResponse response) {
 		ParkingAreaPreference preference = new ParkingAreaPreference(areaCode(areaCode), categoryCode(categoryCode),
 				request.rank().shortValueExact(), null);
-		return envelope(AreaPreferenceResponse.of(this.preferences.saveAreaPreference(preference, actor)), this.clock,
-				response);
+		return ApiResponse.of(AreaPreferenceResponse.of(this.preferences.saveAreaPreference(preference, actor)),
+				this.clock, response);
 	}
 
 	@DeleteMapping(AREA_PREFERENCES + "/{categoryCode}")
@@ -84,7 +83,7 @@ class ParkingPreferenceController {
 	@GetMapping(SPOT_PREFERENCES)
 	ApiResponse<List<SpotPreferenceResponse>> spotPreferences(@PathVariable String spotCode, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(this.preferences.spotPreferences(spotCode(spotCode), actor).stream()
+		return ApiResponse.of(this.preferences.spotPreferences(spotCode(spotCode), actor).stream()
 				.map(SpotPreferenceResponse::of).toList(), this.clock, response);
 	}
 
@@ -94,8 +93,8 @@ class ParkingPreferenceController {
 			HttpServletResponse response) {
 		ParkingSpotPreference preference = new ParkingSpotPreference(spotCode(spotCode), categoryCode(categoryCode),
 				request.rank().shortValueExact(), null);
-		return envelope(SpotPreferenceResponse.of(this.preferences.saveSpotPreference(preference, actor)), this.clock,
-				response);
+		return ApiResponse.of(SpotPreferenceResponse.of(this.preferences.saveSpotPreference(preference, actor)),
+				this.clock, response);
 	}
 
 	@DeleteMapping(SPOT_PREFERENCES + "/{categoryCode}")

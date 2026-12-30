@@ -3,7 +3,6 @@ package com.ecillie.fbomanager.identity.internal;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
@@ -23,7 +22,7 @@ class SessionController {
 
 	// The v1 contract closes its capability list, so these stay server-side.
 	private static final Set<Capability> UNPUBLISHED = EnumSet.of(Capability.SECURITY_WRITE, Capability.FUEL_ADJUST,
-			Capability.TASKS_EXECUTE);
+			Capability.TASKS_EXECUTE, Capability.DISPATCH_OVERRIDE);
 
 	private final Clock clock;
 
@@ -34,9 +33,9 @@ class SessionController {
 	@GetMapping
 	ApiResponse<SessionResponse> session(ActorContext actor, HttpServletResponse response) {
 		SignedInSession session = SignedInSession.current();
-		return new ApiResponse<>(new SessionResponse(Long.toString(actor.workerId()), session.roleName(),
+		return ApiResponse.of(new SessionResponse(Long.toString(actor.workerId()), session.roleName(),
 				actor.capabilities().stream().filter(capability -> !UNPUBLISHED.contains(capability)).sorted().toList(),
-				session.csrfToken()), ApiMeta.of(this.clock, response));
+				session.csrfToken()), this.clock, response);
 	}
 
 	record SessionResponse(String workerId, String role, List<Capability> capabilities, String csrfToken) {

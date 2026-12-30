@@ -55,7 +55,7 @@ GET /api/v1/aircraft-visits?page=0&size=50&status=INBOUND&sort=estimatedArrivalA
 - `size` defaults to `25`, must be between `1` and `100`, and is never silently raised above `100`.
 - `sort` is repeatable and has the form `<documentedField>,asc|desc`. Each endpoint allowlists sortable API fields rather than accepting database column names.
 - Resource-specific filters use documented camel-case query parameters. Different filter names combine with AND; repeated values for a documented multi-value filter combine with OR.
-- Time ranges use inclusive `...From` and exclusive `...Before` UTC instants. Text search, when provided, uses a documented `q` parameter and endpoint-specific fields.
+- Time ranges use inclusive `...From` and exclusive `...Before` UTC instants. The exception is the [visit date filters](#58-aircraft-visits) `arrivalDateFrom`, `arrivalDateTo`, `departureDateFrom`, and `departureDateTo`: they are airport dates (`YYYY-MM-DD`), and a window includes both of its ends. The backend's `FBO_AIRPORT_TIMEZONE` setting decides where an airport day starts and ends; the `timezone` saved with the [airport settings](#55-airport-settings-and-the-contract) does not. Text search, when provided, uses a documented `q` parameter and endpoint-specific fields.
 - Unknown filters, unsupported sort fields or directions, invalid ranges, and malformed page values return `400 INVALID_QUERY`.
 - Every endpoint documents a default order. The backend appends a stable unique identifier as a final tie-breaker so page ordering is deterministic.
 
@@ -194,7 +194,7 @@ The backend owns the session. The browser holds only the `__Host-fbo_session` co
 | `GET /api/v1/session` | `200` with the worker's session | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
 | `POST /auth/logout` | `204` with no body; the session is revoked and the cookie cleared | `401 AUTHENTICATION_REQUIRED`; `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID`; `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`) or `409 IDENTITY_CONFLICT`; `500 INTERNAL_ERROR` or `500 PERSISTENCE_FAILURE`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
 
-The table lists each route's own errors. Under `/api/v1`, the session route and the routes in sections 5.5 to 5.7 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
+The table lists each route's own errors. Under `/api/v1`, the session route and the routes in sections 5.5 to 5.8 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
 
 Both sign-in routes are full-page navigations, so they answer a failure with a redirect and not with the error envelope:
 
@@ -311,8 +311,39 @@ Saving needs the `ADMINISTRATION_WRITE` capability, which only the `ADMINISTRATO
 | `PARKING_CONFLICT` | `409` | The code or name is already used. |
 | `PARKING_SPOT_OCCUPIED` | `409` | An occupied spot blocks the change. `details.parkingSpotCode` names it; a refused area change lists them in `details.parkingSpotCodes`, separated by commas. |
 | `PARKING_AREA_CYCLE` | `422` | The new parent is the area itself or lies beneath it. |
-| `PARKING_AREA_CLOSED` | `422` | A visit arrival or reassignment named a spot in a closed area. These commands have no HTTP route yet. |
-| `PARKING_SPOT_OUT_OF_SERVICE` | `422` | A visit arrival or reassignment named a spot that is out of service. These commands have no HTTP route yet. |
+| `PARKING_AREA_CLOSED` | `422` | A visit arrival or reassignment named a spot in a closed area; see [aircraft visits](#58-aircraft-visits). |
+| `PARKING_SPOT_OUT_OF_SERVICE` | `422` | A visit arrival or reassignment named a spot that is out of service; see [aircraft visits](#58-aircraft-visits). |
+
+### 5.8 Aircraft visits
+
+| Route under `/api/v1` | Capability | `Idempotency-Key` | Success | Errors of its own |
+| --- | --- | --- | --- | --- |
+| `GET /aircraft-visits` | `VISITS_READ` | Not used | `200`, one page | `400 INVALID_QUERY` |
+| `POST /aircraft-visits` | `VISITS_WRITE` | Required | `201` with `Location` | `404 AIRCRAFT_NOT_FOUND`; `409 AIRCRAFT_ALREADY_ACTIVE`; `422 AIRCRAFT_INACTIVE` or `422 VISIT_TIME_ORDER_INVALID` |
+| `GET /aircraft-visits/{visitId}` | `VISITS_READ` | Not used | `200` | `404 VISIT_NOT_FOUND` |
+| `PUT /aircraft-visits/{visitId}` | `VISITS_WRITE` | Not used | `200` | `404 VISIT_NOT_FOUND`; `409 VISIT_STATE_CONFLICT`; `422 VISIT_TIME_ORDER_INVALID` |
+| `POST /aircraft-visits/{visitId}/inbound` | `VISITS_WRITE` | Required | `200` | `404 VISIT_NOT_FOUND`; `409 VISIT_STATE_CONFLICT` |
+| `POST /aircraft-visits/{visitId}/arrival` | `VISITS_WRITE`, and `DISPATCH_OVERRIDE` for an override | Required | `200` | `404 VISIT_NOT_FOUND` or `404 PARKING_SPOT_NOT_FOUND`; `409 VISIT_STATE_CONFLICT` or `409 PARKING_SPOT_OCCUPIED`; `422 PARKING_SPOT_OUT_OF_SERVICE`, `422 PARKING_AREA_CLOSED`, `422 PARKING_OVERRIDE_REASON_REQUIRED`, or `422 ACTUAL_TIME_IN_FUTURE` |
+| `POST /aircraft-visits/{visitId}/parking` | `VISITS_WRITE`, and `DISPATCH_OVERRIDE` for an override | Required | `200` | `404 VISIT_NOT_FOUND` or `404 PARKING_SPOT_NOT_FOUND`; `409 VISIT_STATE_CONFLICT` or `409 PARKING_SPOT_OCCUPIED`; `422 PARKING_SPOT_OUT_OF_SERVICE`, `422 PARKING_AREA_CLOSED`, or `422 PARKING_OVERRIDE_REASON_REQUIRED` |
+| `POST /aircraft-visits/{visitId}/departure` | `VISITS_WRITE` | Required | `200` | `404 VISIT_NOT_FOUND`; `409 VISIT_STATE_CONFLICT`; `422 VISIT_TIME_ORDER_INVALID` or `422 ACTUAL_TIME_IN_FUTURE` |
+| `POST /aircraft-visits/{visitId}/cancellation` | `VISITS_WRITE` | Required | `200` | `404 VISIT_NOT_FOUND`; `409 VISIT_STATE_CONFLICT` |
+
+[`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) holds the fields, examples, and errors of each operation. Besides the errors in its row and the [shared ones](#54-authentication-sessions-and-csrf):
+
+- Every route answers `401 AUTHENTICATION_REQUIRED`, `403 CAPABILITY_REQUIRED` (with `details.capability`), and the retryable `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT`.
+- Every `POST` and `PUT` needs the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers, and answers `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID` without them. It can also answer `409 VISIT_CONFLICT` or the retryable `409 CONCURRENT_MODIFICATION`.
+- Every route that takes a body (all but the `GET` routes and `/inbound`) answers `400 REQUEST_VALIDATION_FAILED` or `400 INVALID_REQUEST`, and `415 UNSUPPORTED_MEDIA_TYPE`.
+- Every route that requires a [key](#6-idempotency-and-explicit-retries) answers `400 IDEMPOTENCY_KEY_REQUIRED` or `400 INVALID_IDEMPOTENCY_KEY`, `409 IDEMPOTENCY_KEY_REUSED`, or the retryable `409 IDEMPOTENCY_IN_PROGRESS`.
+
+These rules apply across the routes:
+
+- A visit is created as `EXPECTED`, without a spot. An aircraft has at most one active visit, one that is not `DEPARTED` or `CANCELLED`.
+- `/inbound` moves a visit from `EXPECTED` to `INBOUND`, `/arrival` from `INBOUND` to `ON_RAMP` at a spot, and `/departure` from `ON_RAMP` to `DEPARTED`. `/cancellation` cancels an `EXPECTED` or `INBOUND` visit; its body and `reason` are optional.
+- `/parking` moves an `ON_RAMP` visit to another spot. Naming the spot it already holds changes nothing.
+- `PUT` replaces the estimated arrival, the estimated departure, and the notes of a visit that is not `DEPARTED` or `CANCELLED`. Saves are not versioned, so the last save wins.
+- When a parking choice is an override is defined with the [core workflows](architecture.md#4-core-workflows). Moving an aircraft off a preferred spot to one that is not preferred is an override too. An override needs an `overrideReason`. Which roles hold `DISPATCH_OVERRIDE` is in the [role matrix](security.md#42-initial-rolecapability-matrix).
+- Every successful change is [audited](security.md#7-security-audit-events).
+- `GET /aircraft-visits` is [paged](#4-bounded-collections-filtering-and-sorting), by `estimatedArrivalAt` unless sorted otherwise. It filters by `status` (repeatable), `tailNumber`, `parkingSpotCode`, `parkingAreaCode` (that area and the areas beneath it), and the four [airport date](#4-bounded-collections-filtering-and-sorting) filters. Either end of a date window may be sent alone. The arrival window goes by the actual arrival, or the estimated one when there is no actual one, and the departure window does the same with the departure times.
 
 ## 6. Idempotency and explicit retries
 
@@ -323,7 +354,8 @@ The header is required for operations that can create a duplicate operational or
 | Operation family | Requirement |
 | --- | --- |
 | Create an aircraft visit, service request, or task | Required |
-| Arrive/depart/cancel a visit or assign/reassign parking | Required |
+| Mark a visit inbound, arrive/depart/cancel it, or assign/reassign parking | Required |
+| Update an aircraft visit | Not used: the route takes no key, and the last save wins |
 | Dispatch/start/complete a task or transition a service request | Required |
 | Record a fuel receipt, tank-to-truck transfer, aircraft dispense, or adjustment | Required and retained with the ledger evidence |
 | Ordinary idempotent read | Not used |

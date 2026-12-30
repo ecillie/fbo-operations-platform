@@ -286,6 +286,45 @@ curl -i 'http://localhost:8080/api/v1/parking-spots?preferredForCategory=PISTON&
 
 The other routes and their results are in [section 5.7 of the API contract](../docs/api-contract.md#57-parking).
 
+### Create and park a visit
+
+This uses the aircraft `N172SP` and the spot `RAMP_A_12` from above. The writes need a worker with the `VISITS_WRITE` capability, such as the administrator above, and the same [headers](#save-the-airport-settings) as the airport settings. Each command also needs an `Idempotency-Key` of its own, 16 to 128 characters such as a UUID; send the same key again only to retry that command.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/aircraft-visits \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Idempotency-Key: <new UUID>' \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "tailNumber": "N172SP",
+    "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+    "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+    "notes": null
+  }'
+```
+
+It answers `201` with the visit, whose `visitId` the next two commands take. Only an inbound visit can arrive, so mark it inbound, then record the arrival, which parks the aircraft at the spot. An actual time may not be more than five minutes in the future.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/aircraft-visits/<visitId>/inbound \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Idempotency-Key: <new UUID>'
+
+curl -i -X POST http://localhost:8080/api/v1/aircraft-visits/<visitId>/arrival \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Idempotency-Key: <new UUID>' \
+  -H 'Content-Type: application/json' \
+  --data '{"actualArrivalAt": "2026-08-09T14:07:00Z", "parkingSpotCode": "RAMP_A_12"}'
+```
+
+The other routes and their results are in [section 5.8 of the API contract](../docs/api-contract.md#58-aircraft-visits).
+
 ### Upgrading an existing local volume
 
 A local volume created before the `fbo_runtime` role existed has to be reset, which **permanently deletes the local database**. The init script that creates the role runs only on an empty data directory, and the already applied `V3` migration does not grant anything to a new role.
@@ -516,7 +555,7 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `fuel` | `aircraft`, `fleet`, `persistence`, `services`, `shared`, `web`, `workforce` |
 | `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
 | `services` | `persistence`, `shared`, `visits` |
-| `visits` | `aircraft`, `parking`, `persistence`, `shared` |
+| `visits` | `aircraft`, `audit`, `parking`, `persistence`, `shared`, `web` |
 | `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
 
 `aircraft` checks fuel types through its own `FuelTypeLookup` interface, which `fuel` implements. A direct call to `fuel` would form a cycle.
@@ -548,7 +587,7 @@ These rules apply to every module.
 
 **Transactions and locking.** A public application-service method is the unit of work: `@Transactional` with `REQUIRED` propagation, one commit on success, rollback on any exception. Repository write and lock methods use `MANDATORY` propagation and never commit. Core workflows do not use `REQUIRES_NEW`, nested transactions, or self-invocation, and no network call happens while a transaction is open.
 
-Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking areas, then spots, then visits, for parking changes, arrival, and reassignment; the worker and shift for shift start; workers, then vehicles, then tasks for task start; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
+Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking areas, then spots, for parking changes; the spot, then the visit, for arrival and reassignment; the worker and shift for shift start; workers, then vehicles, then tasks for task start; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
 
 An area change locks every area, and one that closes an area then locks the spots beneath it before it reads occupancy. An arrival or reassignment takes no area lock: it reads whether the area is open after it holds the spot, so it sees a closure that held the spot first. A closure locks areas before spots, so an arrival that held its spot and waited for an area would deadlock with it.
 

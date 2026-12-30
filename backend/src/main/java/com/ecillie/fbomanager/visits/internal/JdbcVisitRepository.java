@@ -32,6 +32,10 @@ public class JdbcVisitRepository implements VisitRepository {
 	private static final String COLUMNS = "visit_id, tail_number, parking_spot_code, status, estimated_arrival_at, actual_arrival_at, estimated_departure_at, actual_departure_at, notes, created_at, updated_at";
 	private static final String DETAIL_SELECT = "v.visit_id, v.tail_number, v.parking_spot_code, v.status, v.estimated_arrival_at, v.actual_arrival_at, v.estimated_departure_at, v.actual_departure_at, v.notes, v.created_at, v.updated_at, a.manufacturer_name, a.model_name, m.aircraft_category_code, a.aircraft_operation_type_code, a.fuel_type_code, p.parking_area_code, p.name AS parking_spot_name";
 	private static final String DETAIL_FROM = " FROM aircraft_visits v JOIN aircraft a ON a.tail_number = v.tail_number JOIN aircraft_models m ON m.manufacturer_name = a.manufacturer_name AND m.model_name = a.model_name LEFT JOIN parking_spots p ON p.spot_code = v.parking_spot_code";
+	private static final String AREA_AND_DESCENDANTS = "WITH RECURSIVE area_tree(area_code) AS ("
+			+ "SELECT area_code FROM parking_areas WHERE area_code = :area"
+			+ " UNION SELECT child.area_code FROM parking_areas child"
+			+ " JOIN area_tree parent ON child.parent_area_code = parent.area_code) SELECT area_code FROM area_tree";
 	private static final Map<String, String> SORTS = Map.of("visitId", "v.visit_id", "tailNumber", "v.tail_number",
 			"status", "v.status", "estimatedArrivalAt", "v.estimated_arrival_at", "estimatedDepartureAt",
 			"v.estimated_departure_at", "updatedAt", "v.updated_at");
@@ -150,6 +154,18 @@ public class JdbcVisitRepository implements VisitRepository {
 		if (filter.arrivalBefore() != null) {
 			predicates.add("COALESCE(v.actual_arrival_at, v.estimated_arrival_at) < :arrivalBefore");
 			params.put("arrivalBefore", timestamp(filter.arrivalBefore()));
+		}
+		if (filter.parkingAreaCode() != null) {
+			predicates.add("p.parking_area_code IN (" + AREA_AND_DESCENDANTS + ")");
+			params.put("area", filter.parkingAreaCode());
+		}
+		if (filter.departureFrom() != null) {
+			predicates.add("COALESCE(v.actual_departure_at, v.estimated_departure_at) >= :departureFrom");
+			params.put("departureFrom", timestamp(filter.departureFrom()));
+		}
+		if (filter.departureBefore() != null) {
+			predicates.add("COALESCE(v.actual_departure_at, v.estimated_departure_at) < :departureBefore");
+			params.put("departureBefore", timestamp(filter.departureBefore()));
 		}
 		String where = predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates);
 		long total = this.jdbc.sql("SELECT count(*)" + DETAIL_FROM + where).params(params).query(Long.class).single();

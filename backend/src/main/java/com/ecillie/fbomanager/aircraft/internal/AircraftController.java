@@ -2,7 +2,9 @@ package com.ecillie.fbomanager.aircraft.internal;
 
 import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.CODE_FORMAT;
 import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.activeFilter;
-import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.invalid;
+import static com.ecillie.fbomanager.web.ApiQuery.invalid;
+import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
+import static com.ecillie.fbomanager.web.ApiQuery.single;
 import static com.ecillie.fbomanager.web.RequestText.code;
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
@@ -19,8 +21,6 @@ import com.ecillie.fbomanager.aircraft.AircraftService;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.GeneratedId;
 import com.ecillie.fbomanager.shared.RepositoryPage;
-import com.ecillie.fbomanager.shared.RepositoryPageRequest;
-import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
@@ -28,7 +28,6 @@ import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
-import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -40,7 +39,6 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -58,9 +56,6 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping(ApiConstants.V1_PATH + "/aircraft")
 class AircraftController {
-
-	// The repository breaks ties by ascending tail number only.
-	private static final ApiSort TIE_BREAKER = new ApiSort("tailNumber", ApiSort.Direction.ASC);
 
 	// The form of a stored tail number.
 	private static final String STORED_TAIL_NUMBER = "[A-Z0-9][A-Z0-9-]{1,11}";
@@ -110,7 +105,7 @@ class AircraftController {
 			ActorContext actor, HttpServletResponse response) {
 		AircraftFilter filter = new AircraftFilter(activeFilter(page), codeFilter(page, "operationTypeCode"),
 				codeFilter(page, "categoryCode"), textFilter(page));
-		RepositoryPage<Aircraft> found = this.aircraft.aircraft(filter, repositoryPage(page), actor);
+		RepositoryPage<Aircraft> found = this.aircraft.aircraft(filter, repositoryPage(page, "tailNumber"), actor);
 		return new ApiCollectionResponse<>(found.items().stream().map(AircraftResponse::of).toList(),
 				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
@@ -125,13 +120,14 @@ class AircraftController {
 				request.notes().orElse(null), true, null), actor);
 		// A stored tail number needs no encoding.
 		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + "/aircraft/" + created.tailNumber()))
-				.body(envelope(AircraftResponse.of(created), response));
+				.body(ApiResponse.of(AircraftResponse.of(created), this.clock, response));
 	}
 
 	@GetMapping("/{tailNumber}")
 	ApiResponse<AircraftDetailResponse> aircraft(@PathVariable String tailNumber, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(AircraftDetailResponse.of(this.aircraft.aircraft(tailNumber(tailNumber), actor)), response);
+		return ApiResponse.of(AircraftDetailResponse.of(this.aircraft.aircraft(tailNumber(tailNumber), actor)),
+				this.clock, response);
 	}
 
 	@PutMapping(path = "/{tailNumber}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -142,23 +138,22 @@ class AircraftController {
 				new AircraftModelKey(request.manufacturerName(), request.modelName()), request.operationTypeCode(),
 				request.fuelTypeCode(), customerId(request.ownerCustomerId()), customerId(request.operatorCustomerId()),
 				request.notes().orElse(null), true, null);
-		return envelope(AircraftResponse.of(this.aircraft.updateAircraft(replacement, actor)), response);
+		return ApiResponse.of(AircraftResponse.of(this.aircraft.updateAircraft(replacement, actor)), this.clock,
+				response);
 	}
 
 	@PostMapping(path = "/{tailNumber}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<AircraftResponse> deactivateAircraft(@PathVariable String tailNumber, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(AircraftResponse.of(this.aircraft.deactivateAircraft(tailNumber(tailNumber), actor)), response);
+		return ApiResponse.of(AircraftResponse.of(this.aircraft.deactivateAircraft(tailNumber(tailNumber), actor)),
+				this.clock, response);
 	}
 
 	@PostMapping(path = "/{tailNumber}/activate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<AircraftResponse> activateAircraft(@PathVariable String tailNumber, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(AircraftResponse.of(this.aircraft.activateAircraft(tailNumber(tailNumber), actor)), response);
-	}
-
-	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		return new ApiResponse<>(data, ApiMeta.of(this.clock, response));
+		return ApiResponse.of(AircraftResponse.of(this.aircraft.activateAircraft(tailNumber(tailNumber), actor)),
+				this.clock, response);
 	}
 
 	private static String tailNumber(String path) {
@@ -175,20 +170,6 @@ class AircraftController {
 				throw new ApiException(HttpStatus.NOT_FOUND, "CUSTOMER_NOT_FOUND", "The customer was not found.");
 			}
 		}).orElse(null);
-	}
-
-	private static RepositoryPageRequest repositoryPage(ApiPageRequest page) {
-		ApiSort first = page.sort().getFirst();
-		List<ApiSort> rest = page.sort().subList(1, page.sort().size());
-		if (!rest.isEmpty() && !rest.equals(List.of(TIE_BREAKER))) {
-			throw invalid("Only one sort field is supported, optionally followed by tailNumber,asc.");
-		}
-		long offset = (long) page.page() * page.size();
-		if (offset > Integer.MAX_VALUE) {
-			throw invalid("page is outside the allowed range.");
-		}
-		return new RepositoryPageRequest((int) offset, page.size(), first.field(),
-				Direction.valueOf(first.direction().name()));
 	}
 
 	private static String codeFilter(ApiPageRequest page, String filter) {
@@ -210,17 +191,6 @@ class AircraftController {
 			throw invalid("q must not contain the NUL character.");
 		}
 		return value;
-	}
-
-	private static String single(ApiPageRequest page, String filter) {
-		List<String> values = page.filters().get(filter);
-		if (values == null) {
-			return null;
-		}
-		if (values.size() != 1) {
-			throw invalid(filter + " may be supplied only once.");
-		}
-		return values.getFirst();
 	}
 
 	/** A new aircraft, trimmed, with its tail number and codes uppercased. */
