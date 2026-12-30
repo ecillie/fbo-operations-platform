@@ -25,6 +25,7 @@ import {
 } from '../../shared';
 import { type VisitHistoryFilters, visitHistoryQuery } from './queries';
 import { parseTailNumber } from './tailNumber';
+import { pageNumber, STATUSES, TAIL_NUMBER_ERROR } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 
@@ -50,9 +51,6 @@ const RANGES = [
   { legend: 'Departure dates', from: 'departureDateFrom', to: 'departureDateTo' },
 ] as const;
 
-// The API refuses a page whose first row is past this.
-const LAST_PAGE = Math.floor(2147483647 / 25);
-
 const isStatus = (value: string): value is NonNullable<VisitHistoryFilters['status']> =>
   value === 'DEPARTED' || value === 'CANCELLED';
 
@@ -63,12 +61,6 @@ function isDate(value: string) {
   const date = new Date(`${value}T00:00:00Z`);
   // An impossible day such as February 30 rolls over to another date.
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-}
-
-/** The page of the list an address names, or the first page when it names none. */
-function pageNumber(value: string | null) {
-  const page = /^\d+$/.test(value ?? '') ? Number(value) : 0;
-  return page <= LAST_PAGE ? page : 0;
 }
 
 /** What the filter fields hold for an address. A status or date that is not one is left out. */
@@ -97,8 +89,7 @@ function checkFields(fields: Fields) {
     if (valid) {
       filters.tailNumber = value;
     } else {
-      errors.tailNumber =
-        'Enter the whole tail number: 2 to 12 letters, digits or hyphens, starting with a letter or digit.';
+      errors.tailNumber = TAIL_NUMBER_ERROR;
     }
   }
   if (isStatus(fields.status)) {
@@ -264,12 +255,7 @@ export function VisitHistoryPage({ client, timeZone }: VisitHistoryPageProps) {
     {
       id: 'status',
       header: 'Status',
-      render: ({ status }) =>
-        status === 'CANCELLED' ? (
-          <StatusChip label="Cancelled" tone="error" />
-        ) : (
-          <StatusChip label="Departed" tone="neutral" />
-        ),
+      render: ({ status }) => <StatusChip {...STATUSES[status]} />,
     },
     {
       id: 'arrival',

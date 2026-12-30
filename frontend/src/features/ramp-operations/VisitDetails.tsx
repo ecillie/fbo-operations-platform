@@ -2,15 +2,8 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import type { Schemas } from '../../api';
-import { formatDatedInstant, formatIdentifier, StatusChip, type StatusTone } from '../../shared';
-
-const STATUSES: Record<Schemas['VisitStatus'], { label: string; tone: StatusTone }> = {
-  EXPECTED: { label: 'Expected', tone: 'neutral' },
-  INBOUND: { label: 'Inbound', tone: 'info' },
-  ON_RAMP: { label: 'On ramp', tone: 'success' },
-  DEPARTED: { label: 'Departed', tone: 'neutral' },
-  CANCELLED: { label: 'Cancelled', tone: 'error' },
-};
+import { formatDatedInstant, formatIdentifier, StatusChip } from '../../shared';
+import { STATUSES } from './visitList';
 
 export interface VisitDetailsProps {
   detail: Schemas['AircraftVisitDetail'];
