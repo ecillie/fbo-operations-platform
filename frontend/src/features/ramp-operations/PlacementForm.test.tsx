@@ -184,6 +184,25 @@ describe('move', () => {
 
     await waitFor(() => expect(sentBodies()).toEqual([{ parkingSpotCode: 'B2' }]));
   });
+
+  it('asks for a spot, and for another one when the aircraft already stands there', async () => {
+    const { user, refresh } = renderForm('move');
+
+    await user.click(button('Move aircraft'));
+    expect(summary()).toHaveTextContent('Choose a parking spot.');
+
+    await user.selectOptions(spot(), 'B2');
+    // Someone else moved the aircraft to the chosen spot meanwhile.
+    refresh({ ...onRampVisit, parkingSpotCode: 'B2' });
+    await user.click(button('Move aircraft'));
+
+    expect(summary()).toHaveTextContent(
+      'The aircraft already stands on spot B2. Choose another spot.',
+    );
+    expect(summary()).not.toHaveTextContent('Choose a parking spot.');
+    expect(summary()).toHaveFocus();
+    expect(receivedRequests()).toHaveLength(0);
+  });
 });
 
 describe('reason', () => {

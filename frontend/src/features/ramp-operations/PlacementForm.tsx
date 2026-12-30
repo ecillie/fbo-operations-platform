@@ -143,8 +143,14 @@ export function PlacementForm(props: PlacementFormProps) {
       found.push({ fieldId: TIME_ID, message: time.problem ?? 'Enter the arrival time.' });
     }
     const { spotCode } = choice;
-    if (!spotCode || spotCode === visit.parkingSpotCode) {
+    if (!spotCode) {
       found.push({ fieldId: SPOT_ID, message: 'Choose a parking spot.' });
+    } else if (spotCode === visit.parkingSpotCode) {
+      // The picker does not offer this spot, but a refresh can put the aircraft on the chosen one.
+      found.push({
+        fieldId: SPOT_ID,
+        message: `The aircraft already stands on spot ${spotCode}. Choose another spot.`,
+      });
     }
     const overrideReason = reason.trim();
     if (asksReason && !overrideReason) {
