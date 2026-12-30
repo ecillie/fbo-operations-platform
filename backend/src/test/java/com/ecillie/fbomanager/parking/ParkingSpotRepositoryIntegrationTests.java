@@ -10,6 +10,8 @@ import com.ecillie.fbomanager.parking.ParkingSpotModels.PreferenceSource;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotPreference;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotViewFilter;
+import com.ecillie.fbomanager.parking.internal.ParkingAreaRepository;
+import com.ecillie.fbomanager.parking.internal.ParkingPreferenceRepository;
 import com.ecillie.fbomanager.parking.internal.ParkingRepository;
 import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.shared.OperationalStatus;
@@ -43,6 +45,12 @@ class ParkingSpotRepositoryIntegrationTests {
 
 	@Autowired
 	private ParkingRepository parkingRepository;
+
+	@Autowired
+	private ParkingAreaRepository parkingAreaRepository;
+
+	@Autowired
+	private ParkingPreferenceRepository parkingPreferenceRepository;
 
 	@Autowired
 	private AircraftRepository aircraftRepository;
@@ -167,7 +175,7 @@ class ParkingSpotRepositoryIntegrationTests {
 	}
 
 	private void area(String code, String parent, boolean active) {
-		this.parkingRepository.saveArea(new ParkingModels.ParkingArea(code, parent, code, null, active, null));
+		this.parkingAreaRepository.insertArea(new ParkingModels.ParkingArea(code, parent, code, null, active, null));
 	}
 
 	private ParkingModels.ParkingSpot spot(String code, String area, OperationalStatus status) {
@@ -175,12 +183,12 @@ class ParkingSpotRepositoryIntegrationTests {
 	}
 
 	private void areaPreference(String area, int rank) {
-		this.parkingRepository
+		this.parkingPreferenceRepository
 				.saveAreaPreference(new ParkingModels.ParkingAreaPreference(area, "pref_jet", (short) rank, null));
 	}
 
 	private void spotPreference(String spot, int rank) {
-		this.parkingRepository
+		this.parkingPreferenceRepository
 				.saveSpotPreference(new ParkingModels.ParkingSpotPreference(spot, "pref_jet", (short) rank, null));
 	}
 
