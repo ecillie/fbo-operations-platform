@@ -21,6 +21,8 @@ import com.ecillie.fbomanager.visits.VisitModels.VisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.VisitFilter;
 import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import com.ecillie.fbomanager.visits.VisitService;
+import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
+import com.ecillie.fbomanager.visits.VisitService.AssignParking;
 import com.ecillie.fbomanager.visits.VisitService.CancelVisit;
 import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
 import com.ecillie.fbomanager.visits.VisitService.UpdateVisit;
@@ -76,6 +78,8 @@ class VisitController {
 
 	// The form of a stored tail number.
 	private static final String TAIL_NUMBER_FORMAT = "[A-Z0-9][A-Z0-9-]{1,11}";
+
+	private static final String SPOT_CODE_MESSAGE = "The spot code must be a letter or digit followed by up to 31 letters, digits, underscores or hyphens.";
 
 	// LocalDate also parses signed years of more than four digits.
 	private static final String DATE_FORMAT = "[0-9]{4}-[0-9]{2}-[0-9]{2}";
@@ -150,6 +154,25 @@ class VisitController {
 	ResponseEntity<ApiResponse<VisitResponse>> markInbound(@PathVariable String visitId, ActorContext actor,
 			IdempotencyKey key, HttpServletResponse response) {
 		return transitioned(this.visits.markInbound(id(visitId), actor, key), response);
+	}
+
+	@PostMapping(path = "/{visitId}/arrival", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<VisitResponse>> arrive(@PathVariable String visitId,
+			@Valid @RequestBody ArriveVisitRequest request, ActorContext actor, IdempotencyKey key,
+			HttpServletResponse response) {
+		ArriveVisit command = new ArriveVisit(id(visitId), request.parkingSpotCode(),
+				Instant.parse(request.actualArrivalAt()), request.overrideReason());
+		return transitioned(this.visits.arrive(command, actor, key), response);
+	}
+
+	@PostMapping(path = "/{visitId}/parking", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<VisitResponse>> assignParking(@PathVariable String visitId,
+			@Valid @RequestBody AssignParkingRequest request, ActorContext actor, IdempotencyKey key,
+			HttpServletResponse response) {
+		AssignParking command = new AssignParking(id(visitId), request.parkingSpotCode(), request.overrideReason());
+		return transitioned(this.visits.assignParking(command, actor, key), response);
 	}
 
 	@PostMapping(path = "/{visitId}/departure", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -317,6 +340,32 @@ class VisitController {
 				@JsonProperty("estimatedDepartureAt") JsonNode estimatedDepartureAt,
 				@JsonProperty("notes") JsonNode notes) {
 			return new UpdateVisitRequest(text(estimatedArrivalAt), text(estimatedDepartureAt), nullableText(notes));
+		}
+	}
+
+	/** When the aircraft arrived and where it parks, the spot code uppercased. */
+	record ArriveVisitRequest(@NotNull @UtcTimestamp String actualArrivalAt,
+			@NotNull @Pattern(regexp = CODE_FORMAT, message = SPOT_CODE_MESSAGE) String parkingSpotCode,
+			@Pattern(regexp = REASON_FORMAT, message = REASON_MESSAGE) String overrideReason) {
+
+		@JsonCreator
+		static ArriveVisitRequest fromJson(@JsonProperty("actualArrivalAt") JsonNode actualArrivalAt,
+				@JsonProperty("parkingSpotCode") JsonNode parkingSpotCode,
+				@JsonProperty("overrideReason") JsonNode overrideReason) {
+			return new ArriveVisitRequest(text(actualArrivalAt), RequestText.code(parkingSpotCode),
+					text(overrideReason));
+		}
+	}
+
+	/** The spot a parked aircraft moves to, its code uppercased. */
+	record AssignParkingRequest(
+			@NotNull @Pattern(regexp = CODE_FORMAT, message = SPOT_CODE_MESSAGE) String parkingSpotCode,
+			@Pattern(regexp = REASON_FORMAT, message = REASON_MESSAGE) String overrideReason) {
+
+		@JsonCreator
+		static AssignParkingRequest fromJson(@JsonProperty("parkingSpotCode") JsonNode parkingSpotCode,
+				@JsonProperty("overrideReason") JsonNode overrideReason) {
+			return new AssignParkingRequest(RequestText.code(parkingSpotCode), text(overrideReason));
 		}
 	}
 
