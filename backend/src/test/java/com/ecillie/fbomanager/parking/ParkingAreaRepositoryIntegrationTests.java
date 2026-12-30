@@ -97,6 +97,27 @@ class ParkingAreaRepositoryIntegrationTests {
 	}
 
 	@Test
+	void updatingAnUnknownAreaFailsAndStoresNothing() {
+		assertThatThrownBy(() -> this.areas.updateArea(area("MISSING", null, "Missing", true))).isInstanceOfSatisfying(
+				PersistenceFailure.class,
+				failure -> assertThat(failure.kind()).isEqualTo(PersistenceFailure.Kind.UNEXPECTED));
+
+		assertThat(this.areas.findAreas()).isEmpty();
+	}
+
+	@Test
+	void anAreaIsOpenOnlyWhenItAndEveryAreaAboveItAreActive() {
+		insertTree();
+
+		assertThat(this.areas.isOpen("A")).isTrue();
+		assertThat(this.areas.isOpen("a-open")).isTrue();
+		assertThat(this.areas.isOpen("A-CLOSED")).isFalse();
+		assertThat(this.areas.isOpen("A-CHILD")).isFalse();
+		assertThat(this.areas.isOpen("A-LEAF")).isFalse();
+		assertThat(this.areas.isOpen("MISSING")).isFalse();
+	}
+
+	@Test
 	void readsGiveParentsBeforeChildrenWithInheritedOpenness() {
 		insertTree();
 

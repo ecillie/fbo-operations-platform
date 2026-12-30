@@ -38,9 +38,7 @@ public class DefaultParkingService implements ParkingResourceAccess {
 	// it first. Take no area lock here: a closure locks areas before spots, so an
 	// arrival holding its spot and waiting for an area would deadlock with it.
 	private void requireOpenArea(ParkingSpot spot) {
-		boolean open = this.areas.findAreas().stream()
-				.anyMatch(state -> state.open() && state.area().areaCode().equals(spot.parkingAreaCode()));
-		if (!open) {
+		if (!this.areas.isOpen(spot.parkingAreaCode())) {
 			throw new DomainValidationException("PARKING_AREA_CLOSED", "The parking area is closed.",
 					Map.of("parkingSpotCode", spot.spotCode()));
 		}

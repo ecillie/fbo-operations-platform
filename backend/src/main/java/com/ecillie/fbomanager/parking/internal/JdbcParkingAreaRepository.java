@@ -73,6 +73,19 @@ public class JdbcParkingAreaRepository implements ParkingAreaRepository {
 	}
 
 	@Override
+	public boolean isOpen(String areaCode) {
+		return this.failures.translate(() -> this.jdbc.sql("""
+				WITH RECURSIVE upward AS (
+				  SELECT parent_area_code, is_active FROM parking_areas WHERE area_code = :code
+				  UNION ALL
+				  SELECT parent.parent_area_code, parent.is_active FROM parking_areas parent
+				  JOIN upward ON parent.area_code = upward.parent_area_code
+				)
+				SELECT COALESCE(bool_and(is_active), FALSE) FROM upward
+				""").param("code", NaturalKey.code(areaCode)).query(Boolean.class).single());
+	}
+
+	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public List<ParkingArea> lockAreas() {
 		return this.failures.translate(

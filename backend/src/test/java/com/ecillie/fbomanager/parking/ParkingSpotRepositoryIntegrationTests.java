@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.ecillie.fbomanager.aircraft.AircraftModels;
-import com.ecillie.fbomanager.aircraft.internal.AircraftRepository;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.PreferenceSource;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotPreference;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
@@ -22,6 +20,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -53,7 +52,7 @@ class ParkingSpotRepositoryIntegrationTests {
 	private ParkingPreferenceRepository parkingPreferenceRepository;
 
 	@Autowired
-	private AircraftRepository aircraftRepository;
+	private JdbcClient jdbc;
 
 	@DynamicPropertySource
 	static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -125,8 +124,7 @@ class ParkingSpotRepositoryIntegrationTests {
 
 	@Test
 	void preferredSpotsAreOrderedByTheNearestRank() {
-		this.aircraftRepository
-				.saveCategory(new AircraftModels.AircraftCategory("pref_jet", "Preference Jet", null, null));
+		this.jdbc.sql("INSERT INTO aircraft_categories (code, name) VALUES ('PREF_JET', 'Preference Jet')").update();
 		area("PR_ROOT", null, true);
 		area("PR_MIDDLE", "PR_ROOT", true);
 		area("PR_LEAF", "PR_MIDDLE", true);
@@ -172,6 +170,18 @@ class ParkingSpotRepositoryIntegrationTests {
 						ParkingModels.ParkingSpot::status, ParkingModels.ParkingSpot::notes)
 				.containsExactly("IN_NEXT", "Second", OperationalStatus.OUT_OF_SERVICE, null);
 		assertThat(this.parkingRepository.findSpot("IN_1")).contains(updated);
+	}
+
+	@Test
+	void updatingAnUnknownSpotFailsAndStoresNothing() {
+		area("UP_AREA", null, true);
+
+		assertThatThrownBy(() -> this.parkingRepository.updateSpot(new ParkingModels.ParkingSpot("UP_MISSING",
+				"UP_AREA", "Missing", OperationalStatus.AVAILABLE, null, null)))
+				.isInstanceOfSatisfying(PersistenceFailure.class,
+						failure -> assertThat(failure.kind()).isEqualTo(PersistenceFailure.Kind.UNEXPECTED));
+
+		assertThat(this.parkingRepository.findSpot("UP_MISSING")).isEmpty();
 	}
 
 	private void area(String code, String parent, boolean active) {

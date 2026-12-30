@@ -14,7 +14,11 @@ public interface ParkingRepository extends ParkingQueries {
 	/** Fails with a unique conflict when the spot code exists. */
 	ParkingSpot insertSpot(ParkingSpot spot);
 
-	/** Replaces the area, name, status and notes of the spot with this code. */
+	/**
+	 * Replaces the area, name, status and notes of the spot with this code. An
+	 * unknown code fails with a {@code PersistenceFailure} of kind
+	 * {@code UNEXPECTED}, so check first that the spot exists.
+	 */
 	ParkingSpot updateSpot(ParkingSpot spot);
 
 	Optional<SpotView> findSpotView(String spotCode, Set<String> occupiedSpotCodes);
