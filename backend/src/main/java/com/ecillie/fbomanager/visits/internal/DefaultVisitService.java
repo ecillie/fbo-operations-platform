@@ -85,6 +85,27 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.VISIT_UPDATE, targetType = VISIT_TARGET)
+	@Transactional
+	public AircraftVisit update(UpdateVisit command, ActorContext actor) {
+		actor.require(Capability.VISITS_WRITE);
+		validateEstimatedTimes(command.estimatedArrivalAt(), command.estimatedDepartureAt());
+		AircraftVisit visit = lock(command.visitId());
+		if (visit.status() == VisitStatus.DEPARTED || visit.status() == VisitStatus.CANCELLED) {
+			throw stateConflict(visit, "updated");
+		}
+		if (command.estimatedArrivalAt().equals(visit.estimatedArrivalAt())
+				&& command.estimatedDepartureAt().equals(visit.estimatedDepartureAt())
+				&& Objects.equals(command.notes(), visit.notes())) {
+			return visit;
+		}
+		return save(actor, AuditAction.VISIT_UPDATE, visit,
+				new AircraftVisit(visit.visitId(), visit.tailNumber(), visit.parkingSpotCode(), visit.status(),
+						command.estimatedArrivalAt(), visit.actualArrivalAt(), command.estimatedDepartureAt(),
+						visit.actualDepartureAt(), command.notes(), visit.audit()));
+	}
+
+	@Override
 	@RefusalAuditedAs(action = AuditAction.VISIT_MARK_INBOUND, targetType = VISIT_TARGET)
 	@Transactional
 	public IdempotentResult<AircraftVisit> markInbound(long visitId, ActorContext actor, IdempotencyKey key) {

@@ -32,7 +32,14 @@ public interface VisitService {
 		}
 	}
 
+	/** Each value replaces the stored one, so null notes clear them. */
+	record UpdateVisit(long visitId, Instant estimatedArrivalAt, Instant estimatedDepartureAt, String notes) {
+	}
+
 	IdempotentResult<AircraftVisit> create(CreateVisit command, ActorContext actor, IdempotencyKey key);
+
+	/** Takes no retry key: the last save wins. */
+	AircraftVisit update(UpdateVisit command, ActorContext actor);
 
 	IdempotentResult<AircraftVisit> markInbound(long visitId, ActorContext actor, IdempotencyKey key);
 

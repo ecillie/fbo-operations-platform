@@ -14,6 +14,7 @@ import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
 import com.ecillie.fbomanager.visits.VisitService.AssignParking;
 import com.ecillie.fbomanager.visits.VisitService.CancelVisit;
 import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
+import com.ecillie.fbomanager.visits.VisitService.UpdateVisit;
 import com.ecillie.fbomanager.visits.VisitService.VisitTransition;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -265,6 +266,84 @@ class VisitServiceIntegrationTests {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {"EXPECTED", "INBOUND", "ON_RAMP"})
+	void anUpdateReplacesTheEstimatesAndNotesOfAnActiveVisitAndNothingElse(String state) {
+		long visit = this.visits.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, "Old remark"), this.writer, key())
+				.value().visitId();
+		if (!state.equals("EXPECTED")) {
+			this.visits.markInbound(visit, this.writer, key());
+		}
+		if (state.equals("ON_RAMP")) {
+			this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL), this.writer, key());
+		}
+		String untouched = untouched(visit);
+
+		var updated = this.visits.update(
+				new UpdateVisit(visit, ARRIVAL.plusSeconds(3600), DEPARTURE.plusSeconds(3600), "New remark"),
+				this.writer);
+
+		assertThat(updated.estimatedArrivalAt()).isEqualTo(ARRIVAL.plusSeconds(3600));
+		assertThat(updated.estimatedDepartureAt()).isEqualTo(DEPARTURE.plusSeconds(3600));
+		assertThat(updated.notes()).isEqualTo("New remark");
+		assertThat(untouched(visit)).isEqualTo(untouched);
+		assertThat(events()).last().satisfies(event -> {
+			assertThat(event).containsEntry("action", "VISIT_UPDATE").containsEntry("outcome", "success")
+					.containsEntry("changed", "estimatedArrivalAt,estimatedDepartureAt,notes");
+			assertThat((String) event.get("before_text")).contains(ARRIVAL.toString(), DEPARTURE.toString())
+					.doesNotContain("remark", "notes");
+			assertThat((String) event.get("after_text"))
+					.contains(ARRIVAL.plusSeconds(3600).toString(), DEPARTURE.plusSeconds(3600).toString())
+					.doesNotContain("remark", "notes");
+		});
+	}
+
+	@Test
+	void anUpdateWithNullNotesClearsThem() {
+		long visit = this.visits.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, "Old remark"), this.writer, key())
+				.value().visitId();
+
+		var updated = this.visits.update(new UpdateVisit(visit, ARRIVAL, DEPARTURE, null), this.writer);
+
+		assertThat(updated.notes()).isNull();
+		assertThat(events()).last().satisfies(event -> assertThat(event).containsEntry("changed", "notes"));
+	}
+
+	@Test
+	void anUpdateThatChangesNothingWritesNoRecord() {
+		long visit = createVisit();
+		String row = row(visit);
+		int recorded = events().size();
+
+		this.visits.update(new UpdateVisit(visit, ARRIVAL, DEPARTURE, null), this.writer);
+
+		assertThat(row(visit)).isEqualTo(row);
+		assertThat(events()).hasSize(recorded);
+	}
+
+	@Test
+	void aDepartedOrCancelledVisitCannotBeUpdated() {
+		long departed = createVisit();
+		this.visits.markInbound(departed, this.writer, key());
+		this.visits.arrive(new ArriveVisit(departed, "A1", ARRIVAL), this.writer, key());
+		this.visits.depart(new VisitTransition(departed, DEPARTURE), this.writer, key());
+		long cancelled = createVisit();
+		this.visits.cancel(new CancelVisit(cancelled, null), this.writer, key());
+
+		assertUpdateRefused(new UpdateVisit(departed, ARRIVAL, DEPARTURE, "Late"), "VISIT_STATE_CONFLICT");
+		assertUpdateRefused(new UpdateVisit(cancelled, ARRIVAL, DEPARTURE, "Late"), "VISIT_STATE_CONFLICT");
+	}
+
+	@Test
+	void anUpdateWhoseArrivalIsNotBeforeItsDepartureIsRefused() {
+		long visit = createVisit();
+
+		assertUpdateRefused(new UpdateVisit(visit, DEPARTURE, DEPARTURE, null), "VISIT_TIME_ORDER_INVALID");
+		assertUpdateRefused(new UpdateVisit(visit, DEPARTURE, ARRIVAL, null), "VISIT_TIME_ORDER_INVALID");
+		assertUpdateRefused(new UpdateVisit(visit, null, DEPARTURE, null), "VISIT_TIME_ORDER_INVALID");
+		assertUpdateRefused(new UpdateVisit(visit, ARRIVAL, null, null), "VISIT_TIME_ORDER_INVALID");
+	}
+
+	@ParameterizedTest
 	@MethodSource("commands")
 	void aCommandWithoutTheWriteCapabilityIsRefusedAndRecorded(BiConsumer<VisitService, ActorContext> command,
 			String action) {
@@ -283,6 +362,8 @@ class VisitServiceIntegrationTests {
 				command("VISIT_CREATE",
 						(service, actor) -> service.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, null), actor,
 								key())),
+				command("VISIT_UPDATE",
+						(service, actor) -> service.update(new UpdateVisit(1L, ARRIVAL, DEPARTURE, null), actor)),
 				command("VISIT_MARK_INBOUND", (service, actor) -> service.markInbound(1L, actor, key())),
 				command("VISIT_ARRIVE",
 						(service, actor) -> service.arrive(new ArriveVisit(1L, "A1", ARRIVAL), actor, key())),
@@ -312,6 +393,25 @@ class VisitServiceIntegrationTests {
 
 		assertThat(row(visit)).isEqualTo(row);
 		assertThat(events()).hasSize(recorded);
+	}
+
+	private void assertUpdateRefused(UpdateVisit command, String code) {
+		String row = row(command.visitId());
+		int recorded = events().size();
+
+		assertThatThrownBy(() -> this.visits.update(command, this.writer)).isInstanceOfSatisfying(DomainException.class,
+				failure -> assertThat(failure.code()).isEqualTo(code));
+
+		assertThat(row(command.visitId())).isEqualTo(row);
+		assertThat(events()).hasSize(recorded);
+	}
+
+	// The columns an update must leave alone.
+	private String untouched(long visit) {
+		return this.jdbc.sql("""
+				SELECT ROW(tail_number, parking_spot_code, status, actual_arrival_at, actual_departure_at)::text
+				FROM aircraft_visits WHERE visit_id = :visit
+				""").param("visit", visit).query(String.class).single();
 	}
 
 	private String row(long visit) {
