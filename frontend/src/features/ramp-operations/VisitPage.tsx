@@ -182,6 +182,8 @@ function VisitActions({
   const [form, setForm] = useState<FormName | null>(null);
   const [notice, setNotice] = useState<Notice>();
   const [settled, setSettled] = useState(0);
+  // Typed estimates that are not saved. The form clears this only when it closes itself.
+  const [unsaved, setUnsaved] = useState(false);
 
   const offers = (name: StepName | 'estimates') => OFFERED[visit.status].includes(name);
   const unknown = Object.values(statuses).includes('unknown');
@@ -216,6 +218,7 @@ function VisitActions({
   if (form === 'estimates') {
     if (!offers(form) && !mutating) {
       setForm(null);
+      setUnsaved(false);
       setNotice('estimatesClosed');
     }
   } else if (form && !offers(form) && (statuses[form] === 'idle' || statuses[form] === 'refused')) {
@@ -378,7 +381,9 @@ function VisitActions({
           title={`Edit estimates and notes of ${visit.tailNumber}`}
           // A save that was sent can no longer be called off.
           onClose={() => {
-            if (!mutating) setForm(null);
+            if (mutating) return;
+            setForm(null);
+            setUnsaved(false);
           }}
         >
           <Box sx={{ pt: 1 }}>
@@ -388,13 +393,18 @@ function VisitActions({
               timeZone={timeZone}
               alsoRefetch={alsoRefetch}
               onClose={closeEstimates}
+              onUnsavedChange={setUnsaved}
             />
           </Box>
         </AppDialog>
       )}
       <LeaveWarning
-        when={unknown}
-        message="The result of your last change is not known. If you leave, you cannot send it again from here."
+        when={unknown || unsaved}
+        message={
+          unknown
+            ? 'The result of your last change is not known. If you leave, you cannot send it again from here.'
+            : 'What you typed is not saved. If you leave, it is lost.'
+        }
       />
     </Box>
   );

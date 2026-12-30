@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { type QueryKey, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
@@ -55,7 +55,10 @@ function onStep(
   );
 }
 
-function show({ canEdit = true } = {}) {
+function show({
+  canEdit = true,
+  alsoRefetch,
+}: { canEdit?: boolean; alsoRefetch?: readonly QueryKey[] } = {}) {
   const client = createApiClient({
     session: { getCsrfToken: () => 'a'.repeat(64), onRefused: vi.fn() },
   });
@@ -72,6 +75,7 @@ function show({ canEdit = true } = {}) {
             visitId="1842"
             timeZone="America/New_York"
             canEdit={canEdit}
+            alsoRefetch={alsoRefetch}
             renderSpotPicker={({ onChange }) => (
               <button type="button" onClick={() => onChange({ spotCode: 'B2', passesOver: null })}>
                 Pick B2
@@ -95,7 +99,7 @@ function show({ canEdit = true } = {}) {
     </AppTheme>,
   );
   const readAgain = () => cache.invalidateQueries({ queryKey: visitKeys.detail('1842') });
-  return { user, router, readAgain, ...view };
+  return { user, router, cache, readAgain, ...view };
 }
 
 const STEPS = [
@@ -252,6 +256,86 @@ describe('VisitPage', () => {
     expect(
       await screen.findByText('The visit now shows what the discarded request asked for.'),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['move', 'ON_RAMP', 'parking', ['Change spot', 'Pick B2', 'Move aircraft']],
+    ['cancellation', 'INBOUND', 'cancellation', ['Cancel visit', 'Cancel visit']],
+  ] as const)(
+    'keeps Retry and Discard for an unknown %s after its form closes',
+    async (_name, status, step, presses) => {
+      const api = fakeVisit(visitIn(status));
+      onStep(api, step, {}, lost);
+      const { user } = show();
+      await loaded();
+
+      for (const name of presses) {
+        await user.click(button(name));
+      }
+      await unknownText();
+      await user.click(button('Close'));
+
+      await unknownText();
+      expect(dialog()).not.toBeInTheDocument();
+      expect(button('Retry')).toBeEnabled();
+      expect(button('Discard')).toBeEnabled();
+      expect(offered()).toEqual([]);
+    },
+  );
+
+  it.each(['Close', 'Cancel', 'Escape', 'Save', 'a late Save', 'a read that ends the visit'])(
+    'warns about typed estimates when leaving, until the form is closed by %s',
+    async (way) => {
+      const api = fakeVisit(visitIn('ON_RAMP'));
+      server.use(
+        offContractHandler(VISIT, 'put', () => HttpResponse.json({ data: api.visit, meta })),
+      );
+      const { user, router, readAgain } = show();
+      await loaded();
+      await user.click(button('Edit estimates'));
+      await user.type(screen.getByRole('textbox', { name: 'Notes' }), 'Tow bar');
+
+      void router.navigate('/visits');
+      expect(await screen.findByRole('dialog', { name: 'Leave this page?' })).toHaveTextContent(
+        'What you typed is not saved. If you leave, it is lost.',
+      );
+      await user.click(button('Stay'));
+      await waitFor(() => expect(screen.queryByText('Leave this page?')).not.toBeInTheDocument());
+
+      if (way === 'Escape') {
+        await user.keyboard('{Escape}');
+      } else if (way === 'a read that ends the visit') {
+        api.visit = visitIn('DEPARTED');
+        await readAgain();
+      } else if (way === 'a late Save') {
+        api.visit = visitIn('DEPARTED');
+        await user.click(button('Save'));
+      } else {
+        await user.click(button(way));
+      }
+      await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+
+      await router.navigate('/visits');
+      expect(await screen.findByRole('heading', { name: 'Visits' })).toBeInTheDocument();
+    },
+  );
+
+  it('reads the other sections again after a confirmed step', async () => {
+    const api = fakeVisit(visitIn('EXPECTED'));
+    onStep(api, 'inbound', { status: 'INBOUND' });
+    const { user, cache } = show({ alsoRefetch: [['spots']] });
+    const readSpots = vi.fn(() => Promise.resolve([]));
+    const unsubscribe = new QueryObserver(cache, {
+      queryKey: ['spots'],
+      queryFn: readSpots,
+    }).subscribe(() => {});
+    await loaded();
+    expect(readSpots).toHaveBeenCalledTimes(1);
+
+    await user.click(button('Mark inbound'));
+
+    await waitFor(() => expect(readSpots).toHaveBeenCalledTimes(2));
+    unsubscribe();
   });
 
   it('keeps the unknown result of a one-click step, and says why its retry failed', async () => {
