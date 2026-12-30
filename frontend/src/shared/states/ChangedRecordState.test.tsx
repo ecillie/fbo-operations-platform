@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ChangedRecordState } from '../index';
+import { AppTheme, ChangedRecordState } from '../index';
 import { findAxeViolations } from '../testing/axe';
 import { renderAfterAction, renderThemed } from '../testing/render';
 
@@ -11,10 +11,15 @@ const changes = [
   { label: 'Notes', opened: '', current: 'Needs fuel', typed: '' },
 ];
 
-function notice({ saving = false, onSaveAnyway = () => {}, onTakeNew = () => {} } = {}) {
+function notice({
+  shown = changes,
+  saving = false,
+  onSaveAnyway = () => {},
+  onTakeNew = () => {},
+} = {}) {
   return (
     <ChangedRecordState
-      changes={changes}
+      changes={shown}
       saving={saving}
       onSaveAnyway={onSaveAnyway}
       onTakeNew={onTakeNew}
@@ -22,10 +27,15 @@ function notice({ saving = false, onSaveAnyway = () => {}, onTakeNew = () => {} 
   );
 }
 
-const cellsOf = (field: string) =>
-  within(screen.getByRole('row', { name: new RegExp(`^${field}`) }))
+const cellsIn = (row: HTMLElement) =>
+  within(row)
     .getAllByRole('cell')
     .map((cell) => cell.textContent);
+
+const cellsOf = (field: string) =>
+  cellsIn(screen.getByRole('row', { name: new RegExp(`^${field}`) }));
+
+const changedRows = () => screen.getAllByRole('row').slice(1).map(cellsIn);
 
 describe('ChangedRecordState', () => {
   it('lists each changed field with its opened, current and typed value', () => {
@@ -39,6 +49,39 @@ describe('ChangedRecordState', () => {
     ]);
     expect(cellsOf('Tail number')).toEqual(['Tail number', 'N100AB', 'N200CD', 'N300EF']);
     expect(cellsOf('Notes')).toEqual(['Notes', 'Empty', 'Needs fuel', 'Empty']);
+  });
+
+  it('keeps a row for each of two fields with the same label, also when the changes differ', () => {
+    const sameLabel = [
+      { label: 'Phone', opened: '1', current: '2', typed: '3' },
+      { label: 'Phone', opened: '4', current: '5', typed: '6' },
+    ];
+    // The wrapper stays over the rerender, so that the second list updates the table in place.
+    const { rerender } = render(notice({ shown: [...changes, ...sameLabel] }), {
+      wrapper: AppTheme,
+    });
+
+    expect(changedRows().slice(2)).toEqual([
+      ['Phone', '1', '2', '3'],
+      ['Phone', '4', '5', '6'],
+    ]);
+
+    rerender(notice({ shown: sameLabel }));
+
+    expect(changedRows()).toEqual([
+      ['Phone', '1', '2', '3'],
+      ['Phone', '4', '5', '6'],
+    ]);
+  });
+
+  it('shows a value of only spaces as Empty and any other value unchanged', () => {
+    renderThemed(
+      notice({
+        shown: [{ label: 'Notes', opened: '   ', current: ' \n\t', typed: ' Call first ' }],
+      }),
+    );
+
+    expect(cellsOf('Notes')).toEqual(['Notes', 'Empty', 'Empty', ' Call first ']);
   });
 
   it('announces only that the record changed and nothing is saved, without taking focus', async () => {

@@ -11,7 +11,7 @@ export type ChangedField = {
   typed: string;
 };
 
-const shown = (value: string) => value || 'Empty';
+const shown = (value: string) => (value.trim() ? value : 'Empty');
 
 const columns: DataTableColumn<ChangedField>[] = [
   { id: 'field', header: 'Field', render: (change) => change.label },
@@ -51,8 +51,9 @@ export function ChangedRecordState({
       <DataTable
         caption="Changed fields"
         columns={columns}
-        rows={changes}
-        rowKey={(change) => change.label}
+        // Two fields can have the same label, so a row is known by its place.
+        rows={changes.map((change, place) => ({ ...change, place }))}
+        rowKey={({ place }) => String(place)}
       />
     </Stack>
   );
