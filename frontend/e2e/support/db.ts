@@ -39,14 +39,14 @@ function change(statements: string, variables: Record<string, string>, failure: 
  * not deleted, so the reset fails on a visit that has one.
  */
 export function resetDatabase(): void {
-  // An area cannot be deleted while another names it as parent. Its code becomes its name, because
-  // two top-level areas cannot share a name.
+  // An area cannot be deleted while another names it as parent. Top-level areas cannot share a name,
+  // checked row by row, so each gets one that no real area has.
   change(
     `DELETE FROM aircraft_visits;
      DELETE FROM parking_spot_preferences;
      DELETE FROM parking_spots;
      DELETE FROM parking_area_preferences;
-     UPDATE parking_areas SET parent_area_code = NULL, name = area_code;
+     UPDATE parking_areas SET parent_area_code = NULL, name = 'reset ' || area_code;
      DELETE FROM parking_areas;
      DELETE FROM aircraft;
      DELETE FROM aircraft_models;
