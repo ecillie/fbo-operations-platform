@@ -1,6 +1,5 @@
 package com.ecillie.fbomanager.parking.internal;
 
-import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
 import static com.ecillie.fbomanager.web.RequestText.nullableCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
 import static com.ecillie.fbomanager.web.RequestText.pathCode;
@@ -77,7 +76,7 @@ class ParkingAreaController {
 
 	@GetMapping
 	ApiResponse<List<AreaResponse>> areas(ActorContext actor, HttpServletResponse response) {
-		return envelope(this.areas.areas(actor).stream().map(AreaResponse::of).toList(), this.clock, response);
+		return ApiResponse.of(this.areas.areas(actor).stream().map(AreaResponse::of).toList(), this.clock, response);
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -88,12 +87,12 @@ class ParkingAreaController {
 				request.name(), request.notes().orElse(null), true, null), actor);
 		// A stored area code needs no encoding.
 		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + "/parking-areas/" + created.area().areaCode()))
-				.body(envelope(AreaResponse.of(created), this.clock, response));
+				.body(ApiResponse.of(AreaResponse.of(created), this.clock, response));
 	}
 
 	@GetMapping("/{areaCode}")
 	ApiResponse<AreaResponse> area(@PathVariable String areaCode, ActorContext actor, HttpServletResponse response) {
-		return envelope(AreaResponse.of(this.areas.area(areaCode(areaCode), actor)), this.clock, response);
+		return ApiResponse.of(AreaResponse.of(this.areas.area(areaCode(areaCode), actor)), this.clock, response);
 	}
 
 	@PutMapping(path = "/{areaCode}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -101,7 +100,7 @@ class ParkingAreaController {
 			ActorContext actor, HttpServletResponse response) {
 		AreaUpdate update = new AreaUpdate(areaCode(areaCode), request.parentAreaCode().orElse(null), request.name(),
 				request.notes().orElse(null));
-		return envelope(AreaResponse.of(this.areas.updateArea(update, actor)), this.clock, response);
+		return ApiResponse.of(AreaResponse.of(this.areas.updateArea(update, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = "/{areaCode}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -109,14 +108,15 @@ class ParkingAreaController {
 			@Valid @RequestBody(required = false) DeactivateAreaRequest request, ActorContext actor,
 			HttpServletResponse response) {
 		String reason = request == null ? null : request.reason();
-		return envelope(AreaResponse.of(this.areas.deactivateArea(areaCode(areaCode), reason, actor)), this.clock,
+		return ApiResponse.of(AreaResponse.of(this.areas.deactivateArea(areaCode(areaCode), reason, actor)), this.clock,
 				response);
 	}
 
 	@PostMapping(path = "/{areaCode}/activate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<AreaResponse> activateArea(@PathVariable String areaCode, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(AreaResponse.of(this.areas.activateArea(areaCode(areaCode), actor)), this.clock, response);
+		return ApiResponse.of(AreaResponse.of(this.areas.activateArea(areaCode(areaCode), actor)), this.clock,
+				response);
 	}
 
 	private static String areaCode(String path) {

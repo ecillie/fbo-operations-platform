@@ -1,5 +1,8 @@
 package com.ecillie.fbomanager.visits.internal;
 
+import static com.ecillie.fbomanager.web.ApiQuery.invalid;
+import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
+import static com.ecillie.fbomanager.web.ApiQuery.single;
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
 import static com.ecillie.fbomanager.web.RequestText.text;
@@ -11,8 +14,6 @@ import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.GeneratedId;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
-import com.ecillie.fbomanager.shared.RepositoryPageRequest;
-import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.visits.VisitModels.AircraftVisit;
 import com.ecillie.fbomanager.visits.VisitModels.OperationalVisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.ServiceSummary;
@@ -34,7 +35,6 @@ import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
-import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
 import com.ecillie.fbomanager.web.IdempotentOperation;
 import com.ecillie.fbomanager.web.RequestText;
@@ -69,9 +69,6 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping(ApiConstants.V1_PATH + "/aircraft-visits")
 class VisitController {
-
-	// The repository breaks ties by ascending visit ID only.
-	private static final ApiSort TIE_BREAKER = new ApiSort("visitId", ApiSort.Direction.ASC);
 
 	// The form of a stored spot or area code.
 	private static final String CODE_FORMAT = "[A-Z0-9][A-Z0-9_-]{0,31}";
@@ -115,7 +112,7 @@ class VisitController {
 					"estimatedDepartureAt",
 					"updatedAt"}, defaultSort = "estimatedArrivalAt,asc", tieBreaker = "visitId") ApiPageRequest page,
 			ActorContext actor, HttpServletResponse response) {
-		RepositoryPage<VisitDetail> found = this.visits.visits(filter(page), repositoryPage(page), actor);
+		RepositoryPage<VisitDetail> found = this.visits.visits(filter(page), repositoryPage(page, "visitId"), actor);
 		return new ApiCollectionResponse<>(
 				found.items().stream().map(detail -> VisitResponse.of(detail.visit())).toList(),
 				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
@@ -131,7 +128,7 @@ class VisitController {
 		IdempotentResult<AircraftVisit> created = this.visits.create(command, actor, key);
 		return commandStatus(created)
 				.location(URI.create(ApiConstants.V1_PATH + "/aircraft-visits/" + created.value().visitId()))
-				.body(envelope(created.value(), response));
+				.body(ApiResponse.of(VisitResponse.of(created.value()), this.clock, response));
 	}
 
 	@PutMapping(path = "/{visitId}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -139,14 +136,14 @@ class VisitController {
 			ActorContext actor, HttpServletResponse response) {
 		UpdateVisit command = new UpdateVisit(id(visitId), Instant.parse(request.estimatedArrivalAt()),
 				Instant.parse(request.estimatedDepartureAt()), request.notes().orElse(null));
-		return envelope(this.visits.update(command, actor), response);
+		return ApiResponse.of(VisitResponse.of(this.visits.update(command, actor)), this.clock, response);
 	}
 
 	@GetMapping("/{visitId}")
 	ApiResponse<VisitDetailResponse> visit(@PathVariable String visitId, ActorContext actor,
 			HttpServletResponse response) {
-		return new ApiResponse<>(VisitDetailResponse.of(this.visits.operationalDetail(id(visitId), actor)),
-				ApiMeta.of(this.clock, response));
+		return ApiResponse.of(VisitDetailResponse.of(this.visits.operationalDetail(id(visitId), actor)), this.clock,
+				response);
 	}
 
 	@PostMapping(path = "/{visitId}/inbound", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -204,11 +201,7 @@ class VisitController {
 
 	private ResponseEntity<ApiResponse<VisitResponse>> transitioned(IdempotentResult<AircraftVisit> result,
 			HttpServletResponse response) {
-		return commandStatus(result).body(envelope(result.value(), response));
-	}
-
-	private ApiResponse<VisitResponse> envelope(AircraftVisit visit, HttpServletResponse response) {
-		return new ApiResponse<>(VisitResponse.of(visit), ApiMeta.of(this.clock, response));
+		return commandStatus(result).body(ApiResponse.of(VisitResponse.of(result.value()), this.clock, response));
 	}
 
 	// No visit has an ID of another form.
@@ -279,35 +272,6 @@ class VisitController {
 			throw invalid(filter + " has an unacceptable form.");
 		}
 		return code;
-	}
-
-	private static String single(ApiPageRequest page, String filter) {
-		List<String> values = page.filters().get(filter);
-		if (values == null) {
-			return null;
-		}
-		if (values.size() != 1) {
-			throw invalid(filter + " may be supplied only once.");
-		}
-		return values.getFirst();
-	}
-
-	private static RepositoryPageRequest repositoryPage(ApiPageRequest page) {
-		ApiSort first = page.sort().getFirst();
-		List<ApiSort> rest = page.sort().subList(1, page.sort().size());
-		if (!rest.isEmpty() && !rest.equals(List.of(TIE_BREAKER))) {
-			throw invalid("Only one sort field is supported, optionally followed by visitId,asc.");
-		}
-		long offset = (long) page.page() * page.size();
-		if (offset > Integer.MAX_VALUE) {
-			throw invalid("page is outside the allowed range.");
-		}
-		return new RepositoryPageRequest((int) offset, page.size(), first.field(),
-				Direction.valueOf(first.direction().name()));
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_QUERY", message);
 	}
 
 	/** The instants a date window covers, the end excluded. Either may be null. */

@@ -1,5 +1,7 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
+import static com.ecillie.fbomanager.web.ApiQuery.firstSortPage;
+import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.RequestText.code;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
 import static com.ecillie.fbomanager.web.RequestText.pathCode;
@@ -16,7 +18,6 @@ import com.ecillie.fbomanager.aircraft.AircraftService;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
-import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
@@ -91,7 +92,7 @@ class AircraftCatalogController {
 			@BoundedPage(allowedSorts = {"code", "name"}, defaultSort = {
 					"name,asc"}, tieBreaker = "code") ApiPageRequest page,
 			ActorContext actor, HttpServletResponse response) {
-		return collection(this.aircraft.categories(repositoryPage(page), actor), CategoryResponse::of, page, response);
+		return collection(this.aircraft.categories(catalogPage(page), actor), CategoryResponse::of, page, response);
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -100,13 +101,15 @@ class AircraftCatalogController {
 			ActorContext actor, HttpServletResponse response) {
 		AircraftCategory category = this.aircraft.createCategory(
 				new AircraftCategory(request.code(), request.name(), request.description().orElse(null), null), actor);
-		return created(CATEGORIES, category.code(), envelope(CategoryResponse.of(category), response));
+		return created(CATEGORIES, category.code(),
+				ApiResponse.of(CategoryResponse.of(category), this.clock, response));
 	}
 
 	@GetMapping(CATEGORIES + "/{code}")
 	ApiResponse<CategoryResponse> category(@PathVariable String code, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(CategoryResponse.of(this.aircraft.category(categoryCode(code), actor)), response);
+		return ApiResponse.of(CategoryResponse.of(this.aircraft.category(categoryCode(code), actor)), this.clock,
+				response);
 	}
 
 	@PutMapping(path = CATEGORIES + "/{code}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -114,7 +117,7 @@ class AircraftCatalogController {
 			ActorContext actor, HttpServletResponse response) {
 		AircraftCategory category = new AircraftCategory(categoryCode(code), request.name(),
 				request.description().orElse(null), null);
-		return envelope(CategoryResponse.of(this.aircraft.updateCategory(category, actor)), response);
+		return ApiResponse.of(CategoryResponse.of(this.aircraft.updateCategory(category, actor)), this.clock, response);
 	}
 
 	@GetMapping(OPERATION_TYPES)
@@ -123,7 +126,7 @@ class AircraftCatalogController {
 					"name,asc"}, tieBreaker = "code") ApiPageRequest page,
 			ActorContext actor, HttpServletResponse response) {
 		AircraftOperationTypeFilter filter = new AircraftOperationTypeFilter(activeFilter(page));
-		return collection(this.aircraft.operationTypes(filter, repositoryPage(page), actor), OperationTypeResponse::of,
+		return collection(this.aircraft.operationTypes(filter, catalogPage(page), actor), OperationTypeResponse::of,
 				page, response);
 	}
 
@@ -132,14 +135,15 @@ class AircraftCatalogController {
 			ActorContext actor, HttpServletResponse response) {
 		AircraftOperationType type = this.aircraft.createOperationType(new AircraftOperationType(request.code(),
 				request.name(), request.description().orElse(null), true, null), actor);
-		return created(OPERATION_TYPES, type.code(), envelope(OperationTypeResponse.of(type), response));
+		return created(OPERATION_TYPES, type.code(),
+				ApiResponse.of(OperationTypeResponse.of(type), this.clock, response));
 	}
 
 	@GetMapping(OPERATION_TYPES + "/{code}")
 	ApiResponse<OperationTypeResponse> operationType(@PathVariable String code, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(OperationTypeResponse.of(this.aircraft.operationType(operationTypeCode(code), actor)),
-				response);
+		return ApiResponse.of(OperationTypeResponse.of(this.aircraft.operationType(operationTypeCode(code), actor)),
+				this.clock, response);
 	}
 
 	@PutMapping(path = OPERATION_TYPES + "/{code}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -148,28 +152,31 @@ class AircraftCatalogController {
 		// The service keeps the stored active state, whatever is passed here.
 		AircraftOperationType type = new AircraftOperationType(operationTypeCode(code), request.name(),
 				request.description().orElse(null), true, null);
-		return envelope(OperationTypeResponse.of(this.aircraft.updateOperationType(type, actor)), response);
+		return ApiResponse.of(OperationTypeResponse.of(this.aircraft.updateOperationType(type, actor)), this.clock,
+				response);
 	}
 
 	@PostMapping(path = OPERATION_TYPES + "/{code}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<OperationTypeResponse> deactivateOperationType(@PathVariable String code, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(OperationTypeResponse.of(this.aircraft.deactivateOperationType(operationTypeCode(code), actor)),
-				response);
+		return ApiResponse.of(
+				OperationTypeResponse.of(this.aircraft.deactivateOperationType(operationTypeCode(code), actor)),
+				this.clock, response);
 	}
 
 	@PostMapping(path = OPERATION_TYPES + "/{code}/activate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<OperationTypeResponse> activateOperationType(@PathVariable String code, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(OperationTypeResponse.of(this.aircraft.activateOperationType(operationTypeCode(code), actor)),
-				response);
+		return ApiResponse.of(
+				OperationTypeResponse.of(this.aircraft.activateOperationType(operationTypeCode(code), actor)),
+				this.clock, response);
 	}
 
 	@GetMapping(MANUFACTURERS)
 	ApiCollectionResponse<ManufacturerResponse> manufacturers(
 			@BoundedPage(allowedSorts = "name", defaultSort = {"name,asc"}, tieBreaker = "name") ApiPageRequest page,
 			ActorContext actor, HttpServletResponse response) {
-		return collection(this.aircraft.manufacturers(repositoryPage(page), actor), ManufacturerResponse::of, page,
+		return collection(this.aircraft.manufacturers(catalogPage(page), actor), ManufacturerResponse::of, page,
 				response);
 	}
 
@@ -178,13 +185,15 @@ class AircraftCatalogController {
 			@Valid @RequestBody ManufacturerRequest request, ActorContext actor, HttpServletResponse response) {
 		AircraftManufacturer manufacturer = this.aircraft
 				.createManufacturer(new AircraftManufacturer(request.name(), null), actor);
-		return created(MANUFACTURERS, manufacturer.name(), envelope(ManufacturerResponse.of(manufacturer), response));
+		return created(MANUFACTURERS, manufacturer.name(),
+				ApiResponse.of(ManufacturerResponse.of(manufacturer), this.clock, response));
 	}
 
 	@GetMapping(MANUFACTURERS + "/{manufacturer}")
 	ApiResponse<ManufacturerResponse> manufacturer(@PathVariable String manufacturer, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(ManufacturerResponse.of(this.aircraft.manufacturer(manufacturerName(manufacturer), actor)),
+		return ApiResponse.of(
+				ManufacturerResponse.of(this.aircraft.manufacturer(manufacturerName(manufacturer), actor)), this.clock,
 				response);
 	}
 
@@ -196,7 +205,7 @@ class AircraftCatalogController {
 		Boolean active = activeFilter(page);
 		// An unknown manufacturer is not found, rather than a list without models.
 		String stored = this.aircraft.manufacturer(manufacturerName(manufacturer), actor).name();
-		return collection(this.aircraft.models(new AircraftModelFilter(stored, active), repositoryPage(page), actor),
+		return collection(this.aircraft.models(new AircraftModelFilter(stored, active), catalogPage(page), actor),
 				ModelResponse::of, page, response);
 	}
 
@@ -208,13 +217,14 @@ class AircraftCatalogController {
 				new AircraftModel(key, request.aircraftCategoryCode(), request.icaoTypeCode().orElse(null), true, null),
 				actor);
 		return created(MANUFACTURERS + "/" + pathSegment(model.key().manufacturerName()) + "/models",
-				model.key().modelName(), envelope(ModelResponse.of(model), response));
+				model.key().modelName(), ApiResponse.of(ModelResponse.of(model), this.clock, response));
 	}
 
 	@GetMapping(MODELS + "/{model}")
 	ApiResponse<ModelResponse> model(@PathVariable String manufacturer, @PathVariable String model, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(ModelResponse.of(this.aircraft.model(modelKey(manufacturer, model), actor)), response);
+		return ApiResponse.of(ModelResponse.of(this.aircraft.model(modelKey(manufacturer, model), actor)), this.clock,
+				response);
 	}
 
 	@PutMapping(path = MODELS + "/{model}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -223,24 +233,21 @@ class AircraftCatalogController {
 		// The service keeps the stored active state, whatever is passed here.
 		AircraftModel replacement = new AircraftModel(modelKey(manufacturer, model), request.aircraftCategoryCode(),
 				request.icaoTypeCode().orElse(null), true, null);
-		return envelope(ModelResponse.of(this.aircraft.updateModel(replacement, actor)), response);
+		return ApiResponse.of(ModelResponse.of(this.aircraft.updateModel(replacement, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = MODELS + "/{model}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<ModelResponse> deactivateModel(@PathVariable String manufacturer, @PathVariable String model,
 			ActorContext actor, HttpServletResponse response) {
-		return envelope(ModelResponse.of(this.aircraft.deactivateModel(modelKey(manufacturer, model), actor)),
-				response);
+		return ApiResponse.of(ModelResponse.of(this.aircraft.deactivateModel(modelKey(manufacturer, model), actor)),
+				this.clock, response);
 	}
 
 	@PostMapping(path = MODELS + "/{model}/activate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<ModelResponse> activateModel(@PathVariable String manufacturer, @PathVariable String model,
 			ActorContext actor, HttpServletResponse response) {
-		return envelope(ModelResponse.of(this.aircraft.activateModel(modelKey(manufacturer, model), actor)), response);
-	}
-
-	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		return new ApiResponse<>(data, ApiMeta.of(this.clock, response));
+		return ApiResponse.of(ModelResponse.of(this.aircraft.activateModel(modelKey(manufacturer, model), actor)),
+				this.clock, response);
 	}
 
 	private <S, T> ApiCollectionResponse<T> collection(RepositoryPage<S> found, Function<S, T> mapper,
@@ -258,19 +265,13 @@ class AircraftCatalogController {
 		return UriUtils.encodePathSegment(value, StandardCharsets.UTF_8);
 	}
 
-	private static RepositoryPageRequest repositoryPage(ApiPageRequest page) {
-		ApiSort first = page.sort().getFirst();
+	private static RepositoryPageRequest catalogPage(ApiPageRequest page) {
 		// The repository breaks ties by ascending code only.
-		if (!first.field().equals("code")
+		if (!page.sort().getFirst().field().equals("code")
 				&& page.sort().stream().anyMatch(sort -> sort.equals(new ApiSort("code", ApiSort.Direction.DESC)))) {
 			throw invalid("code can only break ties in ascending order.");
 		}
-		long offset = (long) page.page() * page.size();
-		if (offset > Integer.MAX_VALUE) {
-			throw invalid("page is outside the allowed range.");
-		}
-		return new RepositoryPageRequest((int) offset, page.size(), first.field(),
-				Direction.valueOf(first.direction().name()));
+		return firstSortPage(page);
 	}
 
 	static Boolean activeFilter(ApiPageRequest page) {
@@ -282,10 +283,6 @@ class AircraftCatalogController {
 			throw invalid("active must be true or false, supplied once.");
 		}
 		return Boolean.valueOf(values.getFirst());
-	}
-
-	static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_QUERY", message);
 	}
 
 	private static String categoryCode(String path) {

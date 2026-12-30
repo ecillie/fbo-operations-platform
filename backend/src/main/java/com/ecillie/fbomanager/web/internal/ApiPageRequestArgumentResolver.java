@@ -1,6 +1,7 @@
 package com.ecillie.fbomanager.web.internal;
 
-import com.ecillie.fbomanager.web.ApiException;
+import static com.ecillie.fbomanager.web.ApiQuery.invalid;
+
 import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
@@ -13,7 +14,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.core.MethodParameter;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -123,9 +123,5 @@ final class ApiPageRequestArgumentResolver implements HandlerMethodArgumentResol
 			result.put(filter, Arrays.asList(values));
 		}
 		return result;
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_QUERY", message);
 	}
 }
