@@ -36,7 +36,19 @@ public enum AuditAction {
 																																																									AuditCategory.CATALOG), AIRCRAFT_UPDATE(
 																																																											AuditCategory.CATALOG), AIRCRAFT_DEACTIVATE(
 																																																													AuditCategory.CATALOG), AIRCRAFT_ACTIVATE(
-																																																															AuditCategory.CATALOG);
+																																																															AuditCategory.CATALOG), PARKING_AREA_CREATE(
+																																																																	AuditCategory.CATALOG), PARKING_AREA_UPDATE(
+																																																																			AuditCategory.CATALOG), PARKING_AREA_DEACTIVATE(
+																																																																					AuditCategory.CATALOG), PARKING_AREA_ACTIVATE(
+																																																																							AuditCategory.CATALOG), PARKING_SPOT_CREATE(
+																																																																									AuditCategory.CATALOG), PARKING_SPOT_UPDATE(
+																																																																											AuditCategory.CATALOG), PARKING_SPOT_TAKE_OUT_OF_SERVICE(
+																																																																													AuditCategory.CATALOG), PARKING_SPOT_RETURN_TO_SERVICE(
+																																																																															AuditCategory.CATALOG), PARKING_AREA_PREFERENCE_SAVE(
+																																																																																	AuditCategory.CATALOG), PARKING_AREA_PREFERENCE_REMOVE(
+																																																																																			AuditCategory.CATALOG), PARKING_SPOT_PREFERENCE_SAVE(
+																																																																																					AuditCategory.CATALOG), PARKING_SPOT_PREFERENCE_REMOVE(
+																																																																																							AuditCategory.CATALOG);
 
 	private final AuditCategory category;
 
