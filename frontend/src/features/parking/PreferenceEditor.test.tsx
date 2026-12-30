@@ -274,23 +274,25 @@ describe('PreferenceEditor', () => {
     expect(state.reads).toBe(2);
   });
 
-  it.each(['PARKING_AREA_NOT_FOUND', 'PARKING_SPOT_NOT_FOUND', 'AIRCRAFT_CATEGORY_NOT_FOUND'])(
-    'shows the message of %s at the row and keeps what was typed',
-    async (code) => {
-      serveArea();
-      serveSave(() => refusal(404, code, 'It is no longer there.'));
-      const { user } = show();
-      const field = await rankOf('Jet');
+  it.each([
+    'PARKING_AREA_NOT_FOUND',
+    'PARKING_SPOT_NOT_FOUND',
+    'AIRCRAFT_CATEGORY_NOT_FOUND',
+    'PARKING_PREFERENCE_NOT_FOUND',
+  ])('shows the message of %s at the row and keeps what was typed', async (code) => {
+    serveArea();
+    serveSave(() => refusal(404, code, 'It is no longer there.'));
+    const { user } = show();
+    const field = await rankOf('Jet');
 
-      await retype(user, field, '7');
-      await user.click(button('Save rank for Jet'));
+    await retype(user, field, '7');
+    await user.click(button('Save rank for Jet'));
 
-      const message = await screen.findByText('It is no longer there.');
-      expect(field.closest('tr')).toContainElement(message);
-      expect(field).toHaveValue('7');
-      expect(screen.queryByText('Saved')).not.toBeInTheDocument();
-    },
-  );
+    const message = await screen.findByText('It is no longer there.');
+    expect(field.closest('tr')).toContainElement(message);
+    expect(field).toHaveValue('7');
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
 
   it('reads the list again after a lost answer to a save and says it may have happened', async () => {
     const state = serveArea();

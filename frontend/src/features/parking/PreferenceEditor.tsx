@@ -63,18 +63,28 @@ function usePreferenceWrites(client: ApiClient, { kind, code }: Target, report: 
         report.lost();
         return 'lost';
       }
+      setRefusal(failure.message);
+      return 'refused';
+    }
+    report.done();
+    return 'done';
+  }
+
+  async function removeRank(categoryCode: string) {
+    try {
+      await (kind === 'area'
+        ? removeArea.mutateAsync({ areaCode: code, categoryCode })
+        : removeSpot.mutateAsync({ spotCode: code, categoryCode }));
+    } catch (error) {
       // Someone else removed it first, which is what was asked for.
-      if (failure.code !== 'PARKING_PREFERENCE_NOT_FOUND') {
-        setRefusal(failure.message);
-        return 'refused';
+      if ((error as ApiFailure).code !== 'PARKING_PREFERENCE_NOT_FOUND') {
+        throw error;
       }
       const preferences =
         kind === 'area' ? parkingKeys.areaPreferences(code) : parkingKeys.spotPreferences(code);
       void queryClient.invalidateQueries({ queryKey: preferences });
       void queryClient.invalidateQueries({ queryKey: parkingKeys.spots() });
     }
-    report.done();
-    return 'done';
   }
 
   const saving = saveArea.isPending || saveSpot.isPending;
@@ -91,12 +101,7 @@ function usePreferenceWrites(client: ApiClient, { kind, code }: Target, report: 
           ? saveArea.mutateAsync({ areaCode: code, ...variables })
           : saveSpot.mutateAsync({ spotCode: code, ...variables });
       }),
-    remove: (categoryCode: string) =>
-      send(() =>
-        kind === 'area'
-          ? removeArea.mutateAsync({ areaCode: code, categoryCode })
-          : removeSpot.mutateAsync({ spotCode: code, categoryCode }),
-      ),
+    remove: (categoryCode: string) => send(() => removeRank(categoryCode)),
   };
 }
 
