@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { airportLocalToUtc, utcToAirportLocal } from './airportLocalTime';
+import { AirportTimeError, airportLocalToUtc, utcToAirportLocal } from './airportLocalTime';
 
 const NEW_YORK = 'America/New_York';
 // Its clocks change by half an hour, from +10:30 to +11:00.
@@ -9,6 +9,12 @@ const LORD_HOWE = 'Australia/Lord_Howe';
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+
+// AirportTimeError extends RangeError, so toThrow(RangeError) alone accepts both.
+function expectPlainRangeError(convert: () => unknown) {
+  expect(convert).toThrow(RangeError);
+  expect(convert).not.toThrow(AirportTimeError);
+}
 
 describe('airportLocalToUtc', () => {
   it.each([
@@ -69,17 +75,30 @@ describe('airportLocalToUtc', () => {
     '2026-08-09T14:03:00',
     '2026-08-09T14:03Z',
     '2026-02-29T14:03',
+    '2026-02-30T10:00',
     '2026-13-01T14:03',
     '2026-08-09T24:00',
     '2026-08-09T14:60',
-    '0000-01-01T00:00',
-  ])('rejects the local time "%s"', (local) => {
-    expect(() => airportLocalToUtc(local, NEW_YORK)).toThrow(RangeError);
+  ])('rejects "%s", which is no local time, with a plain RangeError', (local) => {
+    expectPlainRangeError(() => airportLocalToUtc(local, NEW_YORK));
   });
 
-  it.each(['', 'Mars/Olympus_Mons', '+05:00', '-0500'])('rejects the time zone "%s"', (zone) => {
-    expect(() => airportLocalToUtc('2026-08-09T14:03', zone)).toThrow(RangeError);
-  });
+  it.each(['', 'Mars/Olympus_Mons', '+05:00', '-0500'])(
+    'rejects the time zone "%s" with a plain RangeError',
+    (zone) => {
+      expectPlainRangeError(() => airportLocalToUtc('2026-08-09T14:03', zone));
+    },
+  );
+
+  it.each(['0000-01-01T00:00', '0000-12-31T23:59'])(
+    'rejects the local time "%s" as outside the years 1 to 9999',
+    (local) => {
+      const convert = () => airportLocalToUtc(local, NEW_YORK);
+
+      expect(convert).toThrow(AirportTimeError);
+      expect(convert).toThrow(`"${local}"`);
+    },
+  );
 
   it.each([
     ['9999-12-31T19:00', NEW_YORK],
@@ -87,7 +106,7 @@ describe('airportLocalToUtc', () => {
   ])('rejects %s in %s, whose instant is outside the years 1 to 9999', (local, zone) => {
     const convert = () => airportLocalToUtc(local, zone);
 
-    expect(convert).toThrow(RangeError);
+    expect(convert).toThrow(AirportTimeError);
     expect(convert).toThrow(`Shifted out of the years 1 to 9999: "${local}"`);
   });
 
@@ -131,14 +150,28 @@ describe('utcToAirportLocal', () => {
     '2026-08-09T14:03:27',
     '2026-08-09T14:03:27+00:00',
     '2026-02-29T14:03:27Z',
+    '2026-02-30T10:00:00Z',
     '2026-08-09T24:00:00Z',
-  ])('rejects the instant "%s"', (utc) => {
-    expect(() => utcToAirportLocal(utc, NEW_YORK)).toThrow(RangeError);
+  ])('rejects "%s", which is no instant, with a plain RangeError', (utc) => {
+    expectPlainRangeError(() => utcToAirportLocal(utc, NEW_YORK));
   });
 
-  it.each(['', 'Mars/Olympus_Mons', '+05:00'])('rejects the time zone "%s"', (zone) => {
-    expect(() => utcToAirportLocal('2026-08-09T14:03:27Z', zone)).toThrow(RangeError);
-  });
+  it.each(['', 'Mars/Olympus_Mons', '+05:00'])(
+    'rejects the time zone "%s" with a plain RangeError',
+    (zone) => {
+      expectPlainRangeError(() => utcToAirportLocal('2026-08-09T14:03:27Z', zone));
+    },
+  );
+
+  it.each(['0000-01-01T00:00:00Z', '0000-12-31T23:59:59Z'])(
+    'rejects the instant "%s" as outside the years 1 to 9999',
+    (utc) => {
+      const convert = () => utcToAirportLocal(utc, NEW_YORK);
+
+      expect(convert).toThrow(AirportTimeError);
+      expect(convert).toThrow(`"${utc.slice(0, -1)}`);
+    },
+  );
 
   it.each([
     ['0001-01-01T04:56:01Z', NEW_YORK],
@@ -146,7 +179,7 @@ describe('utcToAirportLocal', () => {
   ])('rejects %s in %s, whose local time is outside the years 1 to 9999', (utc, zone) => {
     const convert = () => utcToAirportLocal(utc, zone);
 
-    expect(convert).toThrow(RangeError);
+    expect(convert).toThrow(AirportTimeError);
     expect(convert).toThrow(`Shifted out of the years 1 to 9999: "${utc}"`);
   });
 

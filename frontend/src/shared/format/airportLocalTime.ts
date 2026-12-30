@@ -7,8 +7,8 @@ const OFFSET = /^GMT(?:([+-])(\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// The time cannot be converted. A bad time zone throws a plain RangeError instead, because
-// another time does not help there.
+// The time is outside the years 1 to 9999, by itself or once the zone shifts it. Other bad input
+// throws a plain RangeError, because another year does not help there.
 export class AirportTimeError extends RangeError {}
 
 // Writes the moment that `time` converts to. Near the ends of the calendar the zone can shift it
@@ -24,13 +24,12 @@ function toIso(ms: number, time: string): string {
 // Reads a date and time as if it were UTC, in milliseconds since the epoch.
 function parseAsUtc(dateTime: string): number {
   const ms = Date.parse(`${dateTime}Z`);
-  // An impossible day rolls over, and there is no year 0.
-  if (
-    Number.isNaN(ms) ||
-    dateTime.startsWith('0000') ||
-    !new Date(ms).toISOString().startsWith(dateTime)
-  ) {
-    throw new AirportTimeError(`Not a calendar date and time: "${dateTime}"`);
+  // An impossible day rolls over.
+  if (Number.isNaN(ms) || !new Date(ms).toISOString().startsWith(dateTime)) {
+    throw new RangeError(`Not a calendar date and time: "${dateTime}"`);
+  }
+  if (dateTime.startsWith('0000')) {
+    throw new AirportTimeError(`Not in the years 1 to 9999: "${dateTime}"`);
   }
   return ms;
 }
@@ -54,7 +53,7 @@ function offsetReader(timeZone: string): (ms: number) => number {
 // none for a time that daylight saving skips, or two, earlier first, for a time it repeats.
 export function airportLocalToUtc(local: string, timeZone: string): string[] {
   if (!LOCAL.test(local)) {
-    throw new AirportTimeError(`Not a local date and time: "${local}"`);
+    throw new RangeError(`Not a local date and time: "${local}"`);
   }
   const wall = parseAsUtc(local);
   const offsetAt = offsetReader(timeZone);
@@ -71,7 +70,7 @@ export function airportLocalToUtc(local: string, timeZone: string): string[] {
 export function utcToAirportLocal(utc: string, timeZone: string): string {
   const match = INSTANT.exec(utc);
   if (!match) {
-    throw new AirportTimeError(`Not a UTC instant: "${utc}"`);
+    throw new RangeError(`Not a UTC instant: "${utc}"`);
   }
   const ms = parseAsUtc(match[1]);
   const offsetAt = offsetReader(timeZone);

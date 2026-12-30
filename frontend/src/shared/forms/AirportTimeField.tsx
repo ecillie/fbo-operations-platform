@@ -35,7 +35,7 @@ const OUTSIDE_YEARS = 'Enter a time in the years 1 to 9999';
 // A datetime-local input also accepts years of five and six digits.
 const FOUR_DIGIT_YEAR = /^\d{4}-/;
 
-// Null for a time that cannot be converted, because an error while rendering breaks the page.
+// Null for a time outside the years 1 to 9999, because an error while rendering breaks the page.
 function convertOrNull<T>(
   convert: (time: string, timeZone: string) => T,
   time: string,

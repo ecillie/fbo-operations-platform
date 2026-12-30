@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AirportTimeField, type AirportTimeValue } from '../index';
 import { findAxeViolations } from '../testing/axe';
@@ -43,6 +43,10 @@ const radio = (name: string) => screen.getByRole('radio', { name });
 function setBadInput(badInput: boolean) {
   Object.defineProperty(input(), 'validity', { value: { badInput }, configurable: true });
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('airport time field', () => {
   it('names the airport zone and hands the form a UTC moment', () => {
@@ -178,6 +182,7 @@ describe('airport time field', () => {
   it.each([
     ['0001-01-01T00:00:00Z', 'America/New_York'],
     ['9999-12-31T23:30:00Z', 'Asia/Tokyo'],
+    ['0000-07-01T12:30:00Z', 'America/New_York'],
   ])('shows an empty input and the reason for the given moment %s in %s', (utc, timeZone) => {
     const { onChange } = renderField({ utc, problem: null }, timeZone);
 
@@ -186,6 +191,16 @@ describe('airport time field', () => {
     fireEvent.blur(input());
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it.each(['2026-02-30T10:00:00Z', 'tomorrow'])(
+    'does not hide that the given value "%s" is no moment',
+    (utc) => {
+      // React also logs an error thrown while rendering.
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      expect(() => renderField({ utc, problem: null })).toThrow(RangeError);
+    },
+  );
 
   it('shows the problem of a given moment before its own reason', () => {
     renderField({ utc: '0001-01-01T00:00:00Z', problem: 'Enter the arrival time.' });
