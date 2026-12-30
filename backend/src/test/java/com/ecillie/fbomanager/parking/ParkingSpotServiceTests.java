@@ -13,9 +13,13 @@ import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
+import com.ecillie.fbomanager.shared.DomainValidationException;
+import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
+import com.ecillie.fbomanager.visits.VisitService;
+import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -24,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -65,6 +70,9 @@ class ParkingSpotServiceTests {
 	private ParkingSpotService spots;
 
 	@Autowired
+	private VisitService visits;
+
+	@Autowired
 	private JdbcClient jdbc;
 
 	@Autowired
@@ -74,7 +82,7 @@ class ParkingSpotServiceTests {
 	private final String subject = "subject-" + UUID.randomUUID();
 
 	private final ActorContext writer = new ActorContext(this.subject,
-			Set.of(Capability.PARKING_READ, Capability.PARKING_WRITE));
+			Set.of(Capability.PARKING_READ, Capability.PARKING_WRITE, Capability.VISITS_WRITE));
 
 	@DynamicPropertySource
 	static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -189,6 +197,52 @@ class ParkingSpotServiceTests {
 	}
 
 	@Test
+	void anOccupiedSpotInAClosedAreaChangesInPlaceButCannotMoveIntoAnotherClosedArea() {
+		create("A1", "CLOSED");
+		create("A2", "CLOSED");
+		arrive("N1", "A1");
+
+		assertFailure(() -> this.spots.updateSpot(spot("A1", "UNDER_CLOSED", "A1"), this.writer),
+				DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
+		assertThat(this.spots.spot("A1", this.writer).spot().parkingAreaCode()).isEqualTo("CLOSED");
+
+		SpotView renamed = this.spots.updateSpot(
+				new ParkingSpot("a1", "closed", "Renamed", OperationalStatus.AVAILABLE, "New note", null), this.writer);
+		assertThat(renamed.occupied()).isTrue();
+		assertThat(renamed.spot()).extracting(ParkingSpot::parkingAreaCode, ParkingSpot::name, ParkingSpot::notes)
+				.containsExactly("CLOSED", "Renamed", "New note");
+		assertThat(this.spots.updateSpot(spot("A1", "OPEN", "A1"), this.writer).occupied()).isTrue();
+		assertThat(this.spots.updateSpot(spot("A2", "UNDER_CLOSED", "A2"), this.writer).spot().parkingAreaCode())
+				.isEqualTo("UNDER_CLOSED");
+	}
+
+	@Test
+	void anArrivalAheadOfAMoveIntoAClosedAreaMakesTheMoveRefused() throws Exception {
+		create("A1", "OPEN");
+		long visit = inboundVisit("N1");
+
+		Future<?> move = race(() -> arrive(visit, "A1"),
+				() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer));
+
+		assertRefused(move, DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
+		assertThat(this.spots.spot("A1", this.writer))
+				.extracting(view -> view.spot().parkingAreaCode(), SpotView::occupied).containsExactly("OPEN", true);
+	}
+
+	@Test
+	void aMoveIntoAClosedAreaAheadOfAnArrivalMakesTheArrivalRefused() throws Exception {
+		create("A1", "OPEN");
+		long visit = inboundVisit("N1");
+
+		Future<?> arrival = race(() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer),
+				() -> arrive(visit, "A1"));
+
+		assertRefused(arrival, DomainValidationException.class, "PARKING_AREA_CLOSED");
+		assertThat(this.spots.spot("A1", this.writer))
+				.extracting(view -> view.spot().parkingAreaCode(), SpotView::occupied).containsExactly("CLOSED", false);
+	}
+
+	@Test
 	void onlyAnEmptySpotGoesOutOfServiceAndItCanBeReturned() {
 		create("A1", "OPEN");
 		create("A2", "OPEN");
@@ -207,35 +261,15 @@ class ParkingSpotServiceTests {
 				.containsExactly(OperationalStatus.AVAILABLE, true);
 	}
 
-	// Holds the arrival uncommitted, with its spot locked, until the shutdown is
-	// waiting on it.
 	@Test
 	void anArrivalThatLocksTheSpotFirstStopsItGoingOutOfService() throws Exception {
 		create("A1", "OPEN");
-		CountDownLatch arrived = new CountDownLatch(1);
-		CountDownLatch commitArrival = new CountDownLatch(1);
-		ExecutorService executor = Executors.newFixedThreadPool(2);
-		try {
-			Future<?> arrival = executor
-					.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
-						arrive("N1", "A1");
-						arrived.countDown();
-						await(commitArrival);
-					}));
-			await(arrived);
-			Future<?> shutdown = executor.submit(() -> this.spots.takeOutOfService("A1", null, this.writer));
-			awaitBlockedSession(shutdown);
-			commitArrival.countDown();
-			arrival.get(10, TimeUnit.SECONDS);
+		long visit = inboundVisit("N1");
 
-			// A deadlock would be reported as a concurrent modification instead.
-			assertThatThrownBy(() -> shutdown.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(
-					DomainConflictException.class,
-					failure -> assertThat(failure.code()).isEqualTo("PARKING_SPOT_OCCUPIED"));
-		} finally {
-			commitArrival.countDown();
-			executor.shutdownNow();
-		}
+		Future<?> shutdown = race(() -> arrive(visit, "A1"),
+				() -> this.spots.takeOutOfService("A1", null, this.writer));
+
+		assertRefused(shutdown, DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
 		assertThat(this.spots.spot("A1", this.writer).spot().status()).isEqualTo(OperationalStatus.AVAILABLE);
 	}
 
@@ -305,6 +339,12 @@ class ParkingSpotServiceTests {
 				failure -> assertThat(failure.code()).isEqualTo(code));
 	}
 
+	// A deadlock would be reported as a concurrent modification instead.
+	private static <T extends DomainException> void assertRefused(Future<?> operation, Class<T> type, String code) {
+		assertThatThrownBy(() -> operation.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class).cause()
+				.isInstanceOfSatisfying(type, failure -> assertThat(failure.code()).isEqualTo(code));
+	}
+
 	private static ParkingSpot spot(String code, String areaCode, String name) {
 		return new ParkingSpot(code, areaCode, name, OperationalStatus.AVAILABLE, null, null);
 	}
@@ -328,16 +368,58 @@ class ParkingSpotServiceTests {
 				""").param("code", code).param("parent", parent).param("active", active).update();
 	}
 
+	// Stores the visit directly, so the spot may lie in a closed area.
 	private void arrive(String tail, String spotCode) {
+		aircraft(tail);
+		this.jdbc.sql("""
+				INSERT INTO aircraft_visits (tail_number, parking_spot_code, status, actual_arrival_at)
+				VALUES (:tail, :spot, 'ON_RAMP', CURRENT_TIMESTAMP)
+				""").param("tail", tail).param("spot", spotCode).update();
+	}
+
+	private void arrive(long visitId, String spotCode) {
+		this.visits.arrive(new ArriveVisit(visitId, spotCode, Instant.now()), this.writer,
+				new IdempotencyKey(UUID.randomUUID().toString()));
+	}
+
+	private long inboundVisit(String tail) {
+		aircraft(tail);
+		return this.jdbc.sql("""
+				INSERT INTO aircraft_visits (tail_number, status) VALUES (:tail, 'INBOUND') RETURNING visit_id
+				""").param("tail", tail).query(Long.class).single();
+	}
+
+	private void aircraft(String tail) {
 		this.jdbc.sql("""
 				INSERT INTO aircraft (tail_number, manufacturer_name, model_name, aircraft_operation_type_code,
 				    fuel_type_code)
 				VALUES (:tail, 'Cessna', '172', 'GENERAL_AVIATION', 'AVGAS_100LL')
 				""").param("tail", tail).update();
-		this.jdbc.sql("""
-				INSERT INTO aircraft_visits (tail_number, parking_spot_code, status, actual_arrival_at)
-				VALUES (:tail, :spot, 'ON_RAMP', CURRENT_TIMESTAMP)
-				""").param("tail", tail).param("spot", spotCode).update();
+	}
+
+	// Holds the first operation uncommitted until the second is waiting on it,
+	// then commits the first and returns the second.
+	private Future<?> race(Runnable first, Runnable second) throws Exception {
+		CountDownLatch firstDone = new CountDownLatch(1);
+		CountDownLatch commitFirst = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> holder = executor
+					.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
+						first.run();
+						firstDone.countDown();
+						await(commitFirst);
+					}));
+			await(firstDone);
+			Future<?> waiter = executor.submit(second);
+			awaitBlockedSession(waiter);
+			commitFirst.countDown();
+			holder.get(10, TimeUnit.SECONDS);
+			return waiter;
+		} finally {
+			commitFirst.countDown();
+			executor.shutdown();
+		}
 	}
 
 	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.

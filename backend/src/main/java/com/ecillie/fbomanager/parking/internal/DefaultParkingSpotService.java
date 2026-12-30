@@ -97,7 +97,9 @@ public class DefaultParkingSpotService implements ParkingSpotService {
 			if (!open.containsKey(spot.parkingAreaCode())) {
 				throw areaNotFound(spot.parkingAreaCode());
 			}
-			if (open.get(previous.parkingAreaCode()) && !open.get(spot.parkingAreaCode())) {
+			// An update in place closes nothing, so it is allowed in a closed area too.
+			boolean moves = !spot.parkingAreaCode().equals(previous.parkingAreaCode());
+			if (moves && !open.get(spot.parkingAreaCode())) {
 				requireUnoccupied(previous.spotCode());
 			}
 			ParkingSpot saved = this.repository.updateSpot(withStatus(spot, previous.status()));
