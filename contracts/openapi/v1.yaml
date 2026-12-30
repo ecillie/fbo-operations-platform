@@ -32,6 +32,8 @@ tags:
     description: Fuel types.
   - name: Aircraft
     description: Aircraft categories, operation types, manufacturers and models.
+  - name: Parking
+    description: Parking areas and spots.
   - name: Contract
     description: This document, as served by the backend.
 
@@ -3278,6 +3280,1743 @@ paths:
         '503':
           $ref: '#/components/responses/WriteUnavailable'
 
+  /api/v1/parking-areas:
+    get:
+      operationId: listParkingAreas
+      tags: [Parking]
+      summary: List the parking areas
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The answer is every root area, each with its
+        descendants, siblings ordered by code. It is not paged.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The root areas.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaListResponse'
+              example:
+                data:
+                  - code: APRON-1
+                    parentAreaCode: null
+                    name: Main apron
+                    notes: null
+                    active: true
+                    open: true
+                    children:
+                      - code: ROW_A
+                        parentAreaCode: APRON-1
+                        name: Row A
+                        notes: null
+                        active: true
+                        open: true
+                        children: []
+                        createdAt: '2026-08-09T14:03:27.125Z'
+                        updatedAt: '2026-08-09T14:03:27.125Z'
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    post:
+      operationId: createParkingArea
+      tags: [Parking]
+      summary: Create a parking area
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        The area is created active, also under a closed parent. The code is stored in uppercase and never
+        changes. The answer is the area with its descendants.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingAreaCreateRequest'
+            example:
+              code: ROW_A
+              parentAreaCode: APRON-1
+              name: Row A
+              notes: null
+      responses:
+        '201':
+          description: The created area.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Location:
+              description: The path of the created record.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaResponse'
+              example:
+                data:
+                  code: ROW_A
+                  parentAreaCode: APRON-1
+                  name: Row A
+                  notes: null
+                  active: true
+                  open: true
+                  children: []
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has the parent code. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            PARKING_CONFLICT when the code already exists, or an area with the same parent has the name in any
+            letter case; nothing is saved.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            PARKING_AREA_CYCLE when the area names itself as its parent.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-areas/{areaCode}:
+    get:
+      operationId: getParkingArea
+      tags: [Parking]
+      summary: Read one parking area
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The area comes with its descendants.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The area and its descendants.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaResponse'
+              example:
+                data:
+                  code: APRON-1
+                  parentAreaCode: null
+                  name: Main apron
+                  notes: null
+                  active: true
+                  open: true
+                  children: []
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    put:
+      operationId: updateParkingArea
+      tags: [Parking]
+      summary: Replace a parking area
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Replaces everything but the code and the active state, so a body holding either is refused. Saves are
+        not versioned, so the last write wins. The answer is the area with its descendants.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingAreaUpdateRequest'
+            example:
+              parentAreaCode: null
+              name: Main apron
+              notes: null
+      responses:
+        '200':
+          description: The saved area and its descendants.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaResponse'
+              example:
+                data:
+                  code: APRON-1
+                  parentAreaCode: null
+                  name: Main apron
+                  notes: null
+                  active: true
+                  open: true
+                  children: []
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has this code or the parent code. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            PARKING_CONFLICT when an area with the same parent has the name in any letter case.
+            PARKING_SPOT_OCCUPIED when the area moves under a closed one, and so would be closed while a spot in
+            it or beneath it is occupied, with the spot codes, separated by commas, in details.parkingSpotCodes.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            PARKING_AREA_CYCLE when the parent is the area or lies beneath it.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-areas/{areaCode}/preferences:
+    get:
+      operationId: listParkingAreaPreferences
+      tags: [Parking]
+      summary: List the category preferences of a parking area
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The answer is the preferences the area itself
+        holds, ordered by rank and then by category code. It is not paged.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The preferences.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaPreferenceListResponse'
+              example:
+                data:
+                  - areaCode: APRON-1
+                    categoryCode: PISTON
+                    rank: 1
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /api/v1/parking-areas/{areaCode}/preferences/{categoryCode}:
+    put:
+      operationId: saveParkingAreaPreference
+      tags: [Parking]
+      summary: Set the rank of a category for a parking area
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Creates the preference or changes its rank, and answers 200 either way. Saves are not versioned, so the
+        last write wins.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingPreferenceRequest'
+            example:
+              rank: 1
+      responses:
+        '200':
+          description: The stored preference.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaPreferenceResponse'
+              example:
+                data:
+                  areaCode: APRON-1
+                  categoryCode: PISTON
+                  rank: 1
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the rank is missing, null or out of range.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a rank
+            that is not a whole number.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND when no area has this code. AIRCRAFT_CATEGORY_NOT_FOUND when no category has
+            the categoryCode. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+    delete:
+      operationId: removeParkingAreaPreference
+      tags: [Parking]
+      summary: Remove the preference of a parking area for a category
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The preference was removed. There is no body.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_PREFERENCE_NOT_FOUND. The area has no preference for this category, or there is no such area.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the removal collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-areas/{areaCode}/deactivate:
+    post:
+      operationId: deactivateParkingArea
+      tags: [Parking]
+      summary: Deactivate a parking area
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Closes the area and everything beneath it. The body is optional, as is its reason, which is kept in the
+        audit record. Repeating it succeeds.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingAreaDeactivateRequest'
+            example:
+              reason: Resurfacing
+      responses:
+        '200':
+          description: The area, now inactive, and its descendants.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaResponse'
+              example:
+                data:
+                  code: APRON-1
+                  parentAreaCode: null
+                  name: Main apron
+                  notes: null
+                  active: false
+                  open: false
+                  children: []
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank or longer than 500 characters.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            PARKING_SPOT_OCCUPIED when an open area would be closed while a spot in it or beneath it is occupied,
+            with the spot codes, separated by commas, in details.parkingSpotCodes.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-areas/{areaCode}/activate:
+    post:
+      operationId: activateParkingArea
+      tags: [Parking]
+      summary: Activate a parking area
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body. Repeating it succeeds. The area stays closed while an area above it is
+        inactive.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The area, now active, and its descendants.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaResponse'
+              example:
+                data:
+                  code: APRON-1
+                  parentAreaCode: null
+                  name: Main apron
+                  notes: null
+                  active: true
+                  open: true
+                  children: []
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-spots:
+    get:
+      operationId: listParkingSpots
+      tags: [Parking]
+      summary: List the parking spots and their availability
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The filters combine. A spot is available when
+        it is in service, not occupied and in an open area. The default order is spotCode,asc, which also breaks
+        ties. With preferredForCategory only the spots that rank the category, themselves or through an area, are
+        listed, and the order is rank, the strongest (lowest number) first, then spotCode, whatever the page
+        metadata shows; sort may not be sent with it.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by spotCode,asc. Refused with preferredForCategory.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - spotCode,asc
+                - spotCode,desc
+                - name,asc
+                - name,desc
+                - areaCode,asc
+                - areaCode,desc
+                - operationalStatus,asc
+                - operationalStatus,desc
+          style: form
+          explode: true
+        - name: areaCode
+          in: query
+          description: >-
+            Lists only the spots of this area and the areas beneath it. The letter case is ignored. A code no area
+            has is a 404.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: operationalStatus
+          in: query
+          description: Lists only spots in service (AVAILABLE), or only spots out of service.
+          schema:
+            type: string
+            enum: [AVAILABLE, OUT_OF_SERVICE]
+        - name: occupied
+          in: query
+          description: Lists only occupied, or only unoccupied, spots.
+          schema:
+            type: boolean
+        - name: available
+          in: query
+          description: Lists only the spots that are, or are not, in service, not occupied and in an open area.
+          schema:
+            type: boolean
+        - name: preferredForCategory
+          in: query
+          description: >-
+            Lists only the spots preferred for this aircraft category, strongest first. The letter case is ignored.
+            A category nothing ranks gives an empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+      responses:
+        '200':
+          description: One page of spots.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotCollectionResponse'
+              example:
+                data:
+                  - code: A1
+                    areaCode: APRON-1
+                    name: Stand 1
+                    notes: null
+                    operationalStatus: AVAILABLE
+                    occupied: false
+                    available: true
+                    preference: null
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['spotCode,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, a sort sent with preferredForCategory, or a
+            bad page, size or filter value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has the areaCode.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    post:
+      operationId: createParkingSpot
+      tags: [Parking]
+      summary: Create a parking spot
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        The spot is created in service, also in a closed area. The code is stored in uppercase and never changes.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingSpotCreateRequest'
+            example:
+              code: A1
+              areaCode: APRON-1
+              name: Stand 1
+              notes: null
+      responses:
+        '201':
+          description: The created spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Location:
+              description: The path of the created record.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotResponse'
+              example:
+                data:
+                  code: A1
+                  areaCode: APRON-1
+                  name: Stand 1
+                  notes: null
+                  operationalStatus: AVAILABLE
+                  occupied: false
+                  available: true
+                  preference: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has the areaCode. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            PARKING_CONFLICT when the code already exists, or a spot of the same area has the name in any letter
+            case; nothing is saved.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-spots/{spotCode}:
+    get:
+      operationId: getParkingSpot
+      tags: [Parking]
+      summary: Read one parking spot
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. A spot is available when it is in service, not
+        occupied and in an open area. preference is null.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotResponse'
+              example:
+                data:
+                  code: A1
+                  areaCode: APRON-1
+                  name: Stand 1
+                  notes: null
+                  operationalStatus: AVAILABLE
+                  occupied: false
+                  available: true
+                  preference: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND. No spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    put:
+      operationId: updateParkingSpot
+      tags: [Parking]
+      summary: Replace a parking spot
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Replaces the area, name and notes. The code and the status are kept, so a body holding either is refused.
+        Saves are not versioned, so the last write wins.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingSpotUpdateRequest'
+            example:
+              areaCode: APRON-1
+              name: Stand 1
+              notes: null
+      responses:
+        '200':
+          description: The saved spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotResponse'
+              example:
+                data:
+                  code: A1
+                  areaCode: APRON-1
+                  name: Stand 1
+                  notes: null
+                  operationalStatus: AVAILABLE
+                  occupied: false
+                  available: true
+                  preference: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND when no spot has this code. PARKING_AREA_NOT_FOUND when no area has the
+            areaCode. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            PARKING_CONFLICT when a spot of the same area has the name in any letter case.
+            PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when an occupied spot would move
+            into another area that is closed, whether its present area is open or closed.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-spots/{spotCode}/preferences:
+    get:
+      operationId: listParkingSpotPreferences
+      tags: [Parking]
+      summary: List the category preferences of a parking spot
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The answer is the preferences the spot itself
+        holds, ordered by rank and then by category code. It is not paged.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The preferences.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotPreferenceListResponse'
+              example:
+                data:
+                  - spotCode: A1
+                    categoryCode: PISTON
+                    rank: 1
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND. No spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /api/v1/parking-spots/{spotCode}/preferences/{categoryCode}:
+    put:
+      operationId: saveParkingSpotPreference
+      tags: [Parking]
+      summary: Set the rank of a category for a parking spot
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Creates the preference or changes its rank, and answers 200 either way. Saves are not versioned, so the
+        last write wins.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingPreferenceRequest'
+            example:
+              rank: 1
+      responses:
+        '200':
+          description: The stored preference.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotPreferenceResponse'
+              example:
+                data:
+                  spotCode: A1
+                  categoryCode: PISTON
+                  rank: 1
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the rank is missing, null or out of range.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a rank
+            that is not a whole number.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND when no spot has this code. AIRCRAFT_CATEGORY_NOT_FOUND when no category has
+            the categoryCode. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+    delete:
+      operationId: removeParkingSpotPreference
+      tags: [Parking]
+      summary: Remove the preference of a parking spot for a category
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The preference was removed. There is no body.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_PREFERENCE_NOT_FOUND. The spot has no preference for this category, or there is no such spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the removal collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-spots/{spotCode}/take-out-of-service:
+    post:
+      operationId: takeParkingSpotOutOfService
+      tags: [Parking]
+      summary: Take a parking spot out of service
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        The spot must not be occupied. The body is optional, as is its reason, which is kept in the audit record.
+        Repeating it succeeds.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingSpotTakeOutOfServiceRequest'
+            example:
+              reason: Resurfacing
+      responses:
+        '200':
+          description: The spot, now out of service.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotResponse'
+              example:
+                data:
+                  code: A1
+                  areaCode: APRON-1
+                  name: Stand 1
+                  notes: null
+                  operationalStatus: OUT_OF_SERVICE
+                  occupied: false
+                  available: false
+                  preference: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank or longer than 500 characters.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND. No spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when the spot is occupied.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-spots/{spotCode}/return-to-service:
+    post:
+      operationId: returnParkingSpotToService
+      tags: [Parking]
+      summary: Return a parking spot to service
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body. Repeating it succeeds. The spot stays unavailable while its area is closed.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The spot, now in service.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotResponse'
+              example:
+                data:
+                  code: A1
+                  areaCode: APRON-1
+                  name: Stand 1
+                  notes: null
+                  operationalStatus: AVAILABLE
+                  occupied: false
+                  available: true
+                  preference: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND. No spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
   /api/v1/session:
     get:
       operationId: getSession
@@ -3610,6 +5349,34 @@ components:
     AircraftWriteDenied:
       description: >-
         CAPABILITY_REQUIRED, with details.capability, when the worker lacks AIRCRAFT_WRITE.
+        CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
+        not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
+        without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ParkingReadDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks PARKING_READ.
+        CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ParkingWriteDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks PARKING_WRITE.
         CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
         not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
         without a session.
@@ -4357,6 +6124,327 @@ components:
           pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
           nullable: true
           description: Must be sent; null when there are none.
+    ParkingArea:
+      type: object
+      additionalProperties: false
+      required: [code, parentAreaCode, name, notes, active, open, children, createdAt, updatedAt]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        parentAreaCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+          nullable: true
+          description: Always present; null for a root area.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        active:
+          type: boolean
+        open:
+          type: boolean
+          description: True when the area and every area above it are active.
+        children:
+          type: array
+          description: The areas directly beneath, ordered by code.
+          items:
+            $ref: '#/components/schemas/ParkingArea'
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ParkingAreaResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ParkingArea'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingAreaListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingArea'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingAreaCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [code, parentAreaCode, name, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        code:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+          description: Stored in uppercase.
+        parentAreaCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null for a root area.
+        name:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,118}[^\s\x00])?\s*$'
+          description: 1 to 120 characters, unique among areas with the same parent in any letter case.
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+    ParkingAreaUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [parentAreaCode, name, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        parentAreaCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null for a root area.
+        name:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,118}[^\s\x00])?\s*$'
+          description: 1 to 120 characters, unique among areas with the same parent in any letter case.
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+    ParkingAreaDeactivateRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        reason:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
+          nullable: true
+          description: Why the area closes, 1 to 500 characters without surrounding whitespace.
+    ParkingSpot:
+      type: object
+      additionalProperties: false
+      required: [code, areaCode, name, notes, operationalStatus, occupied, available, preference, createdAt, updatedAt]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        areaCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        operationalStatus:
+          type: string
+          enum: [AVAILABLE, OUT_OF_SERVICE]
+          description: Whether the spot is in service.
+        occupied:
+          type: boolean
+          description: True while an aircraft on the ramp holds the spot.
+        available:
+          type: boolean
+          description: True when the spot is in service, not occupied and in an open area.
+        preference:
+          type: object
+          additionalProperties: false
+          required: [rank, source, sourceCode]
+          nullable: true
+          description: Always present; null unless preferredForCategory was sent.
+          properties:
+            rank:
+              type: integer
+              minimum: 1
+              maximum: 32767
+              description: The lower the number, the stronger the preference.
+            source:
+              type: string
+              enum: [SPOT, AREA]
+              description: Whether the spot itself or an area holds the rank.
+            sourceCode:
+              type: string
+              pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+              description: The code of that spot or area.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ParkingSpotResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ParkingSpot'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingSpotCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ParkingSpot'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingSpotCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [code, areaCode, name, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        code:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+          description: Stored in uppercase.
+        areaCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+        name:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,118}[^\s\x00])?\s*$'
+          description: 1 to 120 characters, unique among the spots of the area in any letter case.
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+    ParkingSpotUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [areaCode, name, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        areaCode:
+          type: string
+          pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+        name:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,118}[^\s\x00])?\s*$'
+          description: 1 to 120 characters, unique among the spots of the area in any letter case.
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+    ParkingSpotTakeOutOfServiceRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        reason:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
+          nullable: true
+          description: Why the spot closes, 1 to 500 characters without surrounding whitespace.
+    ParkingPreferenceRank:
+      type: integer
+      minimum: 1
+      maximum: 32767
+      description: The lower the number, the stronger the preference.
+    ParkingPreferenceRequest:
+      type: object
+      additionalProperties: false
+      required: [rank]
+      properties:
+        rank:
+          $ref: '#/components/schemas/ParkingPreferenceRank'
+    ParkingAreaPreference:
+      type: object
+      additionalProperties: false
+      required: [areaCode, categoryCode, rank, createdAt, updatedAt]
+      properties:
+        areaCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        categoryCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        rank:
+          $ref: '#/components/schemas/ParkingPreferenceRank'
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ParkingAreaPreferenceResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ParkingAreaPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingAreaPreferenceListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingAreaPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingSpotPreference:
+      type: object
+      additionalProperties: false
+      required: [spotCode, categoryCode, rank, createdAt, updatedAt]
+      properties:
+        spotCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        categoryCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        rank:
+          $ref: '#/components/schemas/ParkingPreferenceRank'
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ParkingSpotPreferenceResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ParkingSpotPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingSpotPreferenceListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingSpotPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
     Session:
       type: object
       additionalProperties: false

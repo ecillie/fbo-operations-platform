@@ -17,8 +17,8 @@ import com.ecillie.fbomanager.fuel.FuelModels.FuelTank;
 import com.ecillie.fbomanager.identity.internal.SessionService;
 import com.ecillie.fbomanager.identity.internal.SignInFixture;
 import com.ecillie.fbomanager.operations.OperationsService;
+import com.ecillie.fbomanager.parking.ParkingAreaService;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
-import com.ecillie.fbomanager.parking.ParkingService;
 import com.ecillie.fbomanager.services.ServiceRequestService;
 import com.ecillie.fbomanager.services.ServiceRequestService.CreateServiceRequest;
 import com.ecillie.fbomanager.shared.ActorContext;
@@ -76,7 +76,7 @@ class RoleBoundaryIntegrationTests {
 	private AircraftService aircraft;
 
 	@Autowired
-	private ParkingService parking;
+	private ParkingAreaService parkingAreas;
 
 	@Autowired
 	private VisitService visits;
@@ -162,11 +162,11 @@ class RoleBoundaryIntegrationTests {
 	}
 
 	@Test
-	void aDispatcherSavesParkingAndAnOperatorDoesNot() {
+	void aDispatcherCreatesAParkingAreaAndAnOperatorDoesNot() {
 		ParkingArea area = new ParkingArea("RAMP_A", null, "Ramp A", null, true, null);
 
-		assertRefused(() -> this.parking.saveArea(area, actor("OPERATOR")));
-		assertThat(this.parking.saveArea(area, actor("DISPATCHER")).areaCode()).isEqualTo("RAMP_A");
+		assertRefused(() -> this.parkingAreas.createArea(area, actor("OPERATOR")));
+		assertThat(this.parkingAreas.createArea(area, actor("DISPATCHER")).area().areaCode()).isEqualTo("RAMP_A");
 	}
 
 	@Test

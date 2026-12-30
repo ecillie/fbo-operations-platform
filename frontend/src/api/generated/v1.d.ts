@@ -512,6 +512,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parking-areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the parking areas
+         * @description Needs the PARKING_READ capability. No CSRF token is needed. The answer is every root area, each with its descendants, siblings ordered by code. It is not paged.
+         */
+        get: operations["listParkingAreas"];
+        put?: never;
+        /**
+         * Create a parking area
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The area is created active, also under a closed parent. The code is stored in uppercase and never changes. The answer is the area with its descendants.
+         */
+        post: operations["createParkingArea"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-areas/{areaCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one parking area
+         * @description Needs the PARKING_READ capability. No CSRF token is needed. The area comes with its descendants.
+         */
+        get: operations["getParkingArea"];
+        /**
+         * Replace a parking area
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces everything but the code and the active state, so a body holding either is refused. Saves are not versioned, so the last write wins. The answer is the area with its descendants.
+         */
+        put: operations["updateParkingArea"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-areas/{areaCode}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the category preferences of a parking area
+         * @description Needs the PARKING_READ capability. No CSRF token is needed. The answer is the preferences the area itself holds, ordered by rank and then by category code. It is not paged. A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the closest area above.
+         */
+        get: operations["listParkingAreaPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-areas/{areaCode}/preferences/{categoryCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the rank of a category for a parking area
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Creates the preference or changes its rank, and answers 200 either way. Saves are not versioned, so the last write wins. A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the closest area above.
+         */
+        put: operations["saveParkingAreaPreference"];
+        post?: never;
+        /**
+         * Remove the preference of a parking area for a category
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body.
+         */
+        delete: operations["removeParkingAreaPreference"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-areas/{areaCode}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a parking area
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Closes the area and everything beneath it. The body is optional, as is its reason, which is kept in the audit record. Repeating it succeeds.
+         */
+        post: operations["deactivateParkingArea"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-areas/{areaCode}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate a parking area
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds. The area stays closed while an area above it is inactive.
+         */
+        post: operations["activateParkingArea"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-spots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the parking spots and their availability
+         * @description Needs the PARKING_READ capability. No CSRF token is needed. The filters combine. A spot is available when it is in service, not occupied and in an open area. The default order is spotCode,asc, which also breaks ties. With preferredForCategory only the spots that rank the category, themselves or through an area, are listed, and the order is rank, the strongest (lowest number) first, then spotCode, whatever the page metadata shows; sort may not be sent with it.
+         */
+        get: operations["listParkingSpots"];
+        put?: never;
+        /**
+         * Create a parking spot
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The spot is created in service, also in a closed area. The code is stored in uppercase and never changes.
+         */
+        post: operations["createParkingSpot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-spots/{spotCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one parking spot
+         * @description Needs the PARKING_READ capability. No CSRF token is needed. A spot is available when it is in service, not occupied and in an open area. preference is null.
+         */
+        get: operations["getParkingSpot"];
+        /**
+         * Replace a parking spot
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the area, name and notes. The code and the status are kept, so a body holding either is refused. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateParkingSpot"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-spots/{spotCode}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the category preferences of a parking spot
+         * @description Needs the PARKING_READ capability. No CSRF token is needed. The answer is the preferences the spot itself holds, ordered by rank and then by category code. It is not paged. A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the closest area above.
+         */
+        get: operations["listParkingSpotPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-spots/{spotCode}/preferences/{categoryCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the rank of a category for a parking spot
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Creates the preference or changes its rank, and answers 200 either way. Saves are not versioned, so the last write wins. A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the closest area above.
+         */
+        put: operations["saveParkingSpotPreference"];
+        post?: never;
+        /**
+         * Remove the preference of a parking spot for a category
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body.
+         */
+        delete: operations["removeParkingSpotPreference"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-spots/{spotCode}/take-out-of-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a parking spot out of service
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The spot must not be occupied. The body is optional, as is its reason, which is kept in the audit record. Repeating it succeeds.
+         */
+        post: operations["takeParkingSpotOutOfService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parking-spots/{spotCode}/return-to-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a parking spot to service
+         * @description Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds. The spot stays unavailable while its area is closed.
+         */
+        post: operations["returnParkingSpotToService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -862,6 +1126,151 @@ export interface components {
             /** @description Must be sent; null when there are none. */
             notes: string | null;
         };
+        ParkingArea: {
+            code: string;
+            /** @description Always present; null for a root area. */
+            parentAreaCode: string | null;
+            name: string;
+            /** @description Always present; null when there are none. */
+            notes: string | null;
+            active: boolean;
+            /** @description True when the area and every area above it are active. */
+            open: boolean;
+            /** @description The areas directly beneath, ordered by code. */
+            children: components["schemas"]["ParkingArea"][];
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        ParkingAreaResponse: {
+            data: components["schemas"]["ParkingArea"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ParkingAreaListResponse: {
+            data: components["schemas"]["ParkingArea"][];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ParkingAreaCreateRequest: {
+            /** @description Stored in uppercase. */
+            code: string;
+            /** @description Must be sent; null for a root area. */
+            parentAreaCode: string | null;
+            /** @description 1 to 120 characters, unique among areas with the same parent in any letter case. */
+            name: string;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ParkingAreaUpdateRequest: {
+            /** @description Must be sent; null for a root area. */
+            parentAreaCode: string | null;
+            /** @description 1 to 120 characters, unique among areas with the same parent in any letter case. */
+            name: string;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ParkingAreaDeactivateRequest: {
+            /** @description Why the area closes, 1 to 500 characters without surrounding whitespace. */
+            reason?: string | null;
+        };
+        ParkingSpot: {
+            code: string;
+            areaCode: string;
+            name: string;
+            /** @description Always present; null when there are none. */
+            notes: string | null;
+            /**
+             * @description Whether the spot is in service.
+             * @enum {string}
+             */
+            operationalStatus: "AVAILABLE" | "OUT_OF_SERVICE";
+            /** @description True while an aircraft on the ramp holds the spot. */
+            occupied: boolean;
+            /** @description True when the spot is in service, not occupied and in an open area. */
+            available: boolean;
+            /** @description Always present; null unless preferredForCategory was sent. */
+            preference: {
+                /** @description The lower the number, the stronger the preference. */
+                rank: number;
+                /**
+                 * @description Whether the spot itself or an area holds the rank.
+                 * @enum {string}
+                 */
+                source: "SPOT" | "AREA";
+                /** @description The code of that spot or area. */
+                sourceCode: string;
+            } | null;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        ParkingSpotResponse: {
+            data: components["schemas"]["ParkingSpot"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ParkingSpotCollectionResponse: {
+            data: components["schemas"]["ParkingSpot"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ParkingSpotCreateRequest: {
+            /** @description Stored in uppercase. */
+            code: string;
+            areaCode: string;
+            /** @description 1 to 120 characters, unique among the spots of the area in any letter case. */
+            name: string;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ParkingSpotUpdateRequest: {
+            areaCode: string;
+            /** @description 1 to 120 characters, unique among the spots of the area in any letter case. */
+            name: string;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ParkingSpotTakeOutOfServiceRequest: {
+            /** @description Why the spot closes, 1 to 500 characters without surrounding whitespace. */
+            reason?: string | null;
+        };
+        /** @description The lower the number, the stronger the preference. */
+        ParkingPreferenceRank: number;
+        ParkingPreferenceRequest: {
+            rank: components["schemas"]["ParkingPreferenceRank"];
+        };
+        ParkingAreaPreference: {
+            areaCode: string;
+            categoryCode: string;
+            rank: components["schemas"]["ParkingPreferenceRank"];
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        ParkingAreaPreferenceResponse: {
+            data: components["schemas"]["ParkingAreaPreference"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ParkingAreaPreferenceListResponse: {
+            data: components["schemas"]["ParkingAreaPreference"][];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ParkingSpotPreference: {
+            spotCode: string;
+            categoryCode: string;
+            rank: components["schemas"]["ParkingPreferenceRank"];
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        ParkingSpotPreferenceResponse: {
+            data: components["schemas"]["ParkingSpotPreference"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ParkingSpotPreferenceListResponse: {
+            data: components["schemas"]["ParkingSpotPreference"][];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         Session: {
             workerId: components["schemas"]["GeneratedId"];
             /** @description The worker's role name, for example ADMINISTRATOR, DISPATCHER, FUEL_MANAGER, WORKFORCE_MANAGER, OPERATOR or VIEWER. */
@@ -955,6 +1364,28 @@ export interface components {
         };
         /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks AIRCRAFT_WRITE. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
         AircraftWriteDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks PARKING_READ. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        ParkingReadDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks PARKING_WRITE. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        ParkingWriteDenied: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 "Set-Cookie": components["headers"]["RotatedSession"];
@@ -3909,6 +4340,1506 @@ export interface operations {
             401: components["responses"]["AuthenticationRequired"];
             403: components["responses"]["AircraftWriteDenied"];
             /** @description AIRCRAFT_NOT_FOUND. No aircraft has this tail number. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listParkingAreas: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The root areas. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "code": "APRON-1",
+                     *           "parentAreaCode": null,
+                     *           "name": "Main apron",
+                     *           "notes": null,
+                     *           "active": true,
+                     *           "open": true,
+                     *           "children": [
+                     *             {
+                     *               "code": "ROW_A",
+                     *               "parentAreaCode": "APRON-1",
+                     *               "name": "Row A",
+                     *               "notes": null,
+                     *               "active": true,
+                     *               "open": true,
+                     *               "children": [],
+                     *               "createdAt": "2026-08-09T14:03:27.125Z",
+                     *               "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *             }
+                     *           ],
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaListResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createParkingArea: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "ROW_A",
+                 *       "parentAreaCode": "APRON-1",
+                 *       "name": "Row A",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingAreaCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created area. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "ROW_A",
+                     *         "parentAreaCode": "APRON-1",
+                     *         "name": "Row A",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "open": true,
+                     *         "children": [],
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has the parent code. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description PARKING_CONFLICT when the code already exists, or an area with the same parent has the name in any letter case; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description PARKING_AREA_CYCLE when the area names itself as its parent. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getParkingArea: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The area and its descendants. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "APRON-1",
+                     *         "parentAreaCode": null,
+                     *         "name": "Main apron",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "open": true,
+                     *         "children": [],
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingReadDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateParkingArea: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "parentAreaCode": null,
+                 *       "name": "Main apron",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingAreaUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved area and its descendants. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "APRON-1",
+                     *         "parentAreaCode": null,
+                     *         "name": "Main apron",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "open": true,
+                     *         "children": [],
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has this code or the parent code. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description PARKING_CONFLICT when an area with the same parent has the name in any letter case. PARKING_SPOT_OCCUPIED when the area moves under a closed one, and so would be closed while a spot in it or beneath it is occupied, with the spot codes, separated by commas, in details.parkingSpotCodes. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description PARKING_AREA_CYCLE when the parent is the area or lies beneath it. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listParkingAreaPreferences: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preferences. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "areaCode": "APRON-1",
+                     *           "categoryCode": "PISTON",
+                     *           "rank": 1,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaPreferenceListResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingReadDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    saveParkingAreaPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+                /** @description The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or underscores, or that does not start with a letter, names no category. */
+                categoryCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rank": 1
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored preference. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "areaCode": "APRON-1",
+                     *         "categoryCode": "PISTON",
+                     *         "rank": 1,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaPreferenceResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the rank is missing, null or out of range. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a rank that is not a whole number. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_AREA_NOT_FOUND when no area has this code. AIRCRAFT_CATEGORY_NOT_FOUND when no category has the categoryCode. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    removeParkingAreaPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+                /** @description The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or underscores, or that does not start with a letter, names no category. */
+                categoryCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preference was removed. There is no body. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_PREFERENCE_NOT_FOUND. The area has no preference for this category, or there is no such area. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the removal collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    deactivateParkingArea: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "Resurfacing"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingAreaDeactivateRequest"];
+            };
+        };
+        responses: {
+            /** @description The area, now inactive, and its descendants. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "APRON-1",
+                     *         "parentAreaCode": null,
+                     *         "name": "Main apron",
+                     *         "notes": null,
+                     *         "active": false,
+                     *         "open": false,
+                     *         "children": [],
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank or longer than 500 characters. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description PARKING_SPOT_OCCUPIED when an open area would be closed while a spot in it or beneath it is occupied, with the spot codes, separated by commas, in details.parkingSpotCodes. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    activateParkingArea: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no area. */
+                areaCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The area, now active, and its descendants. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "APRON-1",
+                     *         "parentAreaCode": null,
+                     *         "name": "Main apron",
+                     *         "notes": null,
+                     *         "active": true,
+                     *         "open": true,
+                     *         "children": [],
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingAreaResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listParkingSpots: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                /** @description At most 100. */
+                size?: number;
+                /** @description One field, optionally followed by spotCode,asc. Refused with preferredForCategory. */
+                sort?: ("spotCode,asc" | "spotCode,desc" | "name,asc" | "name,desc" | "areaCode,asc" | "areaCode,desc" | "operationalStatus,asc" | "operationalStatus,desc")[];
+                /** @description Lists only the spots of this area and the areas beneath it. The letter case is ignored. A code no area has is a 404. */
+                areaCode?: string;
+                /** @description Lists only spots in service (AVAILABLE), or only spots out of service. */
+                operationalStatus?: "AVAILABLE" | "OUT_OF_SERVICE";
+                /** @description Lists only occupied, or only unoccupied, spots. */
+                occupied?: boolean;
+                /** @description Lists only the spots that are, or are not, in service, not occupied and in an open area. */
+                available?: boolean;
+                /** @description Lists only the spots preferred for this aircraft category, strongest first. The letter case is ignored. A category nothing ranks gives an empty page. */
+                preferredForCategory?: string;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of spots. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "code": "A1",
+                     *           "areaCode": "APRON-1",
+                     *           "name": "Stand 1",
+                     *           "notes": null,
+                     *           "operationalStatus": "AVAILABLE",
+                     *           "occupied": false,
+                     *           "available": true,
+                     *           "preference": null,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "spotCode,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, a sort sent with preferredForCategory, or a bad page, size or filter value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingReadDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has the areaCode. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createParkingSpot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "A1",
+                 *       "areaCode": "APRON-1",
+                 *       "name": "Stand 1",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingSpotCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created spot. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "A1",
+                     *         "areaCode": "APRON-1",
+                     *         "name": "Stand 1",
+                     *         "notes": null,
+                     *         "operationalStatus": "AVAILABLE",
+                     *         "occupied": false,
+                     *         "available": true,
+                     *         "preference": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_AREA_NOT_FOUND. No area has the areaCode. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description PARKING_CONFLICT when the code already exists, or a spot of the same area has the name in any letter case; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getParkingSpot: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The spot. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "A1",
+                     *         "areaCode": "APRON-1",
+                     *         "name": "Stand 1",
+                     *         "notes": null,
+                     *         "operationalStatus": "AVAILABLE",
+                     *         "occupied": false,
+                     *         "available": true,
+                     *         "preference": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingReadDenied"];
+            /** @description PARKING_SPOT_NOT_FOUND. No spot has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateParkingSpot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "areaCode": "APRON-1",
+                 *       "name": "Stand 1",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingSpotUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved spot. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "A1",
+                     *         "areaCode": "APRON-1",
+                     *         "name": "Stand 1",
+                     *         "notes": null,
+                     *         "operationalStatus": "AVAILABLE",
+                     *         "occupied": false,
+                     *         "available": true,
+                     *         "preference": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_SPOT_NOT_FOUND when no spot has this code. PARKING_AREA_NOT_FOUND when no area has the areaCode. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description PARKING_CONFLICT when a spot of the same area has the name in any letter case. PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when an occupied spot would move into another area that is closed, whether its present area is open or closed. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listParkingSpotPreferences: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preferences. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "spotCode": "A1",
+                     *           "categoryCode": "PISTON",
+                     *           "rank": 1,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotPreferenceListResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingReadDenied"];
+            /** @description PARKING_SPOT_NOT_FOUND. No spot has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    saveParkingSpotPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+                /** @description The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or underscores, or that does not start with a letter, names no category. */
+                categoryCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rank": 1
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description The stored preference. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "spotCode": "A1",
+                     *         "categoryCode": "PISTON",
+                     *         "rank": 1,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotPreferenceResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the rank is missing, null or out of range. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a rank that is not a whole number. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_SPOT_NOT_FOUND when no spot has this code. AIRCRAFT_CATEGORY_NOT_FOUND when no category has the categoryCode. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    removeParkingSpotPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+                /** @description The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or underscores, or that does not start with a letter, names no category. */
+                categoryCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preference was removed. There is no body. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_PREFERENCE_NOT_FOUND. The spot has no preference for this category, or there is no such spot. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the removal collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    takeParkingSpotOutOfService: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "Resurfacing"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ParkingSpotTakeOutOfServiceRequest"];
+            };
+        };
+        responses: {
+            /** @description The spot, now out of service. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "A1",
+                     *         "areaCode": "APRON-1",
+                     *         "name": "Stand 1",
+                     *         "notes": null,
+                     *         "operationalStatus": "OUT_OF_SERVICE",
+                     *         "occupied": false,
+                     *         "available": false,
+                     *         "preference": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank or longer than 500 characters. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_SPOT_NOT_FOUND. No spot has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when the spot is occupied. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    returnParkingSpotToService: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or hyphens, or that starts with an underscore or a hyphen, names no spot. */
+                spotCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The spot, now in service. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "A1",
+                     *         "areaCode": "APRON-1",
+                     *         "name": "Stand 1",
+                     *         "notes": null,
+                     *         "operationalStatus": "AVAILABLE",
+                     *         "occupied": false,
+                     *         "available": true,
+                     *         "preference": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ParkingSpotResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ParkingWriteDenied"];
+            /** @description PARKING_SPOT_NOT_FOUND. No spot has this code. */
             404: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];

@@ -16,7 +16,6 @@ import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,12 +46,9 @@ class FuelTypeController {
 		RepositoryPage<FuelType> types = this.fuel.fuelTypes(activeFilter(page),
 				new RepositoryPageRequest(offset(page), page.size(), first.field(), direction(first)), direction(code),
 				actor);
-		// The correlation filter has already put the request ID on the response.
-		ApiMeta meta = new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
 		return new ApiCollectionResponse<>(types.items().stream()
 				.map(type -> new FuelTypeResponse(type.code(), type.name(), type.defaultUnit(), type.active()))
-				.toList(), ApiPageMetadata.of(page, types.total()), meta);
+				.toList(), ApiPageMetadata.of(page, types.total()), ApiMeta.of(this.clock, response));
 	}
 
 	private static Boolean activeFilter(ApiPageRequest page) {

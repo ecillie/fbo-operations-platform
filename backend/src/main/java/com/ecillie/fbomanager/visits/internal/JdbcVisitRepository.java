@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -158,6 +159,12 @@ public class JdbcVisitRepository implements VisitRepository {
 				+ ", v.visit_id ASC LIMIT :limit OFFSET :offset";
 		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(JdbcVisitRepository::detail).list(),
 				page.offset(), page.limit(), total);
+	}
+
+	@Override
+	public Set<String> findOccupiedSpotCodes() {
+		return this.jdbc.sql("SELECT parking_spot_code FROM aircraft_visits WHERE status = 'ON_RAMP'")
+				.query(String.class).set();
 	}
 
 	private static VisitDetail detail(ResultSet row, int ignored) throws SQLException {

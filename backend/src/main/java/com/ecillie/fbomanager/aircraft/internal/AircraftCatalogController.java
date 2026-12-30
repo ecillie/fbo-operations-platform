@@ -1,5 +1,10 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
+import static com.ecillie.fbomanager.web.RequestText.code;
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.pathCode;
+import static com.ecillie.fbomanager.web.RequestText.text;
+
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftManufacturer;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftModel;
@@ -9,7 +14,6 @@ import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationType;
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftOperationTypeFilter;
 import com.ecillie.fbomanager.aircraft.AircraftService;
 import com.ecillie.fbomanager.shared.ActorContext;
-import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
@@ -22,6 +26,7 @@ import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
+import com.ecillie.fbomanager.web.RequestText;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -32,7 +37,6 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -236,19 +240,13 @@ class AircraftCatalogController {
 	}
 
 	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		return new ApiResponse<>(data, meta(response));
+		return new ApiResponse<>(data, ApiMeta.of(this.clock, response));
 	}
 
 	private <S, T> ApiCollectionResponse<T> collection(RepositoryPage<S> found, Function<S, T> mapper,
 			ApiPageRequest page, HttpServletResponse response) {
 		return new ApiCollectionResponse<>(found.items().stream().map(mapper).toList(),
-				ApiPageMetadata.of(page, found.total()), meta(response));
-	}
-
-	// The correlation filter has already put the request ID on the response.
-	private ApiMeta meta(HttpServletResponse response) {
-		return new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
+				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
 
 	private static <T> ResponseEntity<T> created(String collection, String key, T body) {
@@ -291,11 +289,11 @@ class AircraftCatalogController {
 	}
 
 	private static String categoryCode(String path) {
-		return pathCode(path, "AIRCRAFT_CATEGORY_NOT_FOUND", "The aircraft category was not found.");
+		return pathCode(path, CODE_FORMAT, "AIRCRAFT_CATEGORY_NOT_FOUND", "The aircraft category was not found.");
 	}
 
 	private static String operationTypeCode(String path) {
-		return pathCode(path, "OPERATION_TYPE_NOT_FOUND", "The operation type was not found.");
+		return pathCode(path, CODE_FORMAT, "OPERATION_TYPE_NOT_FOUND", "The operation type was not found.");
 	}
 
 	private static String manufacturerName(String path) {
@@ -316,41 +314,6 @@ class AircraftCatalogController {
 		return path;
 	}
 
-	// No record can have a code of another form, and the service fails on a blank
-	// one.
-	private static String pathCode(String path, String errorCode, String message) {
-		String code = normalizedCode(path);
-		if (!code.matches(CODE_FORMAT)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, errorCode, message);
-		}
-		return code;
-	}
-
-	// Uppercasing turns some other letters into ASCII ones, so a value holding any
-	// is left for the format to refuse. So is a blank one, on which NaturalKey
-	// throws.
-	static String normalizedCode(String value) {
-		String stripped = value.strip();
-		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
-	}
-
-	// The exception makes the body unreadable, so the request is refused as a
-	// whole.
-	static String text(JsonNode value) {
-		if (value == null || value.isNull()) {
-			return null;
-		}
-		if (!value.isString()) {
-			throw new IllegalArgumentException("The value must be a string.");
-		}
-		return value.stringValue().strip();
-	}
-
-	// Null only when the property was not sent.
-	static Optional<String> nullableText(JsonNode value) {
-		return value == null ? null : Optional.ofNullable(text(value));
-	}
-
 	/** A new category or operation type, trimmed, with its code uppercased. */
 	record CreateRequest(
 			@NotNull @Pattern(regexp = CODE_FORMAT, message = "The code must be a letter followed by up to 31 letters, digits or underscores.") String code,
@@ -360,8 +323,7 @@ class AircraftCatalogController {
 		@JsonCreator
 		static CreateRequest fromJson(@JsonProperty("code") JsonNode code, @JsonProperty("name") JsonNode name,
 				@JsonProperty("description") JsonNode description) {
-			String sent = text(code);
-			return new CreateRequest(sent == null ? null : normalizedCode(sent), text(name), nullableText(description));
+			return new CreateRequest(RequestText.code(code), text(name), nullableText(description));
 		}
 	}
 
@@ -396,9 +358,7 @@ class AircraftCatalogController {
 		static CreateModelRequest fromJson(@JsonProperty("modelName") JsonNode modelName,
 				@JsonProperty("aircraftCategoryCode") JsonNode aircraftCategoryCode,
 				@JsonProperty("icaoTypeCode") JsonNode icaoTypeCode) {
-			String category = text(aircraftCategoryCode);
-			return new CreateModelRequest(text(modelName), category == null ? null : normalizedCode(category),
-					nullableText(icaoTypeCode));
+			return new CreateModelRequest(text(modelName), code(aircraftCategoryCode), nullableText(icaoTypeCode));
 		}
 	}
 
@@ -410,9 +370,7 @@ class AircraftCatalogController {
 		@JsonCreator
 		static UpdateModelRequest fromJson(@JsonProperty("aircraftCategoryCode") JsonNode aircraftCategoryCode,
 				@JsonProperty("icaoTypeCode") JsonNode icaoTypeCode) {
-			String category = text(aircraftCategoryCode);
-			return new UpdateModelRequest(category == null ? null : normalizedCode(category),
-					nullableText(icaoTypeCode));
+			return new UpdateModelRequest(code(aircraftCategoryCode), nullableText(icaoTypeCode));
 		}
 	}
 
