@@ -18,9 +18,15 @@ import { HomeRedirect } from './shell/HomeRedirect';
 import { navigation } from './shell/navigation';
 import { RequireCapability } from './shell/RequireCapability';
 import { SessionCapabilities } from './shell/SessionCapabilities';
+import { VisitRoutes } from './VisitRoutes';
 
 const airportSettingsPath = '/administration/airport-settings';
-const parkingPath = '/parking';
+
+// The sections with pages of their own at the addresses below theirs.
+const sectionRoutes: Partial<Record<string, ReactNode>> = {
+  '/parking': <ParkingRoutes />,
+  '/visits': <VisitRoutes />,
+};
 
 // What a section shows in place of the placeholder.
 const sectionPages: Partial<Record<string, ReactNode>> = {
@@ -68,17 +74,16 @@ export const routes: RouteObject[] = [
                 // Catches a page's errors below the shell, so the navigation stays usable.
                 errorElement: <PageErrorPage />,
                 children: [
-                  ...navigation
-                    .filter(({ path }) => path !== parkingPath)
-                    .map(({ path, label, capability }) => ({
-                      path,
-                      element: guarded(
-                        sectionPages[path] ?? <PlaceholderPage title={label} />,
-                        capability,
+                  ...navigation.map(({ path, label, capability }) => ({
+                    // With the splat, the section's own address and every address below it.
+                    path: path in sectionRoutes ? `${path}/*` : path,
+                    element: guarded(
+                      sectionRoutes[path] ?? sectionPages[path] ?? (
+                        <PlaceholderPage title={label} />
                       ),
-                    })),
-                  // With the splat, the section's own address and every address below it.
-                  { path: `${parkingPath}/*`, element: guarded(<ParkingRoutes />, 'PARKING_READ') },
+                      capability,
+                    ),
+                  })),
                   {
                     path: airportSettingsPath,
                     element: guarded(<AirportSettingsRoute />, 'ADMINISTRATION_READ'),

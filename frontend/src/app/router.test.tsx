@@ -18,7 +18,8 @@ import {
   spotResponse,
 } from '../shared/testing/parking';
 import { contractHandler, receivedRequests, server } from '../shared/testing/server';
-import { requestId, sessionData } from '../shared/testing/session';
+import { refusal, requestId, sessionData } from '../shared/testing/session';
+import { onRampVisit, visitDetailResponse, visitListResponse } from '../shared/testing/visits';
 import { App } from './App';
 import { routes } from './router';
 import { navigation } from './shell/navigation';
@@ -42,9 +43,9 @@ function renderAt(path: string, capabilities?: Capabilities) {
 
 const heading = (name: string) => screen.getByRole('heading', { level: 1, name });
 
-// Administration and Parking have screens of their own, which read from the API.
+// Administration, Parking and Visits have screens of their own, which read from the API.
 const placeholders = navigation.filter(
-  ({ path }) => path !== '/administration' && path !== '/parking',
+  ({ path }) => !['/administration', '/parking', '/visits'].includes(path),
 );
 
 const signedIn = (capabilities: string[]) =>
@@ -277,6 +278,92 @@ describe('parking', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('visits', () => {
+  const serveVisits = (capabilities: string[]) =>
+    server.use(
+      signedIn(capabilities),
+      contractHandler('/api/v1/aircraft-visits', 'get', 200, visitListResponse([onRampVisit])),
+      contractHandler('/api/v1/aircraft-visits/{visitId}', 'get', 200, visitDetailResponse()),
+    );
+
+  const expectMenuMarked = () =>
+    expect(screen.getByRole('link', { name: 'Visits' })).toHaveAttribute('aria-current', 'page');
+
+  it('opens the active visits from the menu', async () => {
+    serveVisits(['VISITS_READ', 'VISITS_WRITE']);
+    const { router, user } = renderServedRoutes('/customers');
+    await screen.findByRole('heading', { level: 1, name: 'Customers' });
+
+    await user.click(screen.getByRole('link', { name: 'Visits' }));
+
+    expect(await screen.findByRole('link', { name: 'N172SP' })).toHaveAttribute(
+      'href',
+      '/visits/1842',
+    );
+    expect(router.state.location.pathname).toBe('/visits');
+    expect(heading('Active visits')).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Visit history' })).toHaveAttribute(
+      'href',
+      '/visits/history',
+    );
+    expect(screen.getByRole('link', { name: 'New visit' })).toHaveAttribute('href', '/visits/new');
+    expectMenuMarked();
+  });
+
+  it.each([
+    ['/visits/history', 'Visit history'],
+    ['/visits/new', 'New visit'],
+    ['/visits/1842', 'Visit of N172SP'],
+  ])('opens %s on its own page, with Visits marked', async (path, title) => {
+    serveVisits(['VISITS_READ', 'VISITS_WRITE']);
+    const { router } = renderServedRoutes(path);
+
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(path);
+    expectMenuMarked();
+  });
+
+  it('says that there is no such visit for an address without one', async () => {
+    server.use(
+      signedIn(['VISITS_READ']),
+      contractHandler(
+        '/api/v1/aircraft-visits/{visitId}',
+        'get',
+        404,
+        refusal(404, 'AIRCRAFT_VISIT_NOT_FOUND'),
+      ),
+    );
+    renderServedRoutes('/visits/nowhere');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Visit not found' }),
+    ).toBeInTheDocument();
+    expectMenuMarked();
+  });
+
+  it('forbids the new visit page to a worker who may only read visits', async () => {
+    server.use(signedIn(['VISITS_READ']));
+    const { router } = renderServedRoutes('/visits/new');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Access denied' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/visits/new');
+    expect(receivedRequests()).toHaveLength(1);
+    expectMenuMarked();
+  });
+
+  it('shows not-found for an unknown address below a visit', async () => {
+    server.use(signedIn(['VISITS_READ']));
+    renderServedRoutes('/visits/1842/nowhere');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+    ).toBeInTheDocument();
+    expectMenuMarked();
   });
 });
 
