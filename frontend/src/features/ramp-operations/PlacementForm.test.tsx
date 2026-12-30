@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { useEffect, useRef } from 'react';
@@ -168,6 +168,40 @@ describe('arrival', () => {
     expect(summary()).toHaveTextContent('Choose a parking spot.');
     expect(summary()).toHaveFocus();
     expect(receivedRequests()).toHaveLength(0);
+  });
+});
+
+describe.each([
+  ['arrival', 'Park aircraft'],
+  ['move', 'Move aircraft'],
+] as const)('a cleared choice on %s', (kind, submit) => {
+  it('asks for another spot after the picker cleared the chosen one', async () => {
+    const { user } = renderForm(kind);
+
+    await user.selectOptions(spot(), 'B2');
+    act(() => picked.mock.lastCall?.[0].onChange({ spotCode: null, passesOver: null }));
+    expect(spot()).toHaveValue('');
+    await user.click(button(submit));
+
+    expect(summary()).toHaveTextContent('Choose another parking spot.');
+    expect(summary()).toHaveFocus();
+    expect(receivedRequests()).toHaveLength(0);
+  });
+
+  it('asks for another spot after the server refused the chosen one', async () => {
+    serve(
+      kind === 'arrival' ? ARRIVAL : PARKING,
+      refusal('PARKING_SPOT_OCCUPIED', 'Refused.', 409),
+    );
+    const { user } = renderForm(kind);
+
+    await user.selectOptions(spot(), 'B2');
+    await user.click(button(submit));
+    await waitFor(() => expect(summary()).toHaveTextContent('Spot B2 was just taken'));
+    await user.click(button(submit));
+
+    expect(summary()).toHaveTextContent('Choose another parking spot.');
+    expect(receivedRequests()).toHaveLength(1);
   });
 });
 

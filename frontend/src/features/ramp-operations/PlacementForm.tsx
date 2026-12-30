@@ -55,6 +55,12 @@ const SPOT_REFUSALS: Record<string, (spot: string) => string> = {
   PARKING_SPOT_NOT_FOUND: (spot) => `Spot ${spot} is no longer listed`,
 };
 
+// `cleared` tells a choice that was lost from one that was never made.
+type HeldChoice = PlacementChoice & { cleared: boolean };
+
+// passesOver outlives a cleared spot, so that the reason field stays with what was typed.
+const clearSpot = (held: HeldChoice): HeldChoice => ({ ...held, spotCode: null, cleared: true });
+
 /** Parks an arriving aircraft, or moves a parked one. */
 export function PlacementForm(props: PlacementFormProps) {
   const { detail, kind, action, timeZone, renderSpotPicker, onClose } = props;
@@ -66,8 +72,11 @@ export function PlacementForm(props: PlacementFormProps) {
     utc: new Date().toISOString(),
     problem: null,
   }));
-  // passesOver outlives a cleared spot, so that the reason field stays with what was typed.
-  const [choice, setChoice] = useState<PlacementChoice>({ spotCode: null, passesOver: null });
+  const [choice, setChoice] = useState<HeldChoice>({
+    spotCode: null,
+    passesOver: null,
+    cleared: false,
+  });
   // The spot for which the server asked for a reason.
   const [demandedFor, setDemandedFor] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -87,7 +96,7 @@ export function PlacementForm(props: PlacementFormProps) {
     setAnswer({ failure, count: answer.count + 1 });
     const code = failure?.code ?? '';
     if (code in SPOT_REFUSALS) {
-      setChoice((now) => ({ ...now, spotCode: null }));
+      setChoice(clearSpot);
     } else if (code === 'PARKING_OVERRIDE_REASON_REQUIRED') {
       setDemandedFor(choice.spotCode);
     }
@@ -144,7 +153,10 @@ export function PlacementForm(props: PlacementFormProps) {
     }
     const { spotCode } = choice;
     if (!spotCode) {
-      found.push({ fieldId: SPOT_ID, message: 'Choose a parking spot.' });
+      found.push({
+        fieldId: SPOT_ID,
+        message: choice.cleared ? 'Choose another parking spot.' : 'Choose a parking spot.',
+      });
     } else if (spotCode === visit.parkingSpotCode) {
       // The picker does not offer this spot, but a refresh can put the aircraft on the chosen one.
       found.push({
@@ -210,10 +222,7 @@ export function PlacementForm(props: PlacementFormProps) {
               currentSpotCode: visit.parkingSpotCode,
               value: choice.spotCode,
               onChange: ({ spotCode, passesOver }) =>
-                setChoice((now) => ({
-                  spotCode,
-                  passesOver: spotCode === null ? now.passesOver : passesOver,
-                })),
+                setChoice(spotCode === null ? clearSpot : { spotCode, passesOver, cleared: false }),
               error: errorAt(SPOT_ID),
             })
           : choice.spotCode && <Typography>Chosen spot: {choice.spotCode}</Typography>}
