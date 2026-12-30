@@ -128,6 +128,30 @@ class VisitParkingHttpIntegrationTests {
 	}
 
 	@ParameterizedTest
+	@CsvSource({"arrival, ON_RAMP", "parking, INBOUND"})
+	void aVisitInTheWrongStateIsRefused(String route, String currentStatus) throws Exception {
+		String id = route.equals("arrival") ? onRamp("N1", "A1") : inbound("N1");
+		String before = row(id);
+
+		HttpResponse<String> refused = post(withKey(this.writer), VISITS + "/" + id + "/" + route, body(route, "A2"));
+
+		assertRefused(refused, 409, "VISIT_STATE_CONFLICT");
+		assertThat(JsonPath.<String>read(refused.body(), "$.error.details.currentStatus")).isEqualTo(currentStatus);
+		assertThat(row(id)).isEqualTo(before);
+	}
+
+	@Test
+	void anArrivalInTheFutureIsRefused() throws Exception {
+		String id = inbound("N1");
+		String before = row(id);
+
+		assertRefused(post(withKey(this.writer), VISITS + "/" + id + "/arrival",
+				arrival("A1").replace(ARRIVED_AT, "2999-01-01T00:00:00Z")), 422, "ACTUAL_TIME_IN_FUTURE");
+
+		assertThat(row(id)).isEqualTo(before);
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"arrival", "parking"})
 	void passingOverAFreePreferredSpotNeedsAReason(String route) throws Exception {
 		String id = route.equals("arrival") ? inbound("N1") : onRamp("N1", "A1");

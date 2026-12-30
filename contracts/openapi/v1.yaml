@@ -5664,8 +5664,8 @@ paths:
         FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
         Moves a visit from INBOUND to ON_RAMP, saves the actual arrival and parks the aircraft at the spot.
         Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE
-        capability and an overrideReason, which is kept in an audit record. A reason that was not needed is
-        accepted and not kept.
+        capability and an overrideReason, which is kept in an audit record. A spot is free when it is in
+        service, not occupied and in an open area. A reason that was not needed is accepted and not kept.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -5809,8 +5809,9 @@ paths:
         Moves the aircraft of an ON_RAMP visit to another spot. Naming the spot it already holds changes
         nothing.
         Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE
-        capability and an overrideReason, which is kept in an audit record. A reason that was not needed is
-        accepted and not kept.
+        capability and an overrideReason, which is kept in an audit record. Moving from a preferred spot to
+        one that is not preferred counts, although the aircraft itself holds the preferred one. A reason that
+        was not needed is accepted and not kept.
       security:
         - sessionCookie: []
           csrfToken: []
