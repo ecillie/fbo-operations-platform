@@ -144,35 +144,37 @@ describe('rampVisitsQuery', () => {
     visitId: String(index + 1),
   }));
 
-  function answerPages(second: () => Response) {
-    const first = contractResponse(
-      LIST,
-      'get',
-      200,
-      visitListResponse(visits.slice(0, 100), { size: 100, totalElements: 150 }),
-    );
+  function answerPages(answer: (page: number) => Response) {
     server.use(
       offContractHandler(LIST, 'get', (request) =>
-        new URL(request.url).searchParams.get('page') === '0' ? first() : second(),
+        answer(Number(new URL(request.url).searchParams.get('page'))),
       ),
     );
   }
 
-  it('returns more than 100 visits, each once, from all the pages', async () => {
-    // The last visit of the first page is also the first of the second one.
-    answerPages(
-      contractResponse(
-        LIST,
-        'get',
-        200,
-        visitListResponse(visits.slice(99), { number: 1, size: 100, totalElements: 150 }),
-      ),
+  /** The answer for one page of a ramp that holds `onRamp`. */
+  function rampPage(onRamp: ExampleVisit[], number: number) {
+    const listed = onRamp.slice(number * 100, (number + 1) * 100);
+    const page = { number, size: 100, totalElements: onRamp.length };
+    return contractResponse(LIST, 'get', 200, visitListResponse(listed, page))();
+  }
+
+  it('starts over when a visit leaves the ramp between two pages, which hides another', async () => {
+    // Without the first visit, the 101st moves to the page that was already read.
+    const remaining = visits.slice(1);
+    let onRamp = visits;
+    answerPages((page) => {
+      const answer = rampPage(onRamp, page);
+      onRamp = remaining;
+      return answer;
+    });
+
+    await expect(createQueryClient().fetchQuery(rampVisitsQuery(client))).resolves.toEqual(
+      remaining,
     );
 
-    await expect(createQueryClient().fetchQuery(rampVisitsQuery(client))).resolves.toEqual(visits);
-
     expect(sentParameters()).toEqual(
-      ['0', '1'].map((page) => [
+      ['0', '1', '0', '1', '0', '1'].map((page) => [
         ['page', page],
         ['size', '100'],
         ['sort', 'visitId,asc'],
@@ -182,7 +184,9 @@ describe('rampVisitsQuery', () => {
   });
 
   it('fails as a whole when a later page cannot be read', async () => {
-    answerPages(() => new Response(null, { status: 404 }));
+    answerPages((page) =>
+      page === 0 ? rampPage(visits, page) : new Response(null, { status: 404 }),
+    );
 
     await expect(createQueryClient().fetchQuery(rampVisitsQuery(client))).rejects.toMatchObject({
       status: 404,

@@ -4,6 +4,7 @@ import {
   activeWorkPreset,
   type ApiClient,
   historyPreset,
+  readAllPages,
   type Schemas,
   unwrapEnvelope,
 } from '../../api';
@@ -100,25 +101,18 @@ export function rampVisitsQuery(client: ApiClient) {
   return queryOptions({
     ...activeWorkPreset,
     queryKey: visitKeys.ramp(),
-    queryFn: async ({ signal }) => {
-      // A visit that moves to a later page while the pages are read is listed twice.
-      const byId = new Map<string, Schemas['AircraftVisit']>();
-      let next = 0;
-      let totalPages: number;
-      do {
-        const { visits, page } = await readVisitPage(
-          client,
-          { status: ['ON_RAMP'], sort: ['visitId,asc'], page: next, size: RAMP_PAGE_SIZE },
-          signal,
-        );
-        for (const visit of visits) {
-          byId.set(visit.visitId, visit);
-        }
-        totalPages = page.totalPages;
-        next += 1;
-      } while (next < totalPages);
-      return [...byId.values()];
-    },
+    queryFn: ({ signal }) =>
+      readAllPages(
+        async (number) => {
+          const { visits, page } = await readVisitPage(
+            client,
+            { status: ['ON_RAMP'], sort: ['visitId,asc'], page: number, size: RAMP_PAGE_SIZE },
+            signal,
+          );
+          return { items: visits, page };
+        },
+        ({ visitId }) => visitId,
+      ),
   });
 }
 
