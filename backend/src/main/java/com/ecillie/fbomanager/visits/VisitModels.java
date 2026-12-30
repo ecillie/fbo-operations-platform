@@ -28,7 +28,8 @@ public final class VisitModels {
 	}
 
 	public record VisitFilter(List<VisitStatus> statuses, String tailNumber, String parkingSpotCode,
-			Instant arrivalFrom, Instant arrivalBefore) {
+			Instant arrivalFrom, Instant arrivalBefore, String parkingAreaCode, Instant departureFrom,
+			Instant departureBefore) {
 		public VisitFilter {
 			statuses = statuses == null ? List.of() : List.copyOf(statuses);
 			tailNumber = NaturalKey.optionalCode(tailNumber);
@@ -36,6 +37,15 @@ public final class VisitModels {
 			if (arrivalFrom != null && arrivalBefore != null && !arrivalFrom.isBefore(arrivalBefore)) {
 				throw new IllegalArgumentException("arrivalFrom must be before arrivalBefore");
 			}
+			parkingAreaCode = NaturalKey.optionalCode(parkingAreaCode);
+			if (departureFrom != null && departureBefore != null && !departureFrom.isBefore(departureBefore)) {
+				throw new IllegalArgumentException("departureFrom must be before departureBefore");
+			}
+		}
+
+		public VisitFilter(List<VisitStatus> statuses, String tailNumber, String parkingSpotCode, Instant arrivalFrom,
+				Instant arrivalBefore) {
+			this(statuses, tailNumber, parkingSpotCode, arrivalFrom, arrivalBefore, null, null, null);
 		}
 	}
 
