@@ -33,50 +33,41 @@ const pagesRead = (readPage: ReturnType<typeof listOf>) =>
   readPage.mock.calls.map(([page]) => page);
 
 describe('readAllPages', () => {
-  it('reads every page once, in order, when the list holds still', async () => {
+  it('reads a list of several pages twice, in order, when it holds still', async () => {
     const readPage = listOf(['A', 'B', 'C', 'D', 'E']);
 
     await expect(read(readPage)).resolves.toEqual(['A', 'B', 'C', 'D', 'E']);
-    expect(pagesRead(readPage)).toEqual([0, 1, 2]);
+    expect(pagesRead(readPage)).toEqual([0, 1, 2, 0, 1, 2]);
   });
 
-  it('reads an empty list once', async () => {
-    const readPage = listOf([]);
+  it.each([[[]], [['A', 'B']]])('reads a list of one page once: %j', async (list) => {
+    const readPage = listOf(list);
 
-    await expect(read(readPage)).resolves.toEqual([]);
+    await expect(read(readPage)).resolves.toEqual(list);
     expect(pagesRead(readPage)).toEqual([0]);
   });
 
-  it('starts over when an item was removed between two pages, which hides another', async () => {
+  it('reads again when an item was removed between two pages, which hides another', async () => {
     // Without A, C moves to the page that was already read.
     const readPage = listOf(['A', 'B', 'C', 'D'], ['B', 'C', 'D']);
 
     await expect(read(readPage)).resolves.toEqual(['B', 'C', 'D']);
-    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1]);
+    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1, 0, 1]);
   });
 
-  it('starts over when an item was added between two pages, which doubles another', async () => {
+  it('reads again when an item was added between two pages, which doubles another', async () => {
     const readPage = listOf(['B', 'C', 'D'], ['A', 'B', 'C', 'D']);
 
     await expect(read(readPage)).resolves.toEqual(['A', 'B', 'C', 'D']);
-    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1]);
+    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1, 0, 1]);
   });
 
-  it('starts over for a doubled item even when the total stayed the same', async () => {
-    // D was removed and A added, so C is on both pages.
-    const readPage = listOf(['B', 'C', 'D', 'E'], ['A', 'B', 'C', 'E']);
+  it('reads again when one item was removed and another added between two pages', async () => {
+    // The first read gives A, B, D, E: no item twice and the right total, but C is missing.
+    const readPage = listOf(['A', 'B', 'C', 'D'], ['B', 'C', 'D', 'E']);
 
-    await expect(read(readPage)).resolves.toEqual(['A', 'B', 'C', 'E']);
-    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1]);
-  });
-
-  it('starts over when the pages agree on a total that the items do not reach', async () => {
-    const readPage = listOf(['A', 'B', 'C', 'D']);
-    const { items, page } = await listOf(['A', 'B', 'C', 'D'])(0);
-    readPage.mockResolvedValueOnce({ items: items.slice(0, 1), page });
-
-    await expect(read(readPage)).resolves.toEqual(['A', 'B', 'C', 'D']);
-    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1]);
+    await expect(read(readPage)).resolves.toEqual(['B', 'C', 'D', 'E']);
+    expect(pagesRead(readPage)).toEqual([0, 1, 0, 1, 0, 1]);
   });
 
   it('gives the third read without doubles when the list never holds still', async () => {
