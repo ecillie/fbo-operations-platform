@@ -82,25 +82,26 @@ public class DefaultParkingSpotService implements ParkingSpotService {
 	@Override
 	@RefusalAuditedAs(action = AuditAction.PARKING_SPOT_UPDATE, targetType = SPOT_TARGET)
 	@Transactional
-	public SpotView updateSpot(ParkingSpot spot, ActorContext actor) {
+	public SpotView updateSpot(SpotUpdate update, ActorContext actor) {
 		actor.require(Capability.PARKING_WRITE);
 		return DomainFailures.translate("PARKING_CONFLICT", () -> {
 			// Locks go areas first, then the spot, then occupancy. An arrival locks the
 			// spot too, so occupancy read by a later statement than the spot lock includes
 			// any arrival that got there first, and a later one waits for this change.
 			this.areas.lockAreas();
-			ParkingSpot previous = lockedSpot(spot.spotCode());
+			ParkingSpot previous = lockedSpot(update.spotCode());
 			Map<String, Boolean> open = this.areas.findAreas().stream()
 					.collect(Collectors.toMap(state -> state.area().areaCode(), AreaState::open));
-			if (!open.containsKey(spot.parkingAreaCode())) {
-				throw ParkingFailures.areaNotFound(spot.parkingAreaCode());
+			if (!open.containsKey(update.areaCode())) {
+				throw ParkingFailures.areaNotFound(update.areaCode());
 			}
 			// An update in place closes nothing, so it is allowed in a closed area too.
-			boolean moves = !spot.parkingAreaCode().equals(previous.parkingAreaCode());
-			if (moves && !open.get(spot.parkingAreaCode())) {
+			boolean moves = !update.areaCode().equals(previous.parkingAreaCode());
+			if (moves && !open.get(update.areaCode())) {
 				requireUnoccupied(previous.spotCode());
 			}
-			ParkingSpot saved = this.repository.updateSpot(withStatus(spot, previous.status()));
+			ParkingSpot saved = this.repository.updateSpot(new ParkingSpot(previous.spotCode(), update.areaCode(),
+					update.name(), previous.status(), update.notes(), null));
 			record(actor, AuditAction.PARKING_SPOT_UPDATE, saved.spotCode(), auditValues(previous), auditValues(saved),
 					null);
 			return view(saved.spotCode());

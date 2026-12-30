@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpot;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotViewFilter;
+import com.ecillie.fbomanager.parking.ParkingSpotService.SpotUpdate;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
@@ -133,7 +134,7 @@ class ParkingSpotServiceTests {
 	void anUnknownSpotOrAreaIsNotFoundAndNothingIsRecorded() {
 		assertFailure(() -> this.spots.spot("NONE", this.writer), DomainNotFoundException.class,
 				"PARKING_SPOT_NOT_FOUND");
-		assertFailure(() -> this.spots.updateSpot(spot("NONE", "OPEN", "None"), this.writer),
+		assertFailure(() -> this.spots.updateSpot(update("NONE", "OPEN", "None"), this.writer),
 				DomainNotFoundException.class, "PARKING_SPOT_NOT_FOUND");
 		assertFailure(() -> this.spots.takeOutOfService("NONE", null, this.writer), DomainNotFoundException.class,
 				"PARKING_SPOT_NOT_FOUND");
@@ -146,8 +147,8 @@ class ParkingSpotServiceTests {
 		assertThat(events()).isEmpty();
 
 		create("A1", "OPEN");
-		assertFailure(() -> this.spots.updateSpot(spot("A1", "NONE", "A1"), this.writer), DomainNotFoundException.class,
-				"PARKING_AREA_NOT_FOUND");
+		assertFailure(() -> this.spots.updateSpot(update("A1", "NONE", "A1"), this.writer),
+				DomainNotFoundException.class, "PARKING_AREA_NOT_FOUND");
 		assertThat(events()).hasSize(1);
 	}
 
@@ -169,8 +170,8 @@ class ParkingSpotServiceTests {
 		create("A1", "OPEN");
 		this.spots.takeOutOfService("A1", null, this.writer);
 
-		SpotView updated = this.spots.updateSpot(
-				new ParkingSpot("a1", "OTHER", "Renamed", OperationalStatus.AVAILABLE, "New note", null), this.writer);
+		SpotView updated = this.spots.updateSpot(new SpotUpdate(" a1 ", " other ", " Renamed ", "New note"),
+				this.writer);
 
 		assertThat(updated.spot())
 				.extracting(ParkingSpot::parkingAreaCode, ParkingSpot::name, ParkingSpot::notes, ParkingSpot::status)
@@ -183,12 +184,12 @@ class ParkingSpotServiceTests {
 		create("A2", "OPEN");
 		arrive("N1", "A1");
 
-		assertFailure(() -> this.spots.updateSpot(spot("A1", "UNDER_CLOSED", "A1"), this.writer),
+		assertFailure(() -> this.spots.updateSpot(update("A1", "UNDER_CLOSED", "A1"), this.writer),
 				DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
 		assertThat(this.spots.spot("A1", this.writer).spot().parkingAreaCode()).isEqualTo("OPEN");
 
-		assertThat(this.spots.updateSpot(spot("A1", "OTHER", "A1"), this.writer).occupied()).isTrue();
-		assertThat(this.spots.updateSpot(spot("A2", "CLOSED", "A2"), this.writer).available()).isFalse();
+		assertThat(this.spots.updateSpot(update("A1", "OTHER", "A1"), this.writer).occupied()).isTrue();
+		assertThat(this.spots.updateSpot(update("A2", "CLOSED", "A2"), this.writer).available()).isFalse();
 	}
 
 	@Test
@@ -197,17 +198,16 @@ class ParkingSpotServiceTests {
 		create("A2", "CLOSED");
 		arrive("N1", "A1");
 
-		assertFailure(() -> this.spots.updateSpot(spot("A1", "UNDER_CLOSED", "A1"), this.writer),
+		assertFailure(() -> this.spots.updateSpot(update("A1", "UNDER_CLOSED", "A1"), this.writer),
 				DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
 		assertThat(this.spots.spot("A1", this.writer).spot().parkingAreaCode()).isEqualTo("CLOSED");
 
-		SpotView renamed = this.spots.updateSpot(
-				new ParkingSpot("a1", "closed", "Renamed", OperationalStatus.AVAILABLE, "New note", null), this.writer);
+		SpotView renamed = this.spots.updateSpot(new SpotUpdate("a1", "closed", "Renamed", "New note"), this.writer);
 		assertThat(renamed.occupied()).isTrue();
 		assertThat(renamed.spot()).extracting(ParkingSpot::parkingAreaCode, ParkingSpot::name, ParkingSpot::notes)
 				.containsExactly("CLOSED", "Renamed", "New note");
-		assertThat(this.spots.updateSpot(spot("A1", "OPEN", "A1"), this.writer).occupied()).isTrue();
-		assertThat(this.spots.updateSpot(spot("A2", "UNDER_CLOSED", "A2"), this.writer).spot().parkingAreaCode())
+		assertThat(this.spots.updateSpot(update("A1", "OPEN", "A1"), this.writer).occupied()).isTrue();
+		assertThat(this.spots.updateSpot(update("A2", "UNDER_CLOSED", "A2"), this.writer).spot().parkingAreaCode())
 				.isEqualTo("UNDER_CLOSED");
 	}
 
@@ -217,7 +217,7 @@ class ParkingSpotServiceTests {
 		long visit = inboundVisit("N1");
 
 		Future<?> move = new TwoClientRace(this.transactions, this.jdbc).race(() -> arrive(visit, "A1"),
-				() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer));
+				() -> this.spots.updateSpot(update("A1", "CLOSED", "A1"), this.writer));
 
 		assertRefused(move, DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
 		assertThat(this.spots.spot("A1", this.writer))
@@ -229,8 +229,8 @@ class ParkingSpotServiceTests {
 		create("A1", "OPEN");
 		long visit = inboundVisit("N1");
 
-		Future<?> arrival = new TwoClientRace(this.transactions, this.jdbc)
-				.race(() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer), () -> arrive(visit, "A1"));
+		Future<?> arrival = new TwoClientRace(this.transactions, this.jdbc).race(
+				() -> this.spots.updateSpot(update("A1", "CLOSED", "A1"), this.writer), () -> arrive(visit, "A1"));
 
 		assertRefused(arrival, DomainValidationException.class, "PARKING_AREA_CLOSED");
 		assertThat(this.spots.spot("A1", this.writer))
@@ -273,8 +273,7 @@ class ParkingSpotServiceTests {
 		this.spots.createSpot(
 				new ParkingSpot("A1", "OPEN", "First", OperationalStatus.AVAILABLE, "Private remark", null),
 				this.writer);
-		this.spots.updateSpot(new ParkingSpot("A1", "OPEN", "First", OperationalStatus.AVAILABLE, "Other remark", null),
-				this.writer);
+		this.spots.updateSpot(new SpotUpdate("A1", "OPEN", "First", "Other remark"), this.writer);
 		this.spots.takeOutOfService("A1", "  Resurfacing  ", this.writer);
 		this.spots.returnToService("A1", this.writer);
 		this.spots.takeOutOfService("A1", null, this.writer);
@@ -318,7 +317,7 @@ class ParkingSpotServiceTests {
 	private static Stream<Arguments> writes() {
 		return Stream.of(
 				write("PARKING_SPOT_CREATE", (service, actor) -> service.createSpot(spot("A1", "OPEN", "A1"), actor)),
-				write("PARKING_SPOT_UPDATE", (service, actor) -> service.updateSpot(spot("A1", "OPEN", "A1"), actor)),
+				write("PARKING_SPOT_UPDATE", (service, actor) -> service.updateSpot(update("A1", "OPEN", "A1"), actor)),
 				write("PARKING_SPOT_TAKE_OUT_OF_SERVICE",
 						(service, actor) -> service.takeOutOfService("A1", null, actor)),
 				write("PARKING_SPOT_RETURN_TO_SERVICE", (service, actor) -> service.returnToService("A1", actor)));
@@ -342,6 +341,10 @@ class ParkingSpotServiceTests {
 
 	private static ParkingSpot spot(String code, String areaCode, String name) {
 		return new ParkingSpot(code, areaCode, name, OperationalStatus.AVAILABLE, null, null);
+	}
+
+	private static SpotUpdate update(String code, String areaCode, String name) {
+		return new SpotUpdate(code, areaCode, name, null);
 	}
 
 	private static SpotViewFilter filter(String areaCode, String category) {

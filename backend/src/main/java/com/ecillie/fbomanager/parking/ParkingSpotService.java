@@ -4,6 +4,7 @@ import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpot;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotViewFilter;
 import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 
@@ -26,10 +27,19 @@ public interface ParkingSpotService {
 	SpotView createSpot(ParkingSpot spot, ActorContext actor);
 
 	/** Replaces the area, name and notes, and keeps the stored status. */
-	SpotView updateSpot(ParkingSpot spot, ActorContext actor);
+	SpotView updateSpot(SpotUpdate update, ActorContext actor);
 
 	/** The reason is kept in the audit log and may be null. */
 	SpotView takeOutOfService(String spotCode, String reason, ActorContext actor);
 
 	SpotView returnToService(String spotCode, ActorContext actor);
+
+	/** The new values of the spot with this code. */
+	record SpotUpdate(String spotCode, String areaCode, String name, String notes) {
+		public SpotUpdate {
+			spotCode = NaturalKey.code(spotCode);
+			areaCode = NaturalKey.code(areaCode);
+			name = NaturalKey.name(name);
+		}
+	}
 }

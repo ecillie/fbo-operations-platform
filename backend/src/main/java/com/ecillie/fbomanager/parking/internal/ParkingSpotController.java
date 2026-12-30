@@ -13,6 +13,7 @@ import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotPreference;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotViewFilter;
 import com.ecillie.fbomanager.parking.ParkingSpotService;
+import com.ecillie.fbomanager.parking.ParkingSpotService.SpotUpdate;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import com.ecillie.fbomanager.shared.RepositoryPage;
@@ -131,10 +132,9 @@ class ParkingSpotController {
 	@PutMapping(path = "/{spotCode}", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<SpotResponse> updateSpot(@PathVariable String spotCode, @Valid @RequestBody UpdateSpotRequest request,
 			ActorContext actor, HttpServletResponse response) {
-		// The service keeps the stored status, whatever is passed here.
-		ParkingSpot replacement = new ParkingSpot(spotCode(spotCode), request.areaCode(), request.name(),
-				OperationalStatus.AVAILABLE, request.notes().orElse(null), null);
-		return envelope(SpotResponse.of(this.spots.updateSpot(replacement, actor)), this.clock, response);
+		SpotUpdate update = new SpotUpdate(spotCode(spotCode), request.areaCode(), request.name(),
+				request.notes().orElse(null));
+		return envelope(SpotResponse.of(this.spots.updateSpot(update, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = "/{spotCode}/take-out-of-service", produces = MediaType.APPLICATION_JSON_VALUE)
