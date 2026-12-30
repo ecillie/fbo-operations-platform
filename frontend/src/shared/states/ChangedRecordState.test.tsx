@@ -121,11 +121,28 @@ describe('ChangedRecordState', () => {
     expect(onSaveAnyway).toHaveBeenCalledOnce();
   });
 
-  it('disables both buttons while saving', () => {
-    renderThemed(notice({ saving: true }));
+  it('keeps the focus on either button when a save starts, and ignores both', async () => {
+    const user = userEvent.setup();
+    const onSaveAnyway = vi.fn();
+    const onTakeNew = vi.fn();
+    const { rerender } = render(notice({ onSaveAnyway, onTakeNew }), { wrapper: AppTheme });
 
-    expect(screen.getByRole('button', { name: 'Save anyway' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Take the new version' })).toBeDisabled();
+    for (const name of ['Save anyway', 'Take the new version']) {
+      rerender(notice({ onSaveAnyway, onTakeNew }));
+      const button = screen.getByRole('button', { name });
+      await user.tab();
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('aria-disabled', 'false');
+
+      rerender(notice({ onSaveAnyway, onTakeNew, saving: true }));
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      await user.keyboard('{Enter} ');
+      await user.click(button);
+      expect(button).toHaveFocus();
+    }
+
+    expect(onSaveAnyway).not.toHaveBeenCalled();
+    expect(onTakeNew).not.toHaveBeenCalled();
   });
 
   it('passes the axe check', async () => {

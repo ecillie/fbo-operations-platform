@@ -1,7 +1,7 @@
-import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 
 import { DataTable, type DataTableColumn } from '../tables/DataTable';
+import { FocusableButton } from './FocusableButton';
 import { OutcomeAlert } from './OutcomeStates';
 
 export type ChangedField = {
@@ -37,12 +37,12 @@ export function ChangedRecordState({
         severity="warning"
         action={
           <>
-            <Button color="inherit" disabled={saving} onClick={onSaveAnyway}>
+            <FocusableButton color="inherit" disabled={saving} onClick={onSaveAnyway}>
               Save anyway
-            </Button>
-            <Button color="inherit" disabled={saving} onClick={onTakeNew}>
+            </FocusableButton>
+            <FocusableButton color="inherit" disabled={saving} onClick={onTakeNew}>
               Take the new version
-            </Button>
+            </FocusableButton>
           </>
         }
       >

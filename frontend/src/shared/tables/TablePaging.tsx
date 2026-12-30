@@ -1,36 +1,7 @@
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
-import type { ReactNode } from 'react';
 
-// A natively disabled button drops the keyboard focus when it disables under the user, so this one
-// only says that it is disabled and ignores the click.
-function PageButton({
-  disabled,
-  onClick,
-  children,
-}: {
-  disabled: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      aria-disabled={disabled}
-      disableRipple={disabled}
-      onClick={disabled ? undefined : onClick}
-      sx={{
-        '&[aria-disabled="true"]': {
-          color: 'action.disabled',
-          backgroundColor: 'transparent',
-          cursor: 'default',
-        },
-      }}
-    >
-      {children}
-    </Button>
-  );
-}
+import { FocusableButton } from '../states/FocusableButton';
 
 export function TablePaging({
   label,
@@ -75,12 +46,15 @@ export function TablePaging({
       <Typography role="status" variant="body2">
         {loading ? `Loading page ${page + 1}` : range}
       </Typography>
-      <PageButton disabled={page === 0} onClick={() => onPageChange(Math.min(page - 1, lastPage))}>
+      <FocusableButton
+        disabled={page === 0}
+        onClick={() => onPageChange(Math.min(page - 1, lastPage))}
+      >
         Previous
-      </PageButton>
-      <PageButton disabled={page >= lastPage} onClick={() => onPageChange(page + 1)}>
+      </FocusableButton>
+      <FocusableButton disabled={page >= lastPage} onClick={() => onPageChange(page + 1)}>
         Next
-      </PageButton>
+      </FocusableButton>
     </Box>
   );
 }
