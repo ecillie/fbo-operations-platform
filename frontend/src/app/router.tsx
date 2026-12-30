@@ -10,6 +10,7 @@ import {
   RootErrorPage,
   SignInRequiredPage,
 } from './boundaries/BoundaryPages';
+import { ParkingRoutes } from './ParkingRoutes';
 import { PlaceholderPage } from './PlaceholderPage';
 import { RequireSession } from './session/RequireSession';
 import { AppShell } from './shell/AppShell';
@@ -19,6 +20,7 @@ import { RequireCapability } from './shell/RequireCapability';
 import { SessionCapabilities } from './shell/SessionCapabilities';
 
 const airportSettingsPath = '/administration/airport-settings';
+const parkingPath = '/parking';
 
 // What a section shows in place of the placeholder.
 const sectionPages: Partial<Record<string, ReactNode>> = {
@@ -66,13 +68,17 @@ export const routes: RouteObject[] = [
                 // Catches a page's errors below the shell, so the navigation stays usable.
                 errorElement: <PageErrorPage />,
                 children: [
-                  ...navigation.map(({ path, label, capability }) => ({
-                    path,
-                    element: guarded(
-                      sectionPages[path] ?? <PlaceholderPage title={label} />,
-                      capability,
-                    ),
-                  })),
+                  ...navigation
+                    .filter(({ path }) => path !== parkingPath)
+                    .map(({ path, label, capability }) => ({
+                      path,
+                      element: guarded(
+                        sectionPages[path] ?? <PlaceholderPage title={label} />,
+                        capability,
+                      ),
+                    })),
+                  // With the splat, the section's own address and every address below it.
+                  { path: `${parkingPath}/*`, element: guarded(<ParkingRoutes />, 'PARKING_READ') },
                   {
                     path: airportSettingsPath,
                     element: guarded(<AirportSettingsRoute />, 'ADMINISTRATION_READ'),

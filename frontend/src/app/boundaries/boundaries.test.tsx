@@ -107,9 +107,9 @@ describe('boundaries', () => {
     expectNoErrorText();
     await expect(findAxeViolations(baseElement)).resolves.toEqual([]);
 
-    await user.click(screen.getByRole('link', { name: 'Parking' }));
+    await user.click(screen.getByRole('link', { name: 'Services' }));
 
-    expect(heading('Parking')).toHaveFocus();
+    expect(heading('Services')).toHaveFocus();
   });
 
   it('shows a full-page error when the shell fails', async () => {
