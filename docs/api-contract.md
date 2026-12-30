@@ -194,7 +194,7 @@ The backend owns the session. The browser holds only the `__Host-fbo_session` co
 | `GET /api/v1/session` | `200` with the worker's session | `401 AUTHENTICATION_REQUIRED`; `503 AUTHENTICATION_UNAVAILABLE` (retryable) |
 | `POST /auth/logout` | `204` with no body; the session is revoked and the cookie cleared | `401 AUTHENTICATION_REQUIRED`; `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID`; `409 CONCURRENT_MODIFICATION` (retryable, with `Retry-After`) or `409 IDENTITY_CONFLICT`; `500 INTERNAL_ERROR` or `500 PERSISTENCE_FAILURE`; `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT` (retryable) |
 
-The table lists each route's own errors. Under `/api/v1`, the session route and the routes in sections 5.5 and 5.6 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
+The table lists each route's own errors. Under `/api/v1`, the session route and the routes in sections 5.5 to 5.7 can also answer `403 CORS_ORIGIN_DENIED`, `406 NOT_ACCEPTABLE`, `413 REQUEST_TOO_LARGE`, and `500` (`INTERNAL_ERROR` or `PERSISTENCE_FAILURE`); [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) lists them for each operation.
 
 Both sign-in routes are full-page navigations, so they answer a failure with a redirect and not with the error envelope:
 
@@ -270,13 +270,49 @@ Saving needs the `ADMINISTRATION_WRITE` capability, which only the `ADMINISTRATO
 
 - `POST` on a collection creates and answers `201` with `Location`. A duplicate is `409` (`ADMINISTRATION_CONFLICT` for customers, `AIRCRAFT_CONFLICT` otherwise) and changes nothing. Customer names are unique ignoring case.
 - `PUT` replaces the record, except its natural key and its active state. A property that may be empty is still sent, as `null`. Saves are not versioned, so the last write wins.
-- No route takes an `Idempotency-Key`, and nothing can be deleted. Categories and manufacturers cannot be deactivated either, and a manufacturer cannot be updated.
+- No route takes an `Idempotency-Key`, and nothing can be deleted except a [parking preference](#57-parking). Categories and manufacturers cannot be deactivated either, and a manufacturer cannot be updated.
 - Deactivating a customer, operation type, or model that aircraft still use is allowed. An aircraft that is created with an inactive model, operation type, fuel type, owner, or operator, or changed to one, is refused with `422`; a reference it already holds survives later edits. A referenced record that does not exist is `404`.
 - A manufacturer or model name cannot be `.` or `..`, or contain `/`, `;`, `%`, a backslash, or a control character (`422 AIRCRAFT_NAME_INVALID`), so that every name can be a percent-encoded path segment.
 - `GET /aircraft/{tailNumber}` also returns the model, category, fuel type, owner, and operator. The owner and operator are shown as ID, name, and active flag only. Setting or changing either also needs `AIRCRAFT_READ`.
 - Lists return active and inactive records unless `active` filters them. Customers also filter by name with `q`; aircraft by `operationTypeCode`, `categoryCode`, and `q`. Only one sort field is supported on customers and aircraft, optionally followed by the tie-breaker in ascending order.
 - Unsafe methods need the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers.
 - Every successful create, update, deactivation, and activation is [audited](security.md#7-security-audit-events).
+
+### 5.7 Parking
+
+| Resource | Routes under `/api/v1` | Capability to read, to write |
+| --- | --- | --- |
+| Areas | `GET`, `POST /parking-areas`; `GET`, `PUT /parking-areas/{areaCode}`; `POST .../deactivate`, `.../activate` | `PARKING_READ`, `PARKING_WRITE` |
+| Area preferences | `GET /parking-areas/{areaCode}/preferences`; `PUT`, `DELETE .../preferences/{categoryCode}` | `PARKING_READ`, `PARKING_WRITE` |
+| Spots | `GET`, `POST /parking-spots`; `GET`, `PUT /parking-spots/{spotCode}`; `POST .../take-out-of-service`, `.../return-to-service` | `PARKING_READ`, `PARKING_WRITE` |
+| Spot preferences | `GET /parking-spots/{spotCode}/preferences`; `PUT`, `DELETE .../preferences/{categoryCode}` | `PARKING_READ`, `PARKING_WRITE` |
+
+[`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) holds the fields, examples, and errors of each operation. These rules apply across them:
+
+- `POST` on a collection creates and answers `201` with `Location`. Codes are stored in uppercase and never change. Area names are unique among areas with the same parent, and spot names within an area, both ignoring case.
+- `PUT` on an area replaces everything but its code and active state, and on a spot everything but its code and status. A property that may be empty is still sent, as `null`. Saves are not versioned, so the last write wins.
+- No route takes an `Idempotency-Key`. Unsafe methods need the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers.
+- Areas nest. `GET /parking-areas` returns every root area with its descendants. Neither it nor the preference lists are paged.
+- An area is open when it and every area above it are active. Deactivating an area closes it and everything beneath it, and leaves the spots' own status alone. An activated area stays closed while an area above it is inactive.
+- A spot is available when it is in service (`operationalStatus` is `AVAILABLE`), not occupied, and in an open area. It is occupied while a visit on the ramp holds it.
+- A change that would close an occupied spot is refused: deactivating an area or moving it under a closed one, or taking the spot out of service. An occupied spot also cannot move into another area that is closed, whether its present area is open or closed. An update that keeps its area is never refused for occupancy.
+- The reason for deactivating an area or taking a spot out of service is optional and kept in the audit record.
+- `GET /parking-spots` is [paged](#4-bounded-collections-filtering-and-sorting), by `spotCode` unless sorted otherwise. It filters by `areaCode` (that area and the areas beneath it), `operationalStatus`, `occupied`, `available`, and `preferredForCategory`.
+- A preference ranks an aircraft category for an area or a spot, and a lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the closest area above. A preference list shows only what that area or spot itself holds.
+- `preferredForCategory` lists only the spots preferred for that category, strongest first, and each names the rank and the spot or area that holds it. It refuses a `sort` with `400 INVALID_QUERY`.
+- `PUT` on a preference creates it or changes its rank. `DELETE` removes it and answers `204`. An unknown category on a save is `404 AIRCRAFT_CATEGORY_NOT_FOUND`.
+- Every successful change is [audited](security.md#7-security-audit-events).
+
+| Code | Status | Meaning |
+| --- | ---: | --- |
+| `PARKING_AREA_NOT_FOUND` | `404` | No area has the code. |
+| `PARKING_SPOT_NOT_FOUND` | `404` | No spot has the code. |
+| `PARKING_PREFERENCE_NOT_FOUND` | `404` | A removal named a preference that does not exist. |
+| `PARKING_CONFLICT` | `409` | The code or name is already used. |
+| `PARKING_SPOT_OCCUPIED` | `409` | An occupied spot blocks the change. `details.parkingSpotCode` names it; a refused area change lists them in `details.parkingSpotCodes`, separated by commas. |
+| `PARKING_AREA_CYCLE` | `422` | The new parent is the area itself or lies beneath it. |
+| `PARKING_AREA_CLOSED` | `422` | A visit arrival or reassignment named a spot in a closed area. These commands have no HTTP route yet. |
+| `PARKING_SPOT_OUT_OF_SERVICE` | `422` | A visit arrival or reassignment named a spot that is out of service. These commands have no HTTP route yet. |
 
 ## 6. Idempotency and explicit retries
 

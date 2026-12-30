@@ -19,7 +19,6 @@ import com.ecillie.fbomanager.aircraft.FuelTypeLookup;
 import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
-import com.ecillie.fbomanager.audit.AuditOutcome;
 import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
@@ -532,18 +531,8 @@ public class DefaultAircraftService implements AircraftService, AircraftResource
 
 	private void record(ActorContext actor, AuditAction action, String targetType, String targetId,
 			Map<String, String> previous, Map<String, String> current) {
-		List<String> changed = current.keySet().stream()
-				.filter(field -> !Objects.equals(previous.get(field), current.get(field))).toList();
-		Map<String, String> before = new LinkedHashMap<>();
-		Map<String, String> after = new LinkedHashMap<>();
-		changed.stream().filter(field -> !UNSTORED_AUDIT_VALUES.contains(field)).forEach(field -> {
-			if (!previous.isEmpty()) {
-				before.put(field, previous.get(field));
-			}
-			after.put(field, current.get(field));
-		});
-		this.auditLog.record(actor, new AuditEvent(action, AuditOutcome.SUCCESS, this.clock.instant(), null, null, null,
-				targetType, targetId, null, changed, before, after, null, null));
+		this.auditLog.record(actor, AuditEvent.change(action, this.clock.instant(), targetType, targetId, previous,
+				current, UNSTORED_AUDIT_VALUES, null));
 	}
 
 	// Allowlists of the values an audit event may store.

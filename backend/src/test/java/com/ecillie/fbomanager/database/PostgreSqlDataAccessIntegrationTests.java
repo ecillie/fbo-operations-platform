@@ -14,6 +14,8 @@ import com.ecillie.fbomanager.fleet.internal.FleetRepository;
 import com.ecillie.fbomanager.fuel.FuelModels;
 import com.ecillie.fbomanager.fuel.internal.FuelRepository;
 import com.ecillie.fbomanager.parking.ParkingModels;
+import com.ecillie.fbomanager.parking.internal.ParkingAreaRepository;
+import com.ecillie.fbomanager.parking.internal.ParkingPreferenceRepository;
 import com.ecillie.fbomanager.parking.internal.ParkingRepository;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
 import com.ecillie.fbomanager.persistence.PersistenceFailure;
@@ -125,6 +127,12 @@ class PostgreSqlDataAccessIntegrationTests {
 	private ParkingRepository parkingRepository;
 
 	@Autowired
+	private ParkingAreaRepository parkingAreaRepository;
+
+	@Autowired
+	private ParkingPreferenceRepository parkingPreferenceRepository;
+
+	@Autowired
 	private VisitRepository visitRepository;
 
 	@Autowired
@@ -226,17 +234,17 @@ class PostgreSqlDataAccessIntegrationTests {
 						new RepositoryPageRequest(0, 10, "tailNumber", Direction.ASC))
 				.items()).containsExactly(aircraft);
 
-		ParkingModels.ParkingArea rootArea = this.parkingRepository
-				.saveArea(new ParkingModels.ParkingArea("test_ramp", null, "Test Ramp", null, true, null));
-		this.parkingRepository.saveArea(
+		ParkingModels.ParkingArea rootArea = this.parkingAreaRepository
+				.insertArea(new ParkingModels.ParkingArea("test_ramp", null, "Test Ramp", null, true, null));
+		this.parkingAreaRepository.insertArea(
 				new ParkingModels.ParkingArea("test_ramp_east", rootArea.areaCode(), "East", null, true, null));
-		ParkingModels.ParkingSpot spot = this.parkingRepository.saveSpot(new ParkingModels.ParkingSpot("test_spot_8",
+		ParkingModels.ParkingSpot spot = this.parkingRepository.insertSpot(new ParkingModels.ParkingSpot("test_spot_8",
 				"test_ramp_east", "Spot 8", OperationalStatus.AVAILABLE, null, null));
-		this.parkingRepository.saveAreaPreference(
+		this.parkingPreferenceRepository.saveAreaPreference(
 				new ParkingModels.ParkingAreaPreference("test_ramp_east", "test_jet", (short) 2, null));
-		this.parkingRepository.saveSpotPreference(
+		this.parkingPreferenceRepository.saveSpotPreference(
 				new ParkingModels.ParkingSpotPreference(spot.spotCode(), "test_jet", (short) 1, null));
-		assertThat(this.parkingRepository.findAreaTree()).extracting(ParkingModels.ParkingArea::areaCode)
+		assertThat(this.parkingAreaRepository.findAreas()).extracting(state -> state.area().areaCode())
 				.containsSubsequence("TEST_RAMP", "TEST_RAMP_EAST");
 		assertThat(this.parkingRepository
 				.findSpots(new ParkingModels.ParkingSpotFilter(null, OperationalStatus.AVAILABLE, "test_jet"),

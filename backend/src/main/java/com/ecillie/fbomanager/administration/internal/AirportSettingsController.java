@@ -12,7 +12,6 @@ import jakarta.validation.Valid;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -48,11 +47,10 @@ class AirportSettingsController {
 	}
 
 	private ApiResponse<AirportSettingsResponse> envelope(AirportSettings settings, HttpServletResponse response) {
-		// The correlation filter has already put the request ID on the response.
-		ApiMeta meta = new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
-		return new ApiResponse<>(new AirportSettingsResponse(settings.icaoCode(), settings.name(), settings.iataCode(),
-				settings.timezone().getId(), settings.audit().createdAt(), settings.audit().updatedAt()), meta);
+		return new ApiResponse<>(
+				new AirportSettingsResponse(settings.icaoCode(), settings.name(), settings.iataCode(),
+						settings.timezone().getId(), settings.audit().createdAt(), settings.audit().updatedAt()),
+				ApiMeta.of(this.clock, response));
 	}
 
 	record AirportSettingsResponse(String icaoCode, String name,

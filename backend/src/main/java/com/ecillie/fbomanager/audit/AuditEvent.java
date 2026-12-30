@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -54,8 +55,54 @@ public record AuditEvent(AuditAction action, AuditOutcome outcome, Instant occur
 		requireCode(errorCode, ERROR_CODE, "errorCode");
 	}
 
+	/**
+	 * A successful change that stores the values of its changed fields only. When
+	 * {@code previous} is empty nothing existed before, so no values before the
+	 * change are stored.
+	 *
+	 * @param current
+	 *            the allowlisted values after the change, whose order the changed
+	 *            fields keep
+	 * @param unstored
+	 *            fields that are named as changed but whose values are never stored
+	 */
+	public static AuditEvent change(AuditAction action, Instant occurredAt, String targetType, String targetId,
+			Map<String, String> previous, Map<String, String> current, Set<String> unstored, String reason) {
+		List<String> changed = changedFields(previous, current);
+		Map<String, String> before = new LinkedHashMap<>();
+		Map<String, String> after = new LinkedHashMap<>();
+		changed.stream().filter(field -> !unstored.contains(field)).forEach(field -> {
+			if (!previous.isEmpty()) {
+				before.put(field, previous.get(field));
+			}
+			after.put(field, current.get(field));
+		});
+		return success(action, occurredAt, targetType, targetId, changed, before, after, reason);
+	}
+
+	/**
+	 * A successful change that stores every value given, so that the event also
+	 * shows the fields that stayed the same.
+	 */
+	public static AuditEvent changeWithAllValues(AuditAction action, Instant occurredAt, String targetType,
+			String targetId, Map<String, String> previous, Map<String, String> current, String reason) {
+		return success(action, occurredAt, targetType, targetId, changedFields(previous, current), previous, current,
+				reason);
+	}
+
 	public AuditCategory category() {
 		return this.action.category();
+	}
+
+	private static List<String> changedFields(Map<String, String> previous, Map<String, String> current) {
+		return current.keySet().stream().filter(field -> !Objects.equals(previous.get(field), current.get(field)))
+				.toList();
+	}
+
+	private static AuditEvent success(AuditAction action, Instant occurredAt, String targetType, String targetId,
+			List<String> changed, Map<String, String> before, Map<String, String> after, String reason) {
+		return new AuditEvent(action, AuditOutcome.SUCCESS, occurredAt, null, null, null, targetType, targetId, null,
+				changed, before, after, reason, null);
 	}
 
 	private static void requireText(String value, int maximumLength, String name) {

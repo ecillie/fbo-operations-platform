@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -34,17 +35,23 @@ class AuditEventTests {
 										AuditAction.WORKER_ROLE_CHANGE, AuditAction.WORKER_ACTIVATE,
 										AuditAction.WORKER_DEACTIVATE, AuditAction.ROLE_CREATE, AuditAction.ROLE_CHANGE,
 										AuditAction.CAPABILITY_CHECK)),
-						Map.entry(AuditCategory.CATALOG,
-								List.of(AuditAction.CUSTOMER_CREATE, AuditAction.CUSTOMER_UPDATE,
-										AuditAction.CUSTOMER_DEACTIVATE, AuditAction.CUSTOMER_ACTIVATE,
-										AuditAction.AIRCRAFT_CATEGORY_CREATE, AuditAction.AIRCRAFT_CATEGORY_UPDATE,
-										AuditAction.OPERATION_TYPE_CREATE, AuditAction.OPERATION_TYPE_UPDATE,
-										AuditAction.OPERATION_TYPE_DEACTIVATE, AuditAction.OPERATION_TYPE_ACTIVATE,
-										AuditAction.MANUFACTURER_CREATE, AuditAction.AIRCRAFT_MODEL_CREATE,
-										AuditAction.AIRCRAFT_MODEL_UPDATE, AuditAction.AIRCRAFT_MODEL_DEACTIVATE,
-										AuditAction.AIRCRAFT_MODEL_ACTIVATE, AuditAction.AIRCRAFT_CREATE,
-										AuditAction.AIRCRAFT_UPDATE, AuditAction.AIRCRAFT_DEACTIVATE,
-										AuditAction.AIRCRAFT_ACTIVATE)));
+						Map.entry(AuditCategory.CATALOG, List.of(AuditAction.CUSTOMER_CREATE,
+								AuditAction.CUSTOMER_UPDATE, AuditAction.CUSTOMER_DEACTIVATE,
+								AuditAction.CUSTOMER_ACTIVATE, AuditAction.AIRCRAFT_CATEGORY_CREATE,
+								AuditAction.AIRCRAFT_CATEGORY_UPDATE, AuditAction.OPERATION_TYPE_CREATE,
+								AuditAction.OPERATION_TYPE_UPDATE, AuditAction.OPERATION_TYPE_DEACTIVATE,
+								AuditAction.OPERATION_TYPE_ACTIVATE, AuditAction.MANUFACTURER_CREATE,
+								AuditAction.AIRCRAFT_MODEL_CREATE, AuditAction.AIRCRAFT_MODEL_UPDATE,
+								AuditAction.AIRCRAFT_MODEL_DEACTIVATE, AuditAction.AIRCRAFT_MODEL_ACTIVATE,
+								AuditAction.AIRCRAFT_CREATE, AuditAction.AIRCRAFT_UPDATE,
+								AuditAction.AIRCRAFT_DEACTIVATE, AuditAction.AIRCRAFT_ACTIVATE,
+								AuditAction.PARKING_AREA_CREATE, AuditAction.PARKING_AREA_UPDATE,
+								AuditAction.PARKING_AREA_DEACTIVATE, AuditAction.PARKING_AREA_ACTIVATE,
+								AuditAction.PARKING_SPOT_CREATE, AuditAction.PARKING_SPOT_UPDATE,
+								AuditAction.PARKING_SPOT_TAKE_OUT_OF_SERVICE,
+								AuditAction.PARKING_SPOT_RETURN_TO_SERVICE, AuditAction.PARKING_AREA_PREFERENCE_SAVE,
+								AuditAction.PARKING_AREA_PREFERENCE_REMOVE, AuditAction.PARKING_SPOT_PREFERENCE_SAVE,
+								AuditAction.PARKING_SPOT_PREFERENCE_REMOVE)));
 		assertThat(AuditOutcome.values()).extracting(AuditOutcome::code).containsExactly("success", "failure",
 				"denied");
 	}
@@ -168,6 +175,65 @@ class AuditEventTests {
 		assertThat(event.beforeValues()).containsEntry("iataCode", null);
 		assertThat(event.afterValues()).containsEntry("iataCode", "XYZ");
 		assertThatThrownBy(() -> event.afterValues().clear()).isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
+	void aChangeStoresOnlyChangedValuesAndNamesUnstoredFields() {
+		Map<String, String> previous = values("name", "Old", "parent", "NORTH", "notes", "private", "active", "true");
+		Map<String, String> current = values("name", "New", "parent", null, "notes", "secret", "active", "true");
+
+		AuditEvent event = AuditEvent.change(AuditAction.PARKING_AREA_UPDATE, NOW, "PARKING_AREA", "RAMP", previous,
+				current, Set.of("notes"), "renamed");
+
+		assertThat(event).isEqualTo(new AuditEvent(AuditAction.PARKING_AREA_UPDATE, AuditOutcome.SUCCESS, NOW, null,
+				null, null, "PARKING_AREA", "RAMP", null, List.of("name", "parent", "notes"),
+				values("name", "Old", "parent", "NORTH"), values("name", "New", "parent", null), "renamed", null));
+	}
+
+	@Test
+	void aChangeFromNothingStoresNoValuesBeforeIt() {
+		AuditEvent event = AuditEvent.change(AuditAction.PARKING_AREA_CREATE, NOW, "PARKING_AREA", "RAMP", Map.of(),
+				values("name", "New", "parent", null, "notes", "secret"), Set.of("notes"), null);
+
+		assertThat(event.changedFields()).containsExactly("name", "notes");
+		assertThat(event.beforeValues()).isEmpty();
+		assertThat(event.afterValues()).isEqualTo(Map.of("name", "New"));
+	}
+
+	@Test
+	void aChangeWithAllValuesAlsoStoresTheUnchangedOnes() {
+		Map<String, String> previous = values("roleName", "Fueler", "description", null);
+		Map<String, String> current = values("roleName", "Fueler", "description", "Fuels");
+
+		AuditEvent event = AuditEvent.changeWithAllValues(AuditAction.ROLE_CHANGE, NOW, "ROLE", "Fueler", previous,
+				current, "reword");
+
+		assertThat(event).isEqualTo(new AuditEvent(AuditAction.ROLE_CHANGE, AuditOutcome.SUCCESS, NOW, null, null, null,
+				"ROLE", "Fueler", null, List.of("description"), previous, current, "reword", null));
+	}
+
+	@Test
+	void aChangeWithAllValuesKeepsAnUnchangedValueAndARemovedOne() {
+		AuditEvent unchanged = AuditEvent.changeWithAllValues(AuditAction.PARKING_AREA_PREFERENCE_SAVE, NOW,
+				"PARKING_AREA_PREFERENCE", "RAMP/JET", values("rank", "1"), values("rank", "1"), null);
+		AuditEvent removed = AuditEvent.changeWithAllValues(AuditAction.PARKING_AREA_PREFERENCE_REMOVE, NOW,
+				"PARKING_AREA_PREFERENCE", "RAMP/JET", values("rank", "1"), values("rank", null), null);
+
+		assertThat(unchanged.changedFields()).isEmpty();
+		assertThat(unchanged.beforeValues()).isEqualTo(values("rank", "1"));
+		assertThat(unchanged.afterValues()).isEqualTo(values("rank", "1"));
+		assertThat(removed.changedFields()).containsExactly("rank");
+		assertThat(removed.beforeValues()).isEqualTo(values("rank", "1"));
+		assertThat(removed.afterValues()).isEqualTo(values("rank", null));
+	}
+
+	// Ordered, and unlike Map.of it keeps an unset value.
+	private static Map<String, String> values(String... pairs) {
+		Map<String, String> values = new LinkedHashMap<>();
+		for (int index = 0; index < pairs.length; index += 2) {
+			values.put(pairs[index], pairs[index + 1]);
+		}
+		return values;
 	}
 
 	private static void assertMissing(Consumer<Fields> change, String name) {

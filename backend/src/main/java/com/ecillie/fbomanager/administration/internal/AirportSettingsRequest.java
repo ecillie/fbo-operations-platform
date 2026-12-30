@@ -1,6 +1,10 @@
 package com.ecillie.fbomanager.administration.internal;
 
-import com.ecillie.fbomanager.shared.NaturalKey;
+import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.text;
+
+import com.ecillie.fbomanager.web.RequestText;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Constraint;
@@ -31,9 +35,9 @@ record AirportSettingsRequest(
 		@NotNull @Pattern(regexp = "[^\\x00]{1,500}", message = "The reason must be 1 to 500 characters.") String reason) {
 
 	AirportSettingsRequest {
-		icaoCode = code(icaoCode);
+		icaoCode = icaoCode == null ? null : normalizedCode(icaoCode);
 		name = strip(name);
-		iataCode = iataCode == null ? null : iataCode.map(AirportSettingsRequest::code);
+		iataCode = iataCode == null ? null : iataCode.map(RequestText::normalizedCode);
 		timezone = strip(timezone);
 		reason = strip(reason);
 	}
@@ -44,35 +48,12 @@ record AirportSettingsRequest(
 	static AirportSettingsRequest fromJson(@JsonProperty("icaoCode") JsonNode icaoCode,
 			@JsonProperty("name") JsonNode name, @JsonProperty("iataCode") JsonNode iataCode,
 			@JsonProperty("timezone") JsonNode timezone, @JsonProperty("reason") JsonNode reason) {
-		return new AirportSettingsRequest(text(icaoCode), text(name),
-				iataCode == null ? null : Optional.ofNullable(text(iataCode)), text(timezone), text(reason));
-	}
-
-	// The exception makes the body unreadable, so the request is refused as a
-	// whole.
-	private static String text(JsonNode value) {
-		if (value == null || value.isNull()) {
-			return null;
-		}
-		if (!value.isString()) {
-			throw new IllegalArgumentException("The value must be a string.");
-		}
-		return value.stringValue();
+		return new AirportSettingsRequest(text(icaoCode), text(name), nullableText(iataCode), text(timezone),
+				text(reason));
 	}
 
 	private static String strip(String value) {
 		return value == null ? null : value.strip();
-	}
-
-	// Uppercasing turns some other letters into ASCII ones, so a value holding any
-	// is left for the format to refuse. So is a blank one, on which NaturalKey
-	// throws.
-	private static String code(String value) {
-		if (value == null) {
-			return null;
-		}
-		String stripped = value.strip();
-		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
 	}
 
 	@Constraint(validatedBy = TimezoneNameValidator.class)

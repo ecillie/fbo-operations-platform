@@ -1,28 +1,38 @@
 package com.ecillie.fbomanager.parking.internal;
 
-import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
-import com.ecillie.fbomanager.parking.ParkingModels.ParkingAreaPreference;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpot;
-import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpotPreference;
 import com.ecillie.fbomanager.parking.ParkingQueries;
-import java.util.List;
+import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
+import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotViewFilter;
+import com.ecillie.fbomanager.shared.RepositoryPage;
+import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import java.util.Optional;
+import java.util.Set;
 
 public interface ParkingRepository extends ParkingQueries {
 
-	ParkingArea saveArea(ParkingArea area);
+	/** Fails with a unique conflict when the spot code exists. */
+	ParkingSpot insertSpot(ParkingSpot spot);
 
-	ParkingSpot saveSpot(ParkingSpot spot);
+	/**
+	 * Replaces the area, name, status and notes of the spot with this code. An
+	 * unknown code fails with a {@code PersistenceFailure} of kind
+	 * {@code UNEXPECTED}, so check first that the spot exists.
+	 */
+	ParkingSpot updateSpot(ParkingSpot spot);
 
-	ParkingAreaPreference saveAreaPreference(ParkingAreaPreference preference);
+	Optional<SpotView> findSpotView(String spotCode, Set<String> occupiedSpotCodes);
 
-	ParkingSpotPreference saveSpotPreference(ParkingSpotPreference preference);
+	/**
+	 * The area filter includes sub-areas. With a preferred category, the page is
+	 * ordered by rank and spot code and the requested sort is not used.
+	 */
+	RepositoryPage<SpotView> findSpotViews(SpotViewFilter filter, Set<String> occupiedSpotCodes,
+			RepositoryPageRequest page);
 
 	Optional<ParkingSpot> findSpot(String spotCode);
 
 	/** Locks the row until the caller's transaction completes. */
 	Optional<ParkingSpot> lockSpot(String spotCode);
-
-	List<ParkingArea> findAreaTree();
 
 }
