@@ -37,7 +37,7 @@ import { visitQuery } from './queries';
 import { UnknownActionResult } from './UnknownActionResult';
 import { useVisitAction, type VisitActionState } from './useVisitAction';
 import { VisitDetails } from './VisitDetails';
-import { STATUSES } from './visitList';
+import { hasEnded, STATUSES } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 type Detail = Schemas['AircraftVisitDetail'];
@@ -240,7 +240,6 @@ function VisitActions({
   }
 
   function noticeText(why: Notice) {
-    const ended = visit.status === 'DEPARTED' || visit.status === 'CANCELLED';
     const now = `Its status is now ${STATUSES[visit.status].label}.`;
     if (why === 'moved') {
       return `The visit has moved on, so the form was closed. ${now}`;
@@ -249,7 +248,7 @@ function VisitActions({
       why === 'ended'
         ? 'The visit ended meanwhile and nothing was saved.'
         : 'The visit ended meanwhile, so the form was closed without saving.';
-    return ended ? `${what} ${now}` : what;
+    return hasEnded(visit.status) ? `${what} ${now}` : what;
   }
 
   const step = <Variables,>(

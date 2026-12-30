@@ -4,7 +4,7 @@ import Button from '@mui/material/Button';
 import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 
-import { type ApiClient, ApiFailure, type Schemas } from '../../api';
+import { type ApiClient, ApiFailure, refusedFields, type Schemas } from '../../api';
 import {
   AirportTimeField,
   type AirportTimeValue,
@@ -18,6 +18,7 @@ import {
 } from '../../shared';
 import { updateVisitEstimatesMutation } from './mutations';
 import { visitQuery } from './queries';
+import { hasEnded, WRONG_ORDER } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 type Body = Schemas['AircraftVisitUpdateRequest'];
@@ -37,7 +38,6 @@ const LABELS: Record<Field, string> = {
   notes: 'Notes',
 };
 const FIELDS = Object.keys(FIELD_IDS) as Field[];
-const WRONG_ORDER = 'The estimated departure must be after the estimated arrival.';
 
 const isField = (field: string | undefined): field is Field =>
   field !== undefined && Object.hasOwn(FIELD_IDS, field);
@@ -84,14 +84,12 @@ function readValues({ arrival, departure, notes }: Values): { body: Body } | { e
 }
 
 /** What the form says about a refusal at its fields. */
-function refusalErrors({ code, fieldErrors, details, message }: ApiFailure): Entry[] {
-  if (code === 'VISIT_TIME_ORDER_INVALID') {
+function refusalErrors(failure: ApiFailure): Entry[] {
+  if (failure.code === 'VISIT_TIME_ORDER_INVALID') {
     return [{ field: 'estimatedDepartureAt', message: WRONG_ORDER }];
   }
-  return fieldErrors.length ? [...fieldErrors] : [{ field: details?.field, message }];
+  return refusedFields(failure);
 }
-
-const hasEnded = ({ status }: Visit) => status === 'DEPARTED' || status === 'CANCELLED';
 
 export type EstimatesFormProps = {
   client: ApiClient;
@@ -250,7 +248,7 @@ export function EstimatesForm({
     }
     const holds = (known: Pick<Visit, Field>) =>
       FIELDS.every((field) => known[field] === now[field]);
-    if (hasEnded(now)) {
+    if (hasEnded(now.status)) {
       close('ended');
     } else if (holds(opened.visit)) {
       send(body);

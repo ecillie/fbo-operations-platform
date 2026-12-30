@@ -21,7 +21,7 @@ import { createVisitMutation } from './mutations';
 import { parseTailNumber } from './tailNumber';
 import { UnknownActionResult } from './UnknownActionResult';
 import { useVisitAction } from './useVisitAction';
-import { TAIL_NUMBER_ERROR } from './visitList';
+import { TAIL_NUMBER_ERROR, WRONG_ORDER } from './visitList';
 
 type Body = Schemas['AircraftVisitCreateRequest'];
 type Field = keyof Body;
@@ -36,7 +36,6 @@ const LABELS = {
   estimatedArrivalAt: 'Estimated arrival',
   estimatedDepartureAt: 'Estimated departure',
 };
-const WRONG_ORDER = 'The estimated departure must be after the estimated arrival.';
 const NO_TIME: AirportTimeValue = { utc: null, problem: null };
 
 // Refusals of the aircraft, which belong to the tail number.

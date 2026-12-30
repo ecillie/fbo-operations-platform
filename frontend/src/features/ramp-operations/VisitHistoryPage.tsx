@@ -26,7 +26,7 @@ import {
 import { type VisitHistoryFilters, visitHistoryQuery } from './queries';
 import { parseTailNumber } from './tailNumber';
 import { checkTailNumber, VisitFilterForm } from './VisitFilterForm';
-import { STATUSES } from './visitList';
+import { hasEnded, STATUSES } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 
@@ -52,9 +52,6 @@ const RANGES = [
   { legend: 'Departure dates', from: 'departureDateFrom', to: 'departureDateTo' },
 ] as const;
 
-const isStatus = (value: string): value is NonNullable<VisitHistoryFilters['status']> =>
-  value === 'DEPARTED' || value === 'CANCELLED';
-
 /** What the filter fields hold for an address. A status or date that is not one is left out. */
 function readFields(params: URLSearchParams): Fields {
   const read = (name: keyof Fields, accepts: (value: string) => boolean) => {
@@ -63,7 +60,7 @@ function readFields(params: URLSearchParams): Fields {
   };
   return {
     tailNumber: (params.get('tailNumber') ?? '').trim(),
-    status: read('status', isStatus),
+    status: read('status', hasEnded),
     arrivalDateFrom: read('arrivalDateFrom', isCalendarDate),
     arrivalDateTo: read('arrivalDateTo', isCalendarDate),
     departureDateFrom: read('departureDateFrom', isCalendarDate),
@@ -76,7 +73,7 @@ function checkFields(fields: Fields) {
   const tail = checkTailNumber(fields.tailNumber);
   const filters: VisitHistoryFilters = tail.filters;
   const errors: Partial<Fields> = tail.errors;
-  if (isStatus(fields.status)) {
+  if (hasEnded(fields.status)) {
     filters.status = fields.status;
   }
   for (const { from, to } of RANGES) {
@@ -124,7 +121,7 @@ export function VisitHistoryPage({ client, timeZone }: VisitHistoryPageProps) {
       const search = new URLSearchParams(current);
       for (const name of FIELDS) {
         const value = next[name].trim();
-        if (value === '' || (name === 'status' && !isStatus(value))) {
+        if (value === '' || (name === 'status' && !hasEnded(value))) {
           search.delete(name);
         } else if (name === 'tailNumber') {
           const tail = parseTailNumber(value);

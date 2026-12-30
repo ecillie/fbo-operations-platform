@@ -8,6 +8,7 @@ import {
   type Schemas,
   unwrapEnvelope,
 } from '../../api';
+import { hasEnded } from './visitList';
 
 type VisitStatus = Schemas['VisitStatus'];
 
@@ -121,12 +122,8 @@ export function visitQuery(client: ApiClient, visitId: string) {
   return queryOptions({
     ...activeWorkPreset,
     // The type is written out because the data's type is inferred from these same options.
-    refetchInterval: (query: { state: { data?: Schemas['AircraftVisitDetail'] } }) => {
-      const status = query.state.data?.visit.status;
-      return status === 'DEPARTED' || status === 'CANCELLED'
-        ? false
-        : activeWorkPreset.refetchInterval;
-    },
+    refetchInterval: (query: { state: { data?: Schemas['AircraftVisitDetail'] } }) =>
+      hasEnded(query.state.data?.visit.status) ? false : activeWorkPreset.refetchInterval,
     queryKey: visitKeys.detail(visitId),
     queryFn: async ({ signal }) => {
       const result = await client.GET('/api/v1/aircraft-visits/{visitId}', {
