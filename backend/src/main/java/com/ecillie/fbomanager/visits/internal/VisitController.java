@@ -1,11 +1,15 @@
 package com.ecillie.fbomanager.visits.internal;
 
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.text;
 
+import com.ecillie.fbomanager.persistence.IdempotentResult;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.GeneratedId;
+import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
@@ -17,6 +21,8 @@ import com.ecillie.fbomanager.visits.VisitModels.VisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.VisitFilter;
 import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import com.ecillie.fbomanager.visits.VisitService;
+import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
+import com.ecillie.fbomanager.visits.VisitService.UpdateVisit;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
@@ -26,20 +32,36 @@ import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
+import com.ecillie.fbomanager.web.IdempotentOperation;
+import com.ecillie.fbomanager.web.RequestText;
+import com.ecillie.fbomanager.web.UtcTimestamp;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
-/** Reads aircraft visits. */
+/** Reads and writes aircraft visits. */
 @RestController
 @RequestMapping(ApiConstants.V1_PATH + "/aircraft-visits")
 class VisitController {
@@ -55,6 +77,15 @@ class VisitController {
 
 	// LocalDate also parses signed years of more than four digits.
 	private static final String DATE_FORMAT = "[0-9]{4}-[0-9]{2}-[0-9]{2}";
+
+	private static final String TAIL_NUMBER_MESSAGE = "The tail number must be a letter or digit followed by 1 to 11 letters, digits or hyphens.";
+
+	private static final String NOTES_REQUIRED_MESSAGE = "The notes are required; send null when there are none.";
+
+	// The database text types hold neither NUL nor an unpaired surrogate.
+	private static final String NOTES_FORMAT = "[^\\x00\\p{Cs}]+";
+
+	private static final String NOTES_MESSAGE = "The notes must not be blank; send null when there are none.";
 
 	private final VisitService visits;
 	private final AirportTime time;
@@ -79,11 +110,45 @@ class VisitController {
 				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
 
+	// produces refuses an unacceptable Accept header before anything is saved.
+	@PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<VisitResponse>> createVisit(@Valid @RequestBody CreateVisitRequest request,
+			ActorContext actor, IdempotencyKey key, HttpServletResponse response) {
+		CreateVisit command = new CreateVisit(request.tailNumber(), Instant.parse(request.estimatedArrivalAt()),
+				Instant.parse(request.estimatedDepartureAt()), request.notes().orElse(null));
+		IdempotentResult<AircraftVisit> created = this.visits.create(command, actor, key);
+		return commandStatus(created)
+				.location(URI.create(ApiConstants.V1_PATH + "/aircraft-visits/" + created.value().visitId()))
+				.body(envelope(created.value(), response));
+	}
+
+	@PutMapping(path = "/{visitId}", produces = MediaType.APPLICATION_JSON_VALUE)
+	ApiResponse<VisitResponse> updateVisit(@PathVariable String visitId, @Valid @RequestBody UpdateVisitRequest request,
+			ActorContext actor, HttpServletResponse response) {
+		UpdateVisit command = new UpdateVisit(id(visitId), Instant.parse(request.estimatedArrivalAt()),
+				Instant.parse(request.estimatedDepartureAt()), request.notes().orElse(null));
+		return envelope(this.visits.update(command, actor), response);
+	}
+
 	@GetMapping("/{visitId}")
 	ApiResponse<VisitDetailResponse> visit(@PathVariable String visitId, ActorContext actor,
 			HttpServletResponse response) {
 		return new ApiResponse<>(VisitDetailResponse.of(this.visits.operationalDetail(id(visitId), actor)),
 				ApiMeta.of(this.clock, response));
+	}
+
+	// The status a command first answered with, marked when this is a replay.
+	private static ResponseEntity.BodyBuilder commandStatus(IdempotentResult<?> result) {
+		ResponseEntity.BodyBuilder answer = ResponseEntity.status(result.responseStatus());
+		if (result.replayed()) {
+			answer.header(ApiConstants.IDEMPOTENCY_REPLAYED_HEADER, "true");
+		}
+		return answer;
+	}
+
+	private ApiResponse<VisitResponse> envelope(AircraftVisit visit, HttpServletResponse response) {
+		return new ApiResponse<>(VisitResponse.of(visit), ApiMeta.of(this.clock, response));
 	}
 
 	// No visit has an ID of another form.
@@ -103,9 +168,8 @@ class VisitController {
 				codeFilter(page, "parkingAreaCode", CODE_FORMAT), departure.from(), departure.before());
 	}
 
-	// Both dates are airport days that the window includes, so it ends where the
-	// day
-	// after the last one starts.
+	// Both dates are airport days that the window includes, so it ends
+	// where the day after the last one starts.
 	private DateWindow window(ApiPageRequest page, String fromName, String toName) {
 		LocalDate from = dateFilter(page, fromName);
 		LocalDate to = dateFilter(page, toName);
@@ -188,6 +252,35 @@ class VisitController {
 
 	/** The instants a date window covers, the end excluded. Either may be null. */
 	private record DateWindow(Instant from, Instant before) {
+	}
+
+	/** A new visit, trimmed, with its tail number uppercased. */
+	record CreateVisitRequest(
+			@NotNull @Pattern(regexp = TAIL_NUMBER_FORMAT, message = TAIL_NUMBER_MESSAGE) String tailNumber,
+			@NotNull @UtcTimestamp String estimatedArrivalAt, @NotNull @UtcTimestamp String estimatedDepartureAt,
+			@NotNull(message = NOTES_REQUIRED_MESSAGE) Optional<@Pattern(regexp = NOTES_FORMAT, message = NOTES_MESSAGE) String> notes) {
+
+		@JsonCreator
+		static CreateVisitRequest fromJson(@JsonProperty("tailNumber") JsonNode tailNumber,
+				@JsonProperty("estimatedArrivalAt") JsonNode estimatedArrivalAt,
+				@JsonProperty("estimatedDepartureAt") JsonNode estimatedDepartureAt,
+				@JsonProperty("notes") JsonNode notes) {
+			return new CreateVisitRequest(RequestText.code(tailNumber), text(estimatedArrivalAt),
+					text(estimatedDepartureAt), nullableText(notes));
+		}
+	}
+
+	/** A replacement of the estimated times and the notes. */
+	record UpdateVisitRequest(@NotNull @UtcTimestamp String estimatedArrivalAt,
+			@NotNull @UtcTimestamp String estimatedDepartureAt,
+			@NotNull(message = NOTES_REQUIRED_MESSAGE) Optional<@Pattern(regexp = NOTES_FORMAT, message = NOTES_MESSAGE) String> notes) {
+
+		@JsonCreator
+		static UpdateVisitRequest fromJson(@JsonProperty("estimatedArrivalAt") JsonNode estimatedArrivalAt,
+				@JsonProperty("estimatedDepartureAt") JsonNode estimatedDepartureAt,
+				@JsonProperty("notes") JsonNode notes) {
+			return new UpdateVisitRequest(text(estimatedArrivalAt), text(estimatedDepartureAt), nullableText(notes));
+		}
 	}
 
 	record VisitResponse(GeneratedId visitId, String tailNumber, VisitStatus status,
