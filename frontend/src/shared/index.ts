@@ -9,6 +9,7 @@ export {
   type AirportTimeFieldProps,
   type AirportTimeValue,
 } from './forms/AirportTimeField';
+export { changeSinceOpened } from './forms/ownSave';
 export { DataTable, type DataTableColumn } from './tables/DataTable';
 export { pageNumber } from './tables/pageNumber';
 export { TablePaging } from './tables/TablePaging';

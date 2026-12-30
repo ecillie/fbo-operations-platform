@@ -10,6 +10,7 @@ import {
   type AirportTimeValue,
   type ChangedField,
   ChangedRecordState,
+  changeSinceOpened,
   ErrorSummary,
   formatDatedInstant,
   FormField,
@@ -246,19 +247,24 @@ export function EstimatesForm({
     if (!mounted.current) {
       return;
     }
-    const holds = (known: Pick<Visit, Field>) =>
-      FIELDS.every((field) => known[field] === now[field]);
     if (hasEnded(now.status)) {
       close('ended');
-    } else if (holds(opened.visit)) {
-      send(body);
-    } else if (unanswered && holds(unanswered)) {
-      // The save whose answer was lost took effect, so this change is the person's own.
-      setOpened(({ version }) => ({ visit: now, version }));
-      send(body);
-    } else {
-      setCurrent(now);
+      return;
     }
+    const change = changeSinceOpened<Pick<Visit, Field>>({
+      fields: FIELDS,
+      opened: opened.visit,
+      unanswered,
+      current: now,
+    });
+    if (change === 'other') {
+      setCurrent(now);
+      return;
+    }
+    if (change === 'own') {
+      setOpened(({ version }) => ({ visit: now, version }));
+    }
+    send(body);
   }
 
   function saveAnyway(seen: Visit) {

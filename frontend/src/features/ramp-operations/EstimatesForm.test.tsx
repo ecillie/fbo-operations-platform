@@ -297,6 +297,24 @@ describe('EstimatesForm', () => {
     expect(state.bodies).toEqual([typed]);
   });
 
+  it('forgets the save with the lost answer once another save is sent', async () => {
+    const answers = [() => HttpResponse.error(), refusal(409, 'CONCURRENT_MODIFICATION')];
+    const { user, state } = await edit(() => answers.shift()?.());
+    await user.click(button('Save'));
+    await screen.findByText(/may or may not have happened/);
+    await user.type(notes(), ' at 9');
+    await user.click(button('Save'));
+    await screen.findByText('Nothing was saved. You can send the form again.');
+
+    // Someone else sets exactly the values that the lost save sent.
+    state.visit = { ...state.visit, ...typed };
+    await user.click(button('Save'));
+
+    const row = await screen.findByRole('row', { name: /^Notes/ });
+    expect(within(row).getByText('Needs a tug')).toBeInTheDocument();
+    expect(state.bodies).toEqual([typed, { ...typed, notes: 'Needs a tug at 9' }]);
+  });
+
   it('keeps the values after a clash with another change, to be sent again', async () => {
     const { user, state } = await edit(refusal(409, 'CONCURRENT_MODIFICATION'));
 

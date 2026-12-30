@@ -3,7 +3,13 @@ import { useMutation, type UseMutationOptions } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { ApiFailure } from '../../api';
-import { type ChangedField, SavedState, UnavailableState, UnknownOutcomeState } from '../../shared';
+import {
+  type ChangedField,
+  changeSinceOpened,
+  SavedState,
+  UnavailableState,
+  UnknownOutcomeState,
+} from '../../shared';
 
 /** A field of the form, compared between the record it opened with and the record as it is now. */
 type ComparedField<Body> = {
@@ -96,16 +102,20 @@ export function useCheckedSave<
     if (!mounted.current) {
       return;
     }
-    const holds = (values: Body) => compared.every(({ field }) => values[field] === current[field]);
-    if (holds(opened!.record)) {
-      send(body);
-    } else if (unanswered && holds(unanswered)) {
-      // The save whose answer was lost took effect, so this change is the person's own.
-      setOpened((now) => ({ record: current, version: now!.version }));
-      send(body);
-    } else {
+    const change = changeSinceOpened<Body>({
+      fields: compared.map(({ field }) => field),
+      opened: opened!.record,
+      unanswered,
+      current,
+    });
+    if (change === 'other') {
       setConflict({ current, body });
+      return;
     }
+    if (change === 'own') {
+      setOpened((now) => ({ record: current, version: now!.version }));
+    }
+    send(body);
   }
 
   const changes: ChangedField[] = conflict
