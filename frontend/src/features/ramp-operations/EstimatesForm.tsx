@@ -14,6 +14,7 @@ import {
   ErrorSummary,
   formatDatedInstant,
   FormField,
+  SAVEABLE,
   UnavailableState,
   UnknownOutcomeState,
 } from '../../shared';
@@ -72,6 +73,10 @@ function readValues({ arrival, departure, notes }: Values): { body: Body } | { e
   if (arrival.utc && departure.utc && Date.parse(arrival.utc) >= Date.parse(departure.utc)) {
     errors.push({ field: 'estimatedDepartureAt', message: WRONG_ORDER });
   }
+  const trimmedNotes = notes.trim();
+  if (!SAVEABLE.test(trimmedNotes)) {
+    errors.push({ field: 'notes', message: 'The notes hold a character that cannot be saved.' });
+  }
   if (errors.length) {
     return { errors };
   }
@@ -79,7 +84,7 @@ function readValues({ arrival, departure, notes }: Values): { body: Body } | { e
     body: {
       estimatedArrivalAt: arrival.utc!,
       estimatedDepartureAt: departure.utc!,
-      notes: notes.trim() || null,
+      notes: trimmedNotes || null,
     },
   };
 }

@@ -171,6 +171,49 @@ describe('EstimatesForm', () => {
     expect(receivedRequests()).toEqual([]);
   });
 
+  it.each([
+    ['the first half of a pair', '\ud83d'],
+    ['the second half of a pair', '\ude00'],
+    ['NUL', '\0'],
+  ])('refuses %s in the notes, reading and sending nothing', async (_, character) => {
+    const { user } = show();
+    type(notes(), `a${character}b`);
+
+    await user.click(button('Save'));
+
+    expect(notes()).toHaveAccessibleDescription(
+      /The notes hold a character that cannot be saved\./,
+    );
+    expect(notes()).toBeInvalid();
+    expect(screen.getByRole('alert')).toHaveFocus();
+    expect(receivedRequests()).toEqual([]);
+  });
+
+  it('lists a problem of the notes after those of the times', async () => {
+    const { user } = show();
+    type(notes(), '\0');
+    type(departure(), '');
+
+    await user.click(button('Save'));
+
+    const links = within(screen.getByRole('alert')).getAllByRole('link');
+    expect(links.map(({ textContent }) => textContent)).toEqual([
+      'Estimated departure: Enter a date and time.',
+      'The notes hold a character that cannot be saved.',
+    ]);
+  });
+
+  it('accepts a whole pair in the notes', async () => {
+    const state = serve();
+    const { user } = show();
+    type(notes(), 'Tug \u{1f600}');
+
+    await user.click(button('Save'));
+
+    expect(await screen.findByText(MESSAGES.saved)).toBeInTheDocument();
+    expect(state.bodies).toEqual([{ ...typed, notes: 'Tug \u{1f600}' }]);
+  });
+
   it('sends nothing when the visit changed, until Save anyway', async () => {
     const { user, state, container } = await edit();
     state.visit = { ...state.visit, estimatedDepartureAt: '2026-08-10T18:00:00Z' };

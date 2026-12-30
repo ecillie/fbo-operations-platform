@@ -262,6 +262,38 @@ describe('reason', () => {
     );
   });
 
+  it.each([
+    ['the first half of a pair', '\ud83d'],
+    ['the second half of a pair', '\ude00'],
+    ['NUL', '\0'],
+  ])('refuses %s and sends nothing', async (_, character) => {
+    const { user } = renderForm('move');
+
+    await user.selectOptions(spot(), 'C3');
+    typeReason(`a${character}b`);
+    await user.click(button('Move aircraft'));
+
+    expect(reason()).toHaveAccessibleDescription(
+      'The reason holds a character that cannot be saved.',
+    );
+    expect(summary()).toHaveFocus();
+    expect(receivedRequests()).toHaveLength(0);
+  });
+
+  it('accepts 500 whole pairs', async () => {
+    serve(PARKING, confirmed);
+    const { user } = renderForm('move');
+    const longest = '\u{1F6E9}'.repeat(500);
+
+    await user.selectOptions(spot(), 'C3');
+    typeReason(longest);
+    await user.click(button('Move aircraft'));
+
+    await waitFor(() =>
+      expect(sentBodies()).toEqual([{ parkingSpotCode: 'C3', overrideReason: longest }]),
+    );
+  });
+
   it('goes away, and is not sent, for a spot that passes over none', async () => {
     serve(PARKING, confirmed);
     const { user } = renderForm('move');
@@ -358,6 +390,38 @@ describe('refusals', () => {
     await user.click(button('Park aircraft'));
 
     await waitFor(() => expect(time()).toHaveAccessibleDescription('The time is in the future.'));
+  });
+
+  it('shows a refusal at the field that only its details name', async () => {
+    serve(
+      PARKING,
+      refusal('SPOT_REFUSED', 'The spot does not fit.', 422, { field: 'parkingSpotCode' }),
+    );
+    const { user } = renderForm('move');
+
+    await user.selectOptions(spot(), 'B2');
+    await user.click(button('Move aircraft'));
+
+    await waitFor(() => expect(summary()).toHaveTextContent('The spot does not fit.'));
+    expect(picked).toHaveBeenLastCalledWith(
+      expect.objectContaining({ error: 'The spot does not fit.' }),
+    );
+    expect(spot()).toHaveValue('B2');
+  });
+
+  it('shows a refused reason above the form while no reason is asked for', async () => {
+    serve(
+      PARKING,
+      refusal('REASON_REFUSED', 'The reason is refused.', 422, { field: 'overrideReason' }),
+    );
+    const { user } = renderForm('move');
+
+    await user.selectOptions(spot(), 'B2');
+    await user.click(button('Move aircraft'));
+
+    await waitFor(() => expect(summary()).toHaveTextContent('The reason is refused.'));
+    expect(screen.queryByRole('link', { name: 'The reason is refused.' })).not.toBeInTheDocument();
+    expect(noReason()).not.toBeInTheDocument();
   });
 
   it('shows any other refusal above the form', async () => {

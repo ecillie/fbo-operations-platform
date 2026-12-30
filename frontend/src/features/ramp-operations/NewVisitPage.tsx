@@ -16,6 +16,7 @@ import {
   FormField,
   LeaveWarning,
   PageLayout,
+  SAVEABLE,
 } from '../../shared';
 import { createVisitMutation } from './mutations';
 import { parseTailNumber } from './tailNumber';
@@ -151,6 +152,13 @@ export function NewVisitPage({ client, timeZone }: NewVisitPageProps) {
     if (arrival.utc && departure.utc && Date.parse(arrival.utc) >= Date.parse(departure.utc)) {
       found.push({ fieldId: FIELD_IDS.estimatedDepartureAt, message: WRONG_ORDER });
     }
+    const trimmedNotes = notes.trim();
+    if (!SAVEABLE.test(trimmedNotes)) {
+      found.push({
+        fieldId: FIELD_IDS.notes,
+        message: 'The notes hold a character that cannot be saved.',
+      });
+    }
     setProblems(found);
     if (found.length || !arrival.utc || !departure.utc) {
       setFailedSubmits(failedSubmits + 1);
@@ -162,7 +170,7 @@ export function NewVisitPage({ client, timeZone }: NewVisitPageProps) {
       tailNumber: tail.value,
       estimatedArrivalAt: arrival.utc,
       estimatedDepartureAt: departure.utc,
-      notes: notes.trim() || null,
+      notes: trimmedNotes || null,
     });
   }
 

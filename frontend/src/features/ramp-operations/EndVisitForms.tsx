@@ -13,6 +13,7 @@ import {
   formatDatedInstant,
   FormField,
 } from '../../shared';
+import { reasonProblem } from './reasonText';
 import { UnknownActionResult } from './UnknownActionResult';
 import type { useVisitAction } from './useVisitAction';
 
@@ -23,8 +24,6 @@ type Action<Variables> = ReturnType<typeof useVisitAction<Variables>>;
 
 // Refusals of the departure time that name no field.
 const TIME_CODES = new Set(['VISIT_TIME_ORDER_INVALID', 'ACTUAL_TIME_IN_FUTURE']);
-// The server counts characters as code points, hence the u flag.
-const REASON_FITS = /^[\s\S]{0,500}$/u;
 
 /** What the two forms share. Each has one field, and a step that cannot be undone. */
 function EndVisitDialog<Variables>({
@@ -192,8 +191,9 @@ export function CancelVisitForm({
       serverField="reason"
       check={() => {
         const reason = typed.trim();
-        if (!REASON_FITS.test(reason)) {
-          return { problem: 'The reason must be 500 characters or fewer.' };
+        const problem = reasonProblem(reason);
+        if (problem) {
+          return { problem };
         }
         return { variables: { visitId: visit.visitId, body: reason ? { reason } : {} } };
       }}

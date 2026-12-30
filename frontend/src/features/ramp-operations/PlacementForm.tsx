@@ -3,7 +3,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { type ReactNode, useState } from 'react';
 
-import type { ApiFailure, Schemas } from '../../api';
+import { type ApiFailure, refusedFields, type Schemas } from '../../api';
 import {
   AirportTimeField,
   type AirportTimeValue,
@@ -12,6 +12,7 @@ import {
   type FormError,
   FormField,
 } from '../../shared';
+import { reasonProblem } from './reasonText';
 import { UnknownActionResult } from './UnknownActionResult';
 import type { useVisitAction } from './useVisitAction';
 
@@ -44,8 +45,6 @@ export type PlacementFormProps = {
 const TIME_ID = 'placement-time';
 const SPOT_ID = 'placement-spot';
 const REASON_ID = 'placement-reason';
-// The server counts characters as code points, hence the u flag.
-const REASON_FITS = /^[\s\S]{0,500}$/u;
 
 // Refusals that mean the chosen spot cannot be had.
 const SPOT_REFUSALS: Record<string, (spot: string) => string> = {
@@ -107,16 +106,8 @@ export function PlacementForm(props: PlacementFormProps) {
     (demandedFor !== null && (choice.spotCode ?? demandedFor) === demandedFor);
 
   function refusalError(refused: ApiFailure): FormError[] {
-    const { code = '', details, message, fieldErrors } = refused;
+    const { code = '', details, message } = refused;
     const reasonId = asksReason ? REASON_ID : undefined;
-    if (fieldErrors.length) {
-      const ids: Record<string, string | undefined> = {
-        actualArrivalAt: TIME_ID,
-        parkingSpotCode: SPOT_ID,
-        overrideReason: reasonId,
-      };
-      return fieldErrors.map((error) => ({ fieldId: ids[error.field], message: error.message }));
-    }
     const lost = SPOT_REFUSALS[code];
     if (lost) {
       const spot = String(details?.parkingSpotCode ?? sent?.spotCode ?? '');
@@ -140,7 +131,18 @@ export function PlacementForm(props: PlacementFormProps) {
     if (code === 'PARKING_OVERRIDE_REASON_REQUIRED') {
       return [{ fieldId: reasonId, message }];
     }
-    return [{ fieldId: code === 'ACTUAL_TIME_IN_FUTURE' ? TIME_ID : undefined, message }];
+    if (code === 'ACTUAL_TIME_IN_FUTURE') {
+      return [{ fieldId: TIME_ID, message }];
+    }
+    const ids: Record<string, string | undefined> = {
+      actualArrivalAt: TIME_ID,
+      parkingSpotCode: SPOT_ID,
+      overrideReason: reasonId,
+    };
+    return refusedFields(refused).map((error) => ({
+      fieldId: ids[error.field ?? ''],
+      message: error.message,
+    }));
   }
 
   const errors = problems.length ? problems : failure ? refusalError(failure) : [];
@@ -165,10 +167,13 @@ export function PlacementForm(props: PlacementFormProps) {
       });
     }
     const overrideReason = reason.trim();
-    if (asksReason && !overrideReason) {
-      found.push({ fieldId: REASON_ID, message: 'Enter why the preferred spot is passed over.' });
-    } else if (asksReason && !REASON_FITS.test(overrideReason)) {
-      found.push({ fieldId: REASON_ID, message: 'The reason must be 500 characters or fewer.' });
+    if (asksReason) {
+      const message = overrideReason
+        ? reasonProblem(overrideReason)
+        : 'Enter why the preferred spot is passed over.';
+      if (message) {
+        found.push({ fieldId: REASON_ID, message });
+      }
     }
     setProblems(found);
     if (found.length || !spotCode) {

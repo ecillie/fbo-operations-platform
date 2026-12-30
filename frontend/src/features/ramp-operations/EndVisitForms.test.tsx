@@ -214,6 +214,24 @@ describe('cancel visit form', () => {
     await waitFor(() => expect(sentBodies()).toEqual([{ reason: 'Weather' }]));
   });
 
+  it.each([
+    ['the first half of a pair', '\ud83d'],
+    ['the second half of a pair', '\ude00'],
+    ['NUL', '\0'],
+  ])('refuses %s in the reason and sends nothing', async (_, character) => {
+    const { user } = renderCancellation();
+
+    fireEvent.change(reason(), { target: { value: `a${character}b` } });
+    await user.click(button('Cancel visit'));
+
+    expect(reason()).toHaveAccessibleDescription(
+      'The reason holds a character that cannot be saved.',
+    );
+    expect(summary()).toHaveFocus();
+    expect(receivedRequests()).toHaveLength(0);
+  });
+
+  // The characters are whole surrogate pairs, which the reason may hold.
   it('refuses more than 500 characters, counting each code point once', async () => {
     serve(CANCELLATION, confirmed);
     const { user } = renderCancellation();

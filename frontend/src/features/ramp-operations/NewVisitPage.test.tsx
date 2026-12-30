@@ -110,6 +110,37 @@ describe('NewVisitPage', () => {
     expect(receivedRequests()).toHaveLength(0);
   });
 
+  it.each([
+    ['the first half of a pair', '\ud83d'],
+    ['the second half of a pair', '\ude00'],
+    ['NUL', '\0'],
+  ])('refuses %s in the notes and sends nothing', async (_, character) => {
+    const { user } = renderPage();
+
+    fill();
+    type(notes(), `a${character}b`);
+    await user.click(button('Create visit'));
+
+    expect(notes()).toHaveAccessibleDescription(
+      /The notes hold a character that cannot be saved\./,
+    );
+    expect(notes()).toBeInvalid();
+    expect(screen.getByRole('alert')).toHaveFocus();
+    expect(receivedRequests()).toHaveLength(0);
+  });
+
+  it('accepts a whole pair in the notes', async () => {
+    serve(confirmed);
+    const { user } = renderPage();
+
+    fill();
+    type(notes(), 'Fuel \u{1f600}');
+    await user.click(button('Create visit'));
+
+    expect(await screen.findByText('The visit page')).toBeInTheDocument();
+    expect(sentBodies()).toEqual([{ ...body, notes: 'Fuel \u{1f600}' }]);
+  });
+
   it('opens the new visit once the server has confirmed it, without a warning', async () => {
     serve(confirmed);
     const { user, router } = renderPage();
