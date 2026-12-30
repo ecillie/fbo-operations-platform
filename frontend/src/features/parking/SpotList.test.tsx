@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { type ReactNode, useState } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createApiClient, createQueryClient, type Schemas } from '../../api';
 import { findAxeViolations } from '../../shared/testing/axe';
@@ -73,6 +73,7 @@ function show({ areaCode, initialPage = 0, renderOccupant }: Options = {}) {
         page={page}
         onPageChange={setPage}
         renderOccupant={renderOccupant}
+        timeZone="America/New_York"
       />
     );
   }
@@ -189,6 +190,10 @@ describe('SpotList', () => {
 
   it('keeps the rows and says they may be out of date when a later read fails', async () => {
     const api = fakeApi([spot('A1')]);
+    // Only the clock is faked, so the time of the read is known and the timers still run.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
+    vi.setSystemTime('2026-08-09T14:18:00Z');
     const { user, cache, container } = show();
     await screen.findByRole('link', { name: 'A1' });
 
@@ -196,7 +201,7 @@ describe('SpotList', () => {
     await act(() => cache.refetchQueries());
 
     expect(
-      await screen.findByText(/^This data may be out of date\. Last updated .*Z\.$/),
+      await screen.findByText('This data may be out of date. Last updated 10:18 EDT / 14:18Z.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'A1' })).toBeInTheDocument();
     await expect(findAxeViolations(container)).resolves.toEqual([]);

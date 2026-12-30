@@ -27,6 +27,8 @@ export type SpotListProps = {
   onPageChange: (page: number) => void;
   // What to show for the aircraft on an occupied spot, or null when it is not known.
   renderOccupant?: (spot: ParkingSpot) => ReactNode;
+  // The airport's IANA zone.
+  timeZone: string;
 };
 
 const SERVICE_STATUS: Record<ParkingSpot['operationalStatus'], string> = {
@@ -34,7 +36,14 @@ const SERVICE_STATUS: Record<ParkingSpot['operationalStatus'], string> = {
   OUT_OF_SERVICE: 'Out of service',
 };
 
-export function SpotList({ client, areaCode, page, onPageChange, renderOccupant }: SpotListProps) {
+export function SpotList({
+  client,
+  areaCode,
+  page,
+  onPageChange,
+  renderOccupant,
+  timeZone,
+}: SpotListProps) {
   const { data, dataUpdatedAt, error, isPending, refetch } = useQuery({
     ...parkingSpotPageQuery(client, areaCode, page),
     // The last page stays while the next one loads, so the page controls keep the focus. Another
@@ -88,8 +97,7 @@ export function SpotList({ client, areaCode, page, onPageChange, renderOccupant 
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {error && (
         <StaleDataState
-          // Airport time needs the airport's zone, which this list is not given.
-          lastUpdated={formatInstant(new Date(dataUpdatedAt).toISOString(), 'UTC')}
+          lastUpdated={formatInstant(new Date(dataUpdatedAt).toISOString(), timeZone)}
           onRefresh={() => void refetch()}
         />
       )}
