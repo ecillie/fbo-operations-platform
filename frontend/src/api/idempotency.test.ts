@@ -18,8 +18,7 @@ import {
   type IdempotentAction,
 } from './index';
 
-// No contract operation is marked idempotent yet, so these stand in, typed as they would be
-// generated.
+// Made-up operations, typed as they would be generated, so these tests depend on no real one.
 interface TestPaths {
   '/api/v1/test-commands': {
     post: {
@@ -163,7 +162,7 @@ describe('the marked operations', () => {
     );
   });
 
-  // The contract marks none yet, so the comparison above needs this to mean anything.
+  // The comparison above means something only if every way of declaring the header is found.
   it('are found whether the parameter is inline, shared, or declared on the path', () => {
     const key = { in: 'header', name: 'Idempotency-Key' };
     const shared = { $ref: '#/components/parameters/Key' };

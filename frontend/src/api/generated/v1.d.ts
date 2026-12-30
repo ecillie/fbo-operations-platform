@@ -776,6 +776,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aircraft-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the aircraft visits
+         * @description Needs the VISITS_READ capability. No CSRF token is needed. The filters combine. The default order is estimatedArrivalAt,asc; visits that compare equal are listed by ascending visitId. status orders by the lifecycle: EXPECTED, INBOUND, ON_RAMP, DEPARTED, CANCELLED. A date window is a range of days at the airport, in the airport time zone that the backend is configured with, and includes both of its dates. Either date of a window may be sent alone. The arrival window goes by the actual arrival, or the estimated arrival when there is no actual one; the departure window does the same with the departure times. A visit with neither time is outside every window of that kind.
+         */
+        get: operations["listAircraftVisits"];
+        put?: never;
+        /**
+         * Create an aircraft visit
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. The visit is created as EXPECTED, without a spot. An aircraft has at most one active visit, one that is not DEPARTED or CANCELLED.
+         */
+        post: operations["createAircraftVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-visits/{visitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one aircraft visit
+         * @description Needs the VISITS_READ capability. No CSRF token is needed. The answer holds the visit, its aircraft, the spot it holds, and its service requests and tasks, each by ascending ID.
+         */
+        get: operations["getAircraftVisit"];
+        /**
+         * Replace the estimated times and notes of an aircraft visit
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the estimated arrival, the estimated departure and the notes of a visit that is not DEPARTED or CANCELLED, and keeps everything else, so a body holding another property is refused. Saves are not versioned, so the last write wins. A body that changes nothing answers the visit as it is.
+         */
+        put: operations["updateAircraftVisit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-visits/{visitId}/inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an aircraft visit as inbound
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a visit from EXPECTED to INBOUND. There is no request body.
+         */
+        post: operations["markAircraftVisitInbound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-visits/{visitId}/arrival": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the arrival of an aircraft visit
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a visit from INBOUND to ON_RAMP, saves the actual arrival and parks the aircraft at the spot. Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE capability and an overrideReason, which is kept in an audit record. A spot is free when it is in service, not occupied and in an open area. A reason that was not needed is accepted and not kept.
+         */
+        post: operations["arriveAircraftVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-visits/{visitId}/parking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the parking spot of an aircraft visit
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves the aircraft of an ON_RAMP visit to another spot. Naming the spot it already holds changes nothing. Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE capability and an overrideReason, which is kept in an audit record. Moving from a preferred spot to one that is not preferred counts, although the aircraft itself holds the preferred one. A reason that was not needed is accepted and not kept.
+         */
+        post: operations["assignAircraftVisitParking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-visits/{visitId}/departure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the departure of an aircraft visit
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a visit from ON_RAMP to DEPARTED and saves the actual departure.
+         */
+        post: operations["departAircraftVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/aircraft-visits/{visitId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an aircraft visit
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a visit from EXPECTED or INBOUND to CANCELLED. The body is optional, as is its reason, which is kept in the audit record.
+         */
+        post: operations["cancelAircraftVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -1271,11 +1419,135 @@ export interface components {
             data: components["schemas"]["ParkingSpotPreference"][];
             meta: components["schemas"]["ResponseMeta"];
         };
+        /** @enum {string} */
+        VisitStatus: "EXPECTED" | "INBOUND" | "ON_RAMP" | "DEPARTED" | "CANCELLED";
+        AircraftVisit: {
+            visitId: components["schemas"]["GeneratedId"];
+            tailNumber: string;
+            status: components["schemas"]["VisitStatus"];
+            /** @description Always present; null when the visit holds no spot. A departed visit keeps the last spot it held, which another aircraft may hold by then. */
+            parkingSpotCode: string | null;
+            /**
+             * Format: date-time
+             * @description Always present; null when not known. UTC.
+             */
+            estimatedArrivalAt: string | null;
+            /**
+             * Format: date-time
+             * @description Always present; null until the aircraft arrives. UTC.
+             */
+            actualArrivalAt: string | null;
+            /**
+             * Format: date-time
+             * @description Always present; null when not known. UTC.
+             */
+            estimatedDepartureAt: string | null;
+            /**
+             * Format: date-time
+             * @description Always present; null until the aircraft departs. UTC.
+             */
+            actualDepartureAt: string | null;
+            /** @description Always present; null when there are none. */
+            notes: string | null;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        AircraftVisitResponse: {
+            data: components["schemas"]["AircraftVisit"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        AircraftVisitCreateRequest: {
+            /** @description The tail number of an active aircraft, in any letter case. */
+            tailNumber: string;
+            estimatedArrivalAt: components["schemas"]["UtcTimestamp"];
+            estimatedDepartureAt: components["schemas"]["UtcTimestamp"];
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        AircraftVisitUpdateRequest: {
+            estimatedArrivalAt: components["schemas"]["UtcTimestamp"];
+            estimatedDepartureAt: components["schemas"]["UtcTimestamp"];
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        AircraftVisitArrivalRequest: {
+            actualArrivalAt: components["schemas"]["UtcTimestamp"];
+            /** @description The code of the spot, in any letter case. */
+            parkingSpotCode: string;
+            /** @description Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none. */
+            overrideReason?: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        AircraftVisitParkingRequest: {
+            /** @description The code of the spot, in any letter case. */
+            parkingSpotCode: string;
+            /** @description Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none. */
+            overrideReason?: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        AircraftVisitDepartureRequest: {
+            actualDepartureAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        AircraftVisitCancellationRequest: {
+            /** @description Why the visit is cancelled, at most 500 characters. A blank one is the same as none. */
+            reason?: string | null;
+        };
+        AircraftVisitCollectionResponse: {
+            data: components["schemas"]["AircraftVisit"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        AircraftVisitDetail: {
+            visit: components["schemas"]["AircraftVisit"];
+            aircraft: {
+                manufacturerName: string;
+                modelName: string;
+                categoryCode: string;
+                operationTypeCode: string;
+                fuelTypeCode: string;
+            };
+            /** @description Always present; null when the visit holds no spot. A departed visit keeps the last spot it held, which another aircraft may hold by then. */
+            parking: {
+                spotCode: string;
+                spotName: string;
+                areaCode: string;
+            } | null;
+            serviceRequests: {
+                serviceRequestId: components["schemas"]["GeneratedId"];
+                serviceTypeCode: string;
+                /** @enum {string} */
+                status: "REQUESTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+                /** @description Always present; null when there is none. */
+                fuelTypeCode: string | null;
+                /** @description Always present; null when there is none. A decimal with three fractional digits. */
+                requestedQuantity: string | null;
+                /** @description Always present; null when there is none. */
+                quantityUnit: string | null;
+            }[];
+            tasks: {
+                taskId: components["schemas"]["GeneratedId"];
+                title: string;
+                /** @enum {string} */
+                status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+                /** @description Always present; null while nobody is assigned. */
+                assignedWorkerId: string | null;
+                /** @description Always present; null when no vehicle is assigned. */
+                serviceVehicleIdentifier: string | null;
+            }[];
+        };
+        AircraftVisitDetailResponse: {
+            data: components["schemas"]["AircraftVisitDetail"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
         Session: {
             workerId: components["schemas"]["GeneratedId"];
             /** @description The worker's role name, for example ADMINISTRATOR, DISPATCHER, FUEL_MANAGER, WORKFORCE_MANAGER, OPERATOR or VIEWER. */
             role: string;
-            /** @description The capabilities of the worker's current role, in the order of the Capability enum. SECURITY_WRITE, FUEL_ADJUST and TASKS_EXECUTE are enforced by the server and never listed. */
+            /** @description The capabilities of the worker's current role, in the order of the Capability enum. SECURITY_WRITE, FUEL_ADJUST, TASKS_EXECUTE and DISPATCH_OVERRIDE are enforced by the server and never listed. */
             capabilities: components["schemas"]["Capability"][];
             csrfToken: string;
         };
@@ -1417,6 +1689,39 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_READ. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        VisitReadDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_WRITE. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        VisitWriteDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_WRITE, or lacks DISPATCH_OVERRIDE and the placement passes over a preferred spot. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        VisitPlacementDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
         /** @description CUSTOMER_NOT_FOUND. No customer has this ID. */
         CustomerNotFound: {
             headers: {
@@ -1465,11 +1770,15 @@ export interface components {
         RequestId: string;
         /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
         Origin: string;
+        /** @description A new value for each new command, and the same one when the same command is sent again. */
+        IdempotencyKey: string;
     };
     requestBodies: never;
     headers: {
         /** @description The request ID, as in the body's requestId. */
         RequestId: string;
+        /** @description true, only when this answers a command that was already carried out under this Idempotency-Key. */
+        IdempotencyReplayed: "true";
         /** @description A new __Host-fbo_session cookie, only when the session value was rotated. */
         RotatedSession: string;
     };
@@ -5863,6 +6172,972 @@ export interface operations {
                 };
             };
             413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listAircraftVisits: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                /** @description At most 100. */
+                size?: number;
+                /** @description One field, optionally followed by visitId,asc. */
+                sort?: ("estimatedArrivalAt,asc" | "estimatedArrivalAt,desc" | "estimatedDepartureAt,asc" | "estimatedDepartureAt,desc" | "tailNumber,asc" | "tailNumber,desc" | "status,asc" | "status,desc" | "updatedAt,asc" | "updatedAt,desc" | "visitId,asc" | "visitId,desc")[];
+                /** @description Lists only visits in one of these statuses. Repeat the parameter for more than one. */
+                status?: components["schemas"]["VisitStatus"][];
+                /** @description Lists only the visits of this aircraft. The letter case is ignored. */
+                tailNumber?: string;
+                /** @description Lists only the visits that hold this spot. The letter case is ignored. A code no spot has gives an empty page. A departed visit keeps the last spot it held, so departed visits are listed too unless status narrows the list. */
+                parkingSpotCode?: string;
+                /** @description Lists only the visits whose spot is in this area or an area beneath it. The letter case is ignored. A code no area has gives an empty page. A departed visit keeps the last spot it held, so departed visits are listed too unless status narrows the list. */
+                parkingAreaCode?: string;
+                /** @description The first airport date of the arrival window. It may not be after arrivalDateTo. */
+                arrivalDateFrom?: string;
+                /** @description The last airport date of the arrival window. */
+                arrivalDateTo?: string;
+                /** @description The first airport date of the departure window. It may not be after departureDateTo. */
+                departureDateFrom?: string;
+                /** @description The last airport date of the departure window. */
+                departureDateTo?: string;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of visits. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "visitId": "1842",
+                     *           "tailNumber": "N172SP",
+                     *           "status": "ON_RAMP",
+                     *           "parkingSpotCode": "A1",
+                     *           "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *           "actualArrivalAt": "2026-08-09T14:07:11.432Z",
+                     *           "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *           "actualDepartureAt": null,
+                     *           "notes": null,
+                     *           "createdAt": "2026-08-08T10:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:07:11.441Z"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "estimatedArrivalAt,asc",
+                     *           "visitId,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, a bad page, size or filter value, a date that is not YYYY-MM-DD, or a date window whose first date is after its last. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createAircraftVisit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "tailNumber": "N172SP",
+                 *       "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                 *       "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftVisitCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created visit. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "EXPECTED",
+                     *         "parkingSpotCode": null,
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": null,
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": null,
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-08T10:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-08T10:03:27.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitWriteDenied"];
+            /** @description AIRCRAFT_NOT_FOUND. No aircraft has the tailNumber. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description AIRCRAFT_ALREADY_ACTIVE when the aircraft has an active visit; VISIT_CONFLICT on another conflict with what is stored; nothing is saved. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description VISIT_TIME_ORDER_INVALID when the estimated arrival is not before the estimated departure. AIRCRAFT_INACTIVE when the aircraft is not active. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getAircraftVisit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visit. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visit": {
+                     *           "visitId": "1842",
+                     *           "tailNumber": "N172SP",
+                     *           "status": "ON_RAMP",
+                     *           "parkingSpotCode": "A1",
+                     *           "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *           "actualArrivalAt": "2026-08-09T14:07:11.432Z",
+                     *           "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *           "actualDepartureAt": null,
+                     *           "notes": null,
+                     *           "createdAt": "2026-08-08T10:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:07:11.441Z"
+                     *         },
+                     *         "aircraft": {
+                     *           "manufacturerName": "Cessna",
+                     *           "modelName": "172 Skyhawk",
+                     *           "categoryCode": "PISTON",
+                     *           "operationTypeCode": "GENERAL_AVIATION",
+                     *           "fuelTypeCode": "AVGAS_100LL"
+                     *         },
+                     *         "parking": {
+                     *           "spotCode": "A1",
+                     *           "spotName": "Stand 1",
+                     *           "areaCode": "APRON-1"
+                     *         },
+                     *         "serviceRequests": [
+                     *           {
+                     *             "serviceRequestId": "311",
+                     *             "serviceTypeCode": "FUEL",
+                     *             "status": "REQUESTED",
+                     *             "fuelTypeCode": "AVGAS_100LL",
+                     *             "requestedQuantity": "40.000",
+                     *             "quantityUnit": "US_GALLON"
+                     *           }
+                     *         ],
+                     *         "tasks": [
+                     *           {
+                     *             "taskId": "907",
+                     *             "title": "Chock the aircraft",
+                     *             "status": "PENDING",
+                     *             "assignedWorkerId": null,
+                     *             "serviceVehicleIdentifier": null
+                     *           }
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitDetailResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitReadDenied"];
+            /** @description VISIT_NOT_FOUND. No visit has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateAircraftVisit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                 *       "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftVisitUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved visit. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "EXPECTED",
+                     *         "parkingSpotCode": null,
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": null,
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": null,
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-08T10:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-08T10:03:27.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitWriteDenied"];
+            /** @description VISIT_NOT_FOUND. No visit has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is DEPARTED or CANCELLED. VISIT_CONFLICT on another conflict with what is stored. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description VISIT_TIME_ORDER_INVALID when the estimated arrival is not before the estimated departure. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    markAircraftVisitInbound: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visit, now INBOUND. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "INBOUND",
+                     *         "parkingSpotCode": null,
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": null,
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": null,
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T13:40:02.511Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T13:40:02.514Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitWriteDenied"];
+            /** @description VISIT_NOT_FOUND. No visit has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not EXPECTED. VISIT_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    arriveAircraftVisit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "actualArrivalAt": "2026-08-09T14:07:11.432Z",
+                 *       "parkingSpotCode": "A1"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftVisitArrivalRequest"];
+            };
+        };
+        responses: {
+            /** @description The visit, now ON_RAMP at the spot. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "ON_RAMP",
+                     *         "parkingSpotCode": "A1",
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": "2026-08-09T14:07:11.432Z",
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": null,
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:08:03.270Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:08:03.274Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when actualArrivalAt or parkingSpotCode is missing or unacceptable, or overrideReason is longer than 500 characters. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitPlacementDenied"];
+            /** @description VISIT_NOT_FOUND when no visit has this ID. PARKING_SPOT_NOT_FOUND when no spot has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not INBOUND. PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when another aircraft holds the spot. VISIT_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description PARKING_SPOT_OUT_OF_SERVICE when the spot is out of service. PARKING_AREA_CLOSED when it is in a closed area. PARKING_OVERRIDE_REASON_REQUIRED when the placement passes over a preferred spot and overrideReason is missing or blank. ACTUAL_TIME_IN_FUTURE when the arrival is more than five minutes in the future. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    assignAircraftVisitParking: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "parkingSpotCode": "B2",
+                 *       "overrideReason": "Fuel truck access"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftVisitParkingRequest"];
+            };
+        };
+        responses: {
+            /** @description The visit, ON_RAMP at the spot. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "ON_RAMP",
+                     *         "parkingSpotCode": "B2",
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": "2026-08-09T14:07:11.432Z",
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": null,
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T18:21:40.602Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T18:21:40.606Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when parkingSpotCode is missing or unacceptable, or overrideReason is longer than 500 characters. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitPlacementDenied"];
+            /** @description VISIT_NOT_FOUND when no visit has this ID. PARKING_SPOT_NOT_FOUND when no spot has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not ON_RAMP. PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when another aircraft holds the spot. VISIT_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description PARKING_SPOT_OUT_OF_SERVICE when the spot is out of service. PARKING_AREA_CLOSED when it is in a closed area. PARKING_OVERRIDE_REASON_REQUIRED when the placement passes over a preferred spot and overrideReason is missing or blank. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    departAircraftVisit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "actualDepartureAt": "2026-08-10T15:52:00Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftVisitDepartureRequest"];
+            };
+        };
+        responses: {
+            /** @description The visit, now DEPARTED. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "DEPARTED",
+                     *         "parkingSpotCode": "A1",
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": "2026-08-09T14:07:11.432Z",
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": "2026-08-10T15:52:00Z",
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-10T15:53:04.118Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-10T15:53:04.121Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when actualDepartureAt is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitWriteDenied"];
+            /** @description VISIT_NOT_FOUND. No visit has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not ON_RAMP. VISIT_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description VISIT_TIME_ORDER_INVALID when the departure is before the arrival. ACTUAL_TIME_IN_FUTURE when the departure is more than five minutes in the future. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    cancelAircraftVisit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "Trip called off"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AircraftVisitCancellationRequest"];
+            };
+        };
+        responses: {
+            /** @description The visit, now CANCELLED. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "visitId": "1842",
+                     *         "tailNumber": "N172SP",
+                     *         "status": "CANCELLED",
+                     *         "parkingSpotCode": null,
+                     *         "estimatedArrivalAt": "2026-08-09T14:15:00Z",
+                     *         "actualArrivalAt": null,
+                     *         "estimatedDepartureAt": "2026-08-10T16:00:00Z",
+                     *         "actualDepartureAt": null,
+                     *         "notes": null,
+                     *         "createdAt": "2026-08-08T10:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T09:12:44.301Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T09:12:44.305Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AircraftVisitResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is longer than 500 characters. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["VisitWriteDenied"];
+            /** @description VISIT_NOT_FOUND. No visit has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description VISIT_STATE_CONFLICT, with details.currentStatus, when the visit is not EXPECTED or INBOUND. VISIT_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
         };

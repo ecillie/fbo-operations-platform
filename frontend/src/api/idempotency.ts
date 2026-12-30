@@ -3,7 +3,14 @@
  * as "POST /api/v1/things". The client sends an Idempotency-Key to these only. A test holds the set
  * equal to the contract's declarations.
  */
-export const IDEMPOTENT_OPERATIONS: ReadonlySet<string> = new Set<string>();
+export const IDEMPOTENT_OPERATIONS: ReadonlySet<string> = new Set<string>([
+  'POST /api/v1/aircraft-visits',
+  'POST /api/v1/aircraft-visits/{visitId}/inbound',
+  'POST /api/v1/aircraft-visits/{visitId}/arrival',
+  'POST /api/v1/aircraft-visits/{visitId}/parking',
+  'POST /api/v1/aircraft-visits/{visitId}/departure',
+  'POST /api/v1/aircraft-visits/{visitId}/cancellation',
+]);
 
 /**
  * One user action on an operation that the contract marks idempotent by declaring its
