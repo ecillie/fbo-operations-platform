@@ -134,7 +134,7 @@ class ParkingAreaController {
 	// Uppercasing turns some other letters into ASCII ones, so a value holding any
 	// is left for the format to refuse. So is a blank one, on which NaturalKey
 	// throws.
-	private static String normalizedCode(String value) {
+	static String normalizedCode(String value) {
 		String stripped = value.strip();
 		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
 	}

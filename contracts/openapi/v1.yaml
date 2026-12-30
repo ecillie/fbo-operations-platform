@@ -3655,6 +3655,263 @@ paths:
         '503':
           $ref: '#/components/responses/WriteUnavailable'
 
+  /api/v1/parking-areas/{areaCode}/preferences:
+    get:
+      operationId: listParkingAreaPreferences
+      tags: [Parking]
+      summary: List the category preferences of a parking area
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The answer is the preferences the area itself
+        holds, ordered by rank and then by category code. It is not paged.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The preferences.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaPreferenceListResponse'
+              example:
+                data:
+                  - areaCode: APRON-1
+                    categoryCode: PISTON
+                    rank: 1
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND. No area has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /api/v1/parking-areas/{areaCode}/preferences/{categoryCode}:
+    put:
+      operationId: saveParkingAreaPreference
+      tags: [Parking]
+      summary: Set the rank of a category for a parking area
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Creates the preference or changes its rank, and answers 200 either way. Saves are not versioned, so the
+        last write wins.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingPreferenceRequest'
+            example:
+              rank: 1
+      responses:
+        '200':
+          description: The stored preference.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingAreaPreferenceResponse'
+              example:
+                data:
+                  areaCode: APRON-1
+                  categoryCode: PISTON
+                  rank: 1
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the rank is missing, null or out of range.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a rank
+            that is not a whole number.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_AREA_NOT_FOUND when no area has this code. AIRCRAFT_CATEGORY_NOT_FOUND when no category has
+            the categoryCode. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+    delete:
+      operationId: removeParkingAreaPreference
+      tags: [Parking]
+      summary: Remove the preference of a parking area for a category
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: areaCode
+          in: path
+          required: true
+          description: >-
+            The area code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no area.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The preference was removed. There is no body.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_PREFERENCE_NOT_FOUND. The area has no preference for this category, or there is no such area.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the removal collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
   /api/v1/parking-areas/{areaCode}/deactivate:
     post:
       operationId: deactivateParkingArea
@@ -4322,6 +4579,263 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/parking-spots/{spotCode}/preferences:
+    get:
+      operationId: listParkingSpotPreferences
+      tags: [Parking]
+      summary: List the category preferences of a parking spot
+      description: >-
+        Needs the PARKING_READ capability. No CSRF token is needed. The answer is the preferences the spot itself
+        holds, ordered by rank and then by category code. It is not paged.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The preferences.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotPreferenceListResponse'
+              example:
+                data:
+                  - spotCode: A1
+                    categoryCode: PISTON
+                    rank: 1
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingReadDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND. No spot has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /api/v1/parking-spots/{spotCode}/preferences/{categoryCode}:
+    put:
+      operationId: saveParkingSpotPreference
+      tags: [Parking]
+      summary: Set the rank of a category for a parking spot
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Creates the preference or changes its rank, and answers 200 either way. Saves are not versioned, so the
+        last write wins.
+        A lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the
+        closest area above.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParkingPreferenceRequest'
+            example:
+              rank: 1
+      responses:
+        '200':
+          description: The stored preference.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParkingSpotPreferenceResponse'
+              example:
+                data:
+                  spotCode: A1
+                  categoryCode: PISTON
+                  rank: 1
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the rank is missing, null or out of range.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a rank
+            that is not a whole number.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_SPOT_NOT_FOUND when no spot has this code. AIRCRAFT_CATEGORY_NOT_FOUND when no category has
+            the categoryCode. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+    delete:
+      operationId: removeParkingSpotPreference
+      tags: [Parking]
+      summary: Remove the preference of a parking spot for a category
+      description: >-
+        Needs the PARKING_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: spotCode
+          in: path
+          required: true
+          description: >-
+            The spot code, in any letter case. A value that is not 1 to 32 letters, digits, underscores or
+            hyphens, or that starts with an underscore or a hyphen, names no spot.
+          schema:
+            type: string
+        - name: categoryCode
+          in: path
+          required: true
+          description: >-
+            The aircraft category code, in any letter case. A value that is not 1 to 32 letters, digits or
+            underscores, or that does not start with a letter, names no category.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The preference was removed. There is no body.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ParkingWriteDenied'
+        '404':
+          description: >-
+            PARKING_PREFERENCE_NOT_FOUND. The spot has no preference for this category, or there is no such spot.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the removal collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -5891,6 +6405,92 @@ components:
           pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
           nullable: true
           description: Why the spot closes, 1 to 500 characters without surrounding whitespace.
+    ParkingPreferenceRank:
+      type: integer
+      minimum: 1
+      maximum: 32767
+      description: The lower the number, the stronger the preference.
+    ParkingPreferenceRequest:
+      type: object
+      additionalProperties: false
+      required: [rank]
+      properties:
+        rank:
+          $ref: '#/components/schemas/ParkingPreferenceRank'
+    ParkingAreaPreference:
+      type: object
+      additionalProperties: false
+      required: [areaCode, categoryCode, rank, createdAt, updatedAt]
+      properties:
+        areaCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        categoryCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        rank:
+          $ref: '#/components/schemas/ParkingPreferenceRank'
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ParkingAreaPreferenceResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ParkingAreaPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingAreaPreferenceListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingAreaPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingSpotPreference:
+      type: object
+      additionalProperties: false
+      required: [spotCode, categoryCode, rank, createdAt, updatedAt]
+      properties:
+        spotCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        categoryCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        rank:
+          $ref: '#/components/schemas/ParkingPreferenceRank'
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ParkingSpotPreferenceResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ParkingSpotPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ParkingSpotPreferenceListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParkingSpotPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
     Session:
       type: object
       additionalProperties: false
