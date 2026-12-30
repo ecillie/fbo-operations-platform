@@ -4,6 +4,11 @@ export { PageHeading, PageLayout } from './layout/PageLayout';
 export { StatusChip, type StatusTone } from './layout/StatusChip';
 export { ErrorSummary, type FormError } from './forms/ErrorSummary';
 export { FormField, type FormFieldProps } from './forms/FormField';
+export {
+  AirportTimeField,
+  type AirportTimeFieldProps,
+  type AirportTimeValue,
+} from './forms/AirportTimeField';
 export { DataTable, type DataTableColumn } from './tables/DataTable';
 export { AppDialog } from './dialogs/AppDialog';
 export { LeaveWarning } from './navigation/LeaveWarning';

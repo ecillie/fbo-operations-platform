@@ -1,0 +1,160 @@
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { AirportTimeField, type AirportTimeValue } from '../index';
+import { findAxeViolations } from '../testing/axe';
+import { renderThemed } from '../testing/render';
+
+const EMPTY: AirportTimeValue = { utc: null, problem: null };
+
+function renderField(initial: AirportTimeValue = EMPTY) {
+  const onChange = vi.fn<(value: AirportTimeValue) => void>();
+  function Form() {
+    const [value, setValue] = useState(initial);
+    return (
+      <>
+        <AirportTimeField
+          id="arrival"
+          label="Arrival"
+          timeZone="America/New_York"
+          value={value}
+          onChange={(next) => {
+            onChange(next);
+            setValue(next);
+          }}
+        />
+        <button type="button" onClick={() => setValue(EMPTY)}>
+          Reset
+        </button>
+      </>
+    );
+  }
+  return { onChange, ...renderThemed(<Form />) };
+}
+
+const input = () => screen.getByLabelText<HTMLInputElement>('Arrival (America/New_York)');
+const type = (local: string) => fireEvent.change(input(), { target: { value: local } });
+const radio = (name: string) => screen.getByRole('radio', { name });
+
+// jsdom never reports badInput, which a browser does for a half-typed date and time.
+function setBadInput(badInput: boolean) {
+  Object.defineProperty(input(), 'validity', { value: { badInput }, configurable: true });
+}
+
+describe('airport time field', () => {
+  it('names the airport zone and hands the form a UTC moment', () => {
+    const { onChange } = renderField();
+    expect(onChange).not.toHaveBeenCalled();
+
+    type('2026-07-01T12:30');
+    expect(onChange).toHaveBeenLastCalledWith({ utc: '2026-07-01T16:30:00Z', problem: null });
+    expect(input()).toHaveValue('2026-07-01T12:30');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+
+    type('');
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY);
+  });
+
+  it('asks which of a repeated time is meant', async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderField();
+
+    type('2026-11-01T01:30');
+    expect(onChange).toHaveBeenLastCalledWith({
+      utc: null,
+      problem: 'This time occurs twice at the airport: choose which one you mean',
+    });
+    expect(input()).toHaveValue('2026-11-01T01:30');
+    expect(input()).toHaveAccessibleDescription(/occurs twice/);
+    expect(screen.getByRole('group', { name: 'Which of the two times?' })).toBeInTheDocument();
+    expect(radio('UTC-04:00')).not.toBeChecked();
+    expect(radio('UTC-05:00')).not.toBeChecked();
+
+    await user.click(radio('UTC-05:00'));
+    expect(onChange).toHaveBeenLastCalledWith({ utc: '2026-11-01T06:30:00Z', problem: null });
+    expect(radio('UTC-05:00')).toBeChecked();
+    expect(input()).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('says that a skipped time does not exist', () => {
+    const { onChange } = renderField();
+
+    type('2026-03-08T02:30');
+    expect(onChange).toHaveBeenLastCalledWith({
+      utc: null,
+      problem: 'This time does not exist at the airport: the clocks skip it',
+    });
+    expect(input()).toHaveValue('2026-03-08T02:30');
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input()).toHaveAccessibleDescription(/does not exist/);
+  });
+
+  it('shows a given moment of a repeated pair as chosen without changing it', () => {
+    const { onChange } = renderField({ utc: '2026-11-01T05:30:45Z', problem: null });
+
+    expect(input()).toHaveValue('2026-11-01T01:30');
+    expect(radio('UTC-04:00')).toBeChecked();
+    fireEvent.blur(input());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('follows a value set from outside after the person typed', async () => {
+    const user = userEvent.setup();
+    renderField();
+
+    type('2026-03-08T02:30');
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+
+    expect(input()).toHaveValue('');
+    expect(input()).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('reports a half-typed time when the field is left or Enter is pressed', () => {
+    const { onChange } = renderField();
+    const incomplete = { utc: null, problem: 'Enter a full date and time' };
+
+    setBadInput(true);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith(incomplete);
+
+    setBadInput(false);
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY);
+
+    setBadInput(true);
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenLastCalledWith(incomplete);
+    expect(input()).toHaveAccessibleDescription(incomplete.problem);
+  });
+
+  it('does not hand on a year of more than four digits', () => {
+    const { onChange } = renderField();
+
+    type('20260-07-01T12:30');
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      utc: null,
+      problem: 'Enter a full date and time',
+    });
+  });
+
+  it('works with the keyboard alone and passes axe', async () => {
+    const user = userEvent.setup();
+    const { onChange, container } = renderField();
+
+    await user.tab();
+    expect(input()).toHaveFocus();
+    await user.keyboard('2026-11-01T01:30');
+    await expect(findAxeViolations(container)).resolves.toEqual([]);
+
+    await user.tab();
+    expect(radio('UTC-04:00')).toHaveFocus();
+    await user.keyboard(' ');
+    expect(onChange).toHaveBeenLastCalledWith({ utc: '2026-11-01T05:30:00Z', problem: null });
+    await user.keyboard('{ArrowRight}');
+    expect(onChange).toHaveBeenLastCalledWith({ utc: '2026-11-01T06:30:00Z', problem: null });
+    await expect(findAxeViolations(container)).resolves.toEqual([]);
+  });
+});
