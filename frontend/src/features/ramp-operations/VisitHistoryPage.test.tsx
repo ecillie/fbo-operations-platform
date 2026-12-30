@@ -34,9 +34,10 @@ const cancelled: ExampleVisit = {
 
 /** An API with the given visits, one to a page. */
 function fakeApi(visits: ExampleVisit[] = [departed, cancelled]) {
-  const api = { failing: false };
+  const api = { failing: false, held: Promise.resolve() };
   server.use(
-    offContractHandler(LIST, 'get', (request) => {
+    offContractHandler(LIST, 'get', async (request) => {
+      await api.held;
       if (api.failing) {
         return contractResponse(LIST, 'get', 503, refusal(503, 'DATABASE_UNAVAILABLE'))();
       }
@@ -178,6 +179,30 @@ describe('VisitHistoryPage', () => {
     await visitLink('N12BB');
     expect(router.state.location.search).toBe('?departureDateFrom=2026-08-01&page=1');
     expect(sent()).toMatchObject({ departureDateFrom: '2026-08-01', page: '1' });
+  });
+
+  it('says that the next page is loading until its visits are there', async () => {
+    const api = fakeApi();
+    const { user } = show();
+    await visitLink('N11AA');
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('1 to 1 of 2');
+
+    let release = () => {};
+    api.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const next = screen.getByRole('button', { name: 'Next' });
+    await user.click(next);
+
+    expect(status).toHaveTextContent('Loading page 2');
+    expect(screen.getByRole('link', { name: 'N11AA' })).toBeInTheDocument();
+    expect(next).toHaveFocus();
+
+    release();
+    await visitLink('N12BB');
+    expect(status).toHaveTextContent('2 to 2 of 2');
+    expect(next).toHaveFocus();
   });
 
   it.each(['N', '-N1', 'N 172', 'N172SP*', 'N'.repeat(13)])(
