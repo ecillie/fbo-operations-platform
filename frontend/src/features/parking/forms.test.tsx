@@ -85,6 +85,25 @@ async function choose(user: User, select: HTMLElement, name: string) {
   await user.click(screen.getByRole('option', { name }));
 }
 
+describe.each([
+  ['AreaForm', AreaForm],
+  ['SpotForm', SpotForm],
+])('%s unsaved values', (_, Form) => {
+  it('tells when the typed values start and stop differing from the first ones', async () => {
+    const onUnsavedChange = vi.fn();
+    const { user } = show((state) => (
+      <Form areas={areas} onSubmit={vi.fn()} onUnsavedChange={onUnsavedChange} {...state} />
+    ));
+    expect(onUnsavedChange).not.toHaveBeenCalled();
+
+    await user.type(recordName(), 'Bay');
+    expect(onUnsavedChange.mock.calls).toEqual([[true]]);
+
+    await user.clear(recordName());
+    expect(onUnsavedChange.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
 describe('AreaForm', () => {
   it('sends a new area with trimmed values, no parent and no notes as null', async () => {
     const { user, onSubmit } = newArea();

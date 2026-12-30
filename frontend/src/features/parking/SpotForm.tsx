@@ -5,6 +5,7 @@ export type SpotFormProps = {
   areas: Schemas['ParkingArea'][];
   saving: boolean;
   failure: ApiFailure | null;
+  onUnsavedChange?: (unsaved: boolean) => void;
 } & (
   | { record?: undefined; onSubmit: (values: Schemas['ParkingSpotCreateRequest']) => void }
   | {

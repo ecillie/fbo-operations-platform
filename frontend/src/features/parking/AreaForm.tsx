@@ -3,7 +3,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type Control, useController, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -107,6 +107,7 @@ export function ParkingRecordForm({
   saving,
   failure,
   onSubmit,
+  onUnsavedChange,
 }: {
   idPrefix: string;
   // Left out for a new record.
@@ -123,6 +124,7 @@ export function ParkingRecordForm({
   saving: boolean;
   failure: ApiFailure | null;
   onSubmit: (body: Body) => void;
+  onUnsavedChange?: (unsaved: boolean) => void;
 }) {
   // Read once: a later read must not replace what the worker has typed.
   const [saved] = useState(record);
@@ -140,6 +142,15 @@ export function ParkingRecordForm({
   });
 
   const fieldId = (field: Field) => `${idPrefix}-${field}`;
+
+  const { isDirty } = formState;
+  const reported = useRef(false);
+  useEffect(() => {
+    if (reported.current !== isDirty) {
+      reported.current = isDirty;
+      onUnsavedChange?.(isDirty);
+    }
+  }, [isDirty, onUnsavedChange]);
 
   const invalid: FormError[] = FIELDS.flatMap((field) => {
     const message = formState.errors[field]?.message;
@@ -237,6 +248,7 @@ export type AreaFormProps = {
   areas: ParkingArea[];
   saving: boolean;
   failure: ApiFailure | null;
+  onUnsavedChange?: (unsaved: boolean) => void;
 } & (
   | { record?: undefined; onSubmit: (values: Schemas['ParkingAreaCreateRequest']) => void }
   | { record: ParkingArea; onSubmit: (values: Schemas['ParkingAreaUpdateRequest']) => void }
