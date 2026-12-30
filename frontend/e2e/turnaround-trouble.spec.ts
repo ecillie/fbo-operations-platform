@@ -1,10 +1,8 @@
 // Arrivals that run into trouble: a spot another dispatcher took, a lost answer and an outage.
-import { randomUUID } from 'node:crypto';
-
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 
-import { writeHeaders } from './support/catalog';
-import { resetDatabase, seedWorker } from './support/db';
+import { createInboundVisit, createRamp } from './support/catalog';
+import { countArrivals, resetDatabase, seedWorker } from './support/db';
 import { button, dialog, heading, link, value } from './support/locators';
 import { chooseSpot, follow, park, signInDispatcher } from './support/ramp';
 import { changingWorker, signInApart } from './support/users';
@@ -23,54 +21,12 @@ test.beforeEach(() => {
 
 const turboprop = (tailNumber: string) => ({ tailNumber, categoryCode: 'TURBOPROP' }) as const;
 
-async function create<Created>(request: APIRequestContext, path: string, data?: object) {
-  const headers = { ...(await writeHeaders(request)), 'Idempotency-Key': randomUUID() };
-  const response = await request.post(path, { headers, data });
-  if (!response.ok()) {
-    throw new Error(`POST ${path} answered ${response.status()}: ${await response.text()}`);
-  }
-  return ((await response.json()) as { data: Created }).data;
-}
-
 async function read<Found>(request: APIRequestContext, path: string) {
   const response = await request.get(path);
   if (!response.ok()) {
     throw new Error(`GET ${path} answered ${response.status()}`);
   }
   return ((await response.json()) as { data: Found }).data;
-}
-
-/** One area with the spots A1 and A2, made through the API. */
-async function createRamp(request: APIRequestContext) {
-  await create(request, '/api/v1/parking-areas', {
-    code: 'RAMP',
-    parentAreaCode: null,
-    name: 'Main ramp',
-    notes: null,
-  });
-  for (const [code, name] of [
-    ['A1', 'Stand one'],
-    ['A2', 'Stand two'],
-  ]) {
-    await create(request, '/api/v1/parking-spots', {
-      code,
-      areaCode: 'RAMP',
-      name,
-      notes: null,
-    });
-  }
-}
-
-/** A visit of the aircraft, marked inbound, made through the API. Returns its ID. */
-async function createInboundVisit(request: APIRequestContext, tailNumber: string) {
-  const { visitId } = await create<{ visitId: string }>(request, '/api/v1/aircraft-visits', {
-    tailNumber,
-    estimatedArrivalAt: '2031-03-10T10:00:00Z',
-    estimatedDepartureAt: '2031-03-11T10:00:00Z',
-    notes: null,
-  });
-  await create(request, `/api/v1/aircraft-visits/${visitId}/inbound`);
-  return visitId;
 }
 
 async function openVisit(page: Page, visitId: string, tailNumber: string) {
@@ -149,11 +105,13 @@ test('retrying an arrival whose answer was lost parks the aircraft once', async 
   await button(arrival, 'Park aircraft').click();
   await expect(arrival.getByText('The change may or may not have happened.')).toBeVisible();
   expect(recorded).toBe(200);
+  expect(countArrivals(visitId)).toBe(1);
   await expect(button(arrival, 'Park aircraft')).toBeDisabled();
 
   const retried = dispatcher.waitForResponse(ARRIVAL);
   await button(arrival, 'Retry').click();
   expect((await retried).headers()['idempotency-replayed']).toBe('true');
+  expect(countArrivals(visitId)).toBe(1);
   await expect(arrival).toBeHidden();
   await expect(value(dispatcher, 'On ramp')).toBeVisible();
   await expect(value(dispatcher, 'A1, Stand one')).toBeVisible();

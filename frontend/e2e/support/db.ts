@@ -1,5 +1,5 @@
-// SQL for the states no endpoint can set up. Each write mirrors what the backend services write,
-// except audit events, which no screen reads.
+// SQL for what no endpoint offers: the states a test sets up and the arrivals it counts. Each write
+// mirrors what the backend services write, but adds no audit event, because no screen reads them.
 import { execFileSync } from 'node:child_process';
 
 import { administrator, type TestUser } from './users';
@@ -135,5 +135,19 @@ export function revokeSessions(user: TestUser): void {
      RETURNING application_session_id;`,
     { subject: user.subject },
     `${user.username} has no session to revoke`,
+  );
+}
+
+/**
+ * How many arrivals the API recorded for the visit. Counted in the audit events, because the visit
+ * itself holds only its last arrival.
+ */
+export function countArrivals(visitId: string): number {
+  return Number(
+    sql(
+      `SELECT count(*) FROM audit_events
+       WHERE action = 'VISIT_ARRIVE' AND outcome = 'success' AND target_id = :'visit';`,
+      { visit: visitId },
+    ),
   );
 }

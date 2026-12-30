@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { writeHeaders } from './support/catalog';
 import { changeRole, resetDatabase, seedWorker } from './support/db';
 import { field, heading } from './support/locators';
 import { administrator, changingWorker, nonAdministrator, signIn } from './support/users';
@@ -97,11 +98,8 @@ test('a worker without access cannot read or save the settings', async ({ page }
 
   // The screen offers no way to save, so the request is made as the app would make it: with this
   // session's token and the app's origin, leaving the role as the only reason to refuse.
-  const session = (await (await page.request.get('/api/v1/session')).json()) as {
-    data: { csrfToken: string };
-  };
   const response = await page.request.put(api, {
-    headers: { Origin: new URL(page.url()).origin, 'X-CSRF-Token': session.data.csrfToken },
+    headers: await writeHeaders(page.request),
     data: {
       icaoCode: 'KTST',
       name: 'Test Field',
