@@ -137,6 +137,41 @@ describe('AirportSettingsForm', () => {
     });
   });
 
+  it.each([
+    ['the first half of a pair', '\ud83d'],
+    ['the second half of a pair', '\ude00'],
+    ['NUL', '\0'],
+  ])('refuses %s in the name and the reason and sends nothing', async (_, character) => {
+    const { user, onSubmit } = show({ settings });
+
+    await replace(user, airportName(), `a${character}b`);
+    await replace(user, reason(), `a${character}b`);
+    await user.click(save());
+
+    expect(listed()).toEqual([
+      'The airport name holds a character that cannot be saved.',
+      'The reason holds a character that cannot be saved.',
+    ]);
+    expect(airportName()).toHaveAccessibleDescription(
+      'The airport name holds a character that cannot be saved.',
+    );
+    expect(reason()).toHaveAccessibleDescription(
+      'The reason holds a character that cannot be saved.',
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('accepts a whole pair in the name and the reason', async () => {
+    const { user, onSubmit } = show({ settings });
+    const text = 'a\u{1f600}b';
+
+    await replace(user, airportName(), text);
+    await replace(user, reason(), text);
+    await user.click(save());
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ ...saveRequest, name: text, reason: text });
+  });
+
   it.each(['KSY', 'KSYNN', 'KS-N'])('refuses the ICAO code %s on first setup', async (code) => {
     const { user } = show();
 

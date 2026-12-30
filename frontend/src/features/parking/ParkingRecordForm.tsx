@@ -8,13 +8,15 @@ import { type Control, useController, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 import { type ApiFailure, refusedFields, type Schemas } from '../../api';
-import { ErrorSummary, type FormError, FormField, type FormFieldProps } from '../../shared';
+import {
+  ErrorSummary,
+  type FormError,
+  FormField,
+  type FormFieldProps,
+  SAVEABLE,
+} from '../../shared';
 
 type ParkingArea = Schemas['ParkingArea'];
-
-// The server can save neither NUL nor half of a surrogate pair. With the u flag a whole pair is one
-// character, so only an unpaired half is a surrogate here.
-const SAVEABLE = /^[^\0\p{Surrogate}]*$/u;
 
 // The limits of the parking requests, applied to the trimmed value. The server counts characters as
 // code points, hence the u flag. The summary lists the fields in this order.
