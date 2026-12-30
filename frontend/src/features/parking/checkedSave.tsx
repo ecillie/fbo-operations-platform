@@ -136,6 +136,8 @@ export function useCheckedSave<
       },
       takeNew: () => {
         setConflict(undefined);
+        // From here on, a change back to what the lost save sent is someone else's.
+        setUnanswered(undefined);
         open(conflict.current);
       },
     },

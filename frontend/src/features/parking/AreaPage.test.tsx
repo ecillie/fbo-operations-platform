@@ -297,6 +297,26 @@ describe('AreaPage', () => {
     expect(bodies).toEqual([typed]);
   });
 
+  it('forgets the save with the lost answer on Take the new version', async () => {
+    const state = serve();
+    const bodies = serveSave(() => HttpResponse.error());
+    const { user } = await edit();
+    await user.click(saveButton());
+    await screen.findByText(/may or may not have happened/);
+    state.area = { ...state.area, name: 'South apron' };
+    await user.click(saveButton());
+    await user.click(await screen.findByRole('button', { name: 'Take the new version' }));
+    expect(nameField()).toHaveValue('South apron');
+
+    // Someone else sets exactly the values that the lost save sent.
+    state.area = { ...state.area, ...typed };
+    await user.click(saveButton());
+
+    const row = await screen.findByRole('row', { name: /^Name/ });
+    expect(within(row).getByText('North apron')).toBeInTheDocument();
+    expect(bodies).toEqual([typed]);
+  });
+
   it('closes and reopens on one click, showing the new state once confirmed', async () => {
     const state = serve();
     let confirm = () => {};
