@@ -8,9 +8,11 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
+import com.ecillie.fbomanager.shared.DomainException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
 import com.ecillie.fbomanager.visits.VisitService.AssignParking;
+import com.ecillie.fbomanager.visits.VisitService.CancelVisit;
 import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
 import com.ecillie.fbomanager.visits.VisitService.VisitTransition;
 import java.time.Instant;
@@ -26,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -120,8 +124,9 @@ class VisitServiceIntegrationTests {
 		long other = this.visits.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, null), this.writer, key()).value()
 				.visitId();
 		IdempotencyKey cancelKey = key();
-		this.visits.cancel(other, this.writer, cancelKey);
-		this.visits.cancel(other, this.writer, cancelKey);
+		CancelVisit cancel = new CancelVisit(other, null);
+		this.visits.cancel(cancel, this.writer, cancelKey);
+		this.visits.cancel(cancel, this.writer, cancelKey);
 
 		String id = Long.toString(visit);
 		String otherId = Long.toString(other);
@@ -153,6 +158,74 @@ class VisitServiceIntegrationTests {
 	}
 
 	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void anExpectedOrInboundVisitWithOpenWorkCanBeCancelled(boolean inbound) {
+		long visit = createVisit();
+		if (inbound) {
+			this.visits.markInbound(visit, this.writer, key());
+		}
+		this.jdbc.sql("""
+				INSERT INTO service_requests (aircraft_visit_id, service_type_code)
+				SELECT :visit, code FROM service_types WHERE NOT is_fuel_service ORDER BY code LIMIT 1
+				""").param("visit", visit).update();
+		this.jdbc.sql("INSERT INTO tasks (aircraft_visit_id, title) VALUES (:visit, 'Chock the wheels')")
+				.param("visit", visit).update();
+
+		this.visits.cancel(new CancelVisit(visit, null), this.writer, key());
+
+		assertThat(status(visit)).isEqualTo("CANCELLED");
+	}
+
+	@Test
+	void aVisitThatArrivedDepartedOrWasCancelledCannotBeCancelled() {
+		long visit = createVisit();
+		this.visits.markInbound(visit, this.writer, key());
+		this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL), this.writer, key());
+		assertCancelRefused(visit);
+		this.visits.depart(new VisitTransition(visit, DEPARTURE), this.writer, key());
+		assertCancelRefused(visit);
+		long cancelled = createVisit();
+		this.visits.cancel(new CancelVisit(cancelled, null), this.writer, key());
+		assertCancelRefused(cancelled);
+	}
+
+	@Test
+	void theCancellationReasonIsKeptInTheAuditRecord() {
+		long visit = createVisit();
+
+		this.visits.cancel(new CancelVisit(visit, "  Trip called off  "), this.writer, key());
+
+		assertThat(cancellationReasons()).containsExactly("Trip called off");
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"", "   "})
+	void aCancellationWithoutAReasonIsAccepted(String reason) {
+		long visit = createVisit();
+		IdempotencyKey cancelKey = key();
+
+		this.visits.cancel(new CancelVisit(visit, reason), this.writer, cancelKey);
+		this.visits.cancel(new CancelVisit(visit, null), this.writer, cancelKey);
+
+		assertThat(status(visit)).isEqualTo("CANCELLED");
+		assertThat(cancellationReasons()).containsExactly((Object) null);
+	}
+
+	@Test
+	void aRepeatedCancellationWithAnotherReasonIsAReusedKey() {
+		long visit = createVisit();
+		IdempotencyKey cancelKey = key();
+		this.visits.cancel(new CancelVisit(visit, "Weather"), this.writer, cancelKey);
+
+		assertThatThrownBy(() -> this.visits.cancel(new CancelVisit(visit, "Maintenance"), this.writer, cancelKey))
+				.isInstanceOfSatisfying(DomainException.class,
+						failure -> assertThat(failure.code()).isEqualTo("IDEMPOTENCY_KEY_REUSED"));
+
+		assertThat(cancellationReasons()).containsExactly("Weather");
+	}
+
+	@ParameterizedTest
 	@MethodSource("commands")
 	void aCommandWithoutTheWriteCapabilityIsRefusedAndRecorded(BiConsumer<VisitService, ActorContext> command,
 			String action) {
@@ -178,11 +251,43 @@ class VisitServiceIntegrationTests {
 						(service, actor) -> service.assignParking(new AssignParking(1L, "A1"), actor, key())),
 				command("VISIT_DEPART",
 						(service, actor) -> service.depart(new VisitTransition(1L, DEPARTURE), actor, key())),
-				command("VISIT_CANCEL", (service, actor) -> service.cancel(1L, actor, key())));
+				command("VISIT_CANCEL", (service, actor) -> service.cancel(new CancelVisit(1L, null), actor, key())));
 	}
 
 	private static Arguments command(String action, BiConsumer<VisitService, ActorContext> call) {
 		return Arguments.of(call, action);
+	}
+
+	private long createVisit() {
+		return this.visits.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, null), this.writer, key()).value()
+				.visitId();
+	}
+
+	private void assertCancelRefused(long visit) {
+		String row = row(visit);
+		int recorded = events().size();
+
+		assertThatThrownBy(() -> this.visits.cancel(new CancelVisit(visit, null), this.writer, key()))
+				.isInstanceOfSatisfying(DomainConflictException.class,
+						failure -> assertThat(failure.code()).isEqualTo("VISIT_STATE_CONFLICT"));
+
+		assertThat(row(visit)).isEqualTo(row);
+		assertThat(events()).hasSize(recorded);
+	}
+
+	private String row(long visit) {
+		return this.jdbc.sql("SELECT v::text FROM aircraft_visits v WHERE visit_id = :visit").param("visit", visit)
+				.query(String.class).single();
+	}
+
+	private String status(long visit) {
+		return this.jdbc.sql("SELECT status::text FROM aircraft_visits WHERE visit_id = :visit").param("visit", visit)
+				.query(String.class).single();
+	}
+
+	private List<Object> cancellationReasons() {
+		return events().stream().filter(event -> event.get("action").equals("VISIT_CANCEL"))
+				.map(event -> event.get("reason")).toList();
 	}
 
 	private static IdempotencyKey key() {
@@ -192,7 +297,7 @@ class VisitServiceIntegrationTests {
 	private List<Map<String, Object>> events() {
 		return this.jdbc.sql("""
 				SELECT action, outcome, target_id, array_to_string(changed_fields, ',') AS changed,
-				    before_values::text AS before_text, after_values::text AS after_text
+				    before_values::text AS before_text, after_values::text AS after_text, reason
 				FROM audit_events WHERE actor_subject = :subject AND target_type = 'AIRCRAFT_VISIT'
 				ORDER BY occurred_at
 				""").param("subject", this.subject).query().listOfRows();

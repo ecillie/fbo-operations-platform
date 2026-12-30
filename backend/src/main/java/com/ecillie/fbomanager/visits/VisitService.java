@@ -25,6 +25,13 @@ public interface VisitService {
 	record AssignParking(long visitId, String parkingSpotCode) {
 	}
 
+	/** The reason is optional, and a blank one is the same as none. */
+	record CancelVisit(long visitId, String reason) {
+		public CancelVisit {
+			reason = reason == null || reason.isBlank() ? null : reason.strip();
+		}
+	}
+
 	IdempotentResult<AircraftVisit> create(CreateVisit command, ActorContext actor, IdempotencyKey key);
 
 	IdempotentResult<AircraftVisit> markInbound(long visitId, ActorContext actor, IdempotencyKey key);
@@ -35,7 +42,7 @@ public interface VisitService {
 
 	IdempotentResult<AircraftVisit> depart(VisitTransition command, ActorContext actor, IdempotencyKey key);
 
-	IdempotentResult<AircraftVisit> cancel(long visitId, ActorContext actor, IdempotencyKey key);
+	IdempotentResult<AircraftVisit> cancel(CancelVisit command, ActorContext actor, IdempotencyKey key);
 
 	VisitDetail detail(long visitId, ActorContext actor);
 

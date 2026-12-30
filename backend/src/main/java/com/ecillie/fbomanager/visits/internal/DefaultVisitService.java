@@ -76,7 +76,7 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 					AircraftVisit saved = this.repository.save(new AircraftVisit(null, command.tailNumber(), null,
 							VisitStatus.EXPECTED, command.estimatedArrivalAt(), null, command.estimatedDepartureAt(),
 							null, command.notes(), null));
-					record(actor, AuditAction.VISIT_CREATE, Map.of(), saved);
+					record(actor, AuditAction.VISIT_CREATE, Map.of(), saved, null);
 					return saved;
 				}));
 	}
@@ -151,15 +151,16 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	@Override
 	@RefusalAuditedAs(action = AuditAction.VISIT_CANCEL, targetType = VISIT_TARGET)
 	@Transactional
-	public IdempotentResult<AircraftVisit> cancel(long visitId, ActorContext actor, IdempotencyKey key) {
+	public IdempotentResult<AircraftVisit> cancel(CancelVisit command, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.VISITS_WRITE);
-		return execute("cancelAircraftVisit", key, visitId, actor, () -> {
-			AircraftVisit visit = lock(visitId);
-			if (visit.status() == VisitStatus.DEPARTED || visit.status() == VisitStatus.CANCELLED) {
+		return execute("cancelAircraftVisit", key, command, actor, () -> {
+			AircraftVisit visit = lock(command.visitId());
+			if (visit.status() != VisitStatus.EXPECTED && visit.status() != VisitStatus.INBOUND) {
 				throw stateConflict(visit, "cancelled");
 			}
 			return save(actor, AuditAction.VISIT_CANCEL, visit,
-					copy(visit, null, VisitStatus.CANCELLED, visit.actualArrivalAt(), visit.actualDepartureAt()));
+					copy(visit, null, VisitStatus.CANCELLED, visit.actualArrivalAt(), visit.actualDepartureAt()),
+					command.reason());
 		});
 	}
 
@@ -205,14 +206,20 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	}
 
 	private AircraftVisit save(ActorContext actor, AuditAction action, AircraftVisit previous, AircraftVisit next) {
+		return save(actor, action, previous, next, null);
+	}
+
+	private AircraftVisit save(ActorContext actor, AuditAction action, AircraftVisit previous, AircraftVisit next,
+			String reason) {
 		AircraftVisit saved = DomainFailures.translate("VISIT_CONFLICT", () -> this.repository.save(next));
-		record(actor, action, auditValues(previous), saved);
+		record(actor, action, auditValues(previous), saved, reason);
 		return saved;
 	}
 
-	private void record(ActorContext actor, AuditAction action, Map<String, String> previous, AircraftVisit saved) {
+	private void record(ActorContext actor, AuditAction action, Map<String, String> previous, AircraftVisit saved,
+			String reason) {
 		this.auditLog.record(actor, AuditEvent.change(action, this.clock.instant(), VISIT_TARGET,
-				Long.toString(saved.visitId()), previous, auditValues(saved), UNSTORED_AUDIT_VALUES, null));
+				Long.toString(saved.visitId()), previous, auditValues(saved), UNSTORED_AUDIT_VALUES, reason));
 	}
 
 	// The allowlist of the values an audit event may store.
