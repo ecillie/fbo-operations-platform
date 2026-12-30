@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.parking;
 
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
 import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.NaturalKey;
 import java.util.List;
 
 /**
@@ -20,7 +21,7 @@ public interface ParkingAreaService {
 	AreaNode createArea(ParkingArea area, ActorContext actor);
 
 	/** Replaces the parent, name and notes and keeps the active state. */
-	AreaNode updateArea(ParkingArea area, ActorContext actor);
+	AreaNode updateArea(AreaUpdate update, ActorContext actor);
 
 	/** The reason may be null. */
 	AreaNode deactivateArea(String areaCode, String reason, ActorContext actor);
@@ -29,6 +30,15 @@ public interface ParkingAreaService {
 
 	/** An area is open when it and every area above it are active. */
 	record AreaNode(ParkingArea area, boolean open, List<AreaNode> children) {
+	}
+
+	/** The new values of the area with this code. A null parent makes it a root. */
+	record AreaUpdate(String areaCode, String parentAreaCode, String name, String notes) {
+		public AreaUpdate {
+			areaCode = NaturalKey.code(areaCode);
+			parentAreaCode = NaturalKey.optionalCode(parentAreaCode);
+			name = NaturalKey.name(name);
+		}
 	}
 
 }

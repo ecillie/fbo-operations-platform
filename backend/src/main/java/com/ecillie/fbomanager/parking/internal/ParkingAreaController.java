@@ -8,6 +8,7 @@ import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.parking.ParkingAreaService;
 import com.ecillie.fbomanager.parking.ParkingAreaService.AreaNode;
+import com.ecillie.fbomanager.parking.ParkingAreaService.AreaUpdate;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.web.ApiConstants;
@@ -98,10 +99,9 @@ class ParkingAreaController {
 	@PutMapping(path = "/{areaCode}", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<AreaResponse> updateArea(@PathVariable String areaCode, @Valid @RequestBody UpdateAreaRequest request,
 			ActorContext actor, HttpServletResponse response) {
-		// The service keeps the stored active state, whatever is passed here.
-		ParkingArea replacement = new ParkingArea(areaCode(areaCode), request.parentAreaCode().orElse(null),
-				request.name(), request.notes().orElse(null), true, null);
-		return envelope(AreaResponse.of(this.areas.updateArea(replacement, actor)), this.clock, response);
+		AreaUpdate update = new AreaUpdate(areaCode(areaCode), request.parentAreaCode().orElse(null), request.name(),
+				request.notes().orElse(null));
+		return envelope(AreaResponse.of(this.areas.updateArea(update, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = "/{areaCode}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)

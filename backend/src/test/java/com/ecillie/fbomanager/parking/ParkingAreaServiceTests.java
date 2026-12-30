@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.ecillie.fbomanager.parking.ParkingAreaService.AreaNode;
+import com.ecillie.fbomanager.parking.ParkingAreaService.AreaUpdate;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
@@ -109,8 +110,8 @@ class ParkingAreaServiceTests {
 		create("A", null);
 
 		List<ThrowingCallable> calls = List.of(() -> this.areas.area("NONE", this.writer), () -> create("B", "NONE"),
-				() -> this.areas.updateArea(area("NONE", null, "None"), this.writer),
-				() -> this.areas.updateArea(area("A", "NONE", "A"), this.writer),
+				() -> this.areas.updateArea(update("NONE", null, "None"), this.writer),
+				() -> this.areas.updateArea(update("A", "NONE", "A"), this.writer),
 				() -> this.areas.deactivateArea("NONE", null, this.writer),
 				() -> this.areas.activateArea("NONE", this.writer));
 
@@ -125,7 +126,7 @@ class ParkingAreaServiceTests {
 		create("C", "B");
 
 		for (String parent : List.of("A", "B", "C")) {
-			assertFailure(() -> this.areas.updateArea(area("A", parent, "A"), this.writer),
+			assertFailure(() -> this.areas.updateArea(update("A", parent, "A"), this.writer),
 					DomainValidationException.class, "PARKING_AREA_CYCLE");
 		}
 		assertFailure(() -> create("D", "D"), DomainValidationException.class, "PARKING_AREA_CYCLE");
@@ -141,7 +142,7 @@ class ParkingAreaServiceTests {
 				"PARKING_CONFLICT");
 		assertFailure(() -> this.areas.createArea(area("C", null, "a"), this.writer), DomainConflictException.class,
 				"PARKING_CONFLICT");
-		assertFailure(() -> this.areas.updateArea(area("B", null, "A"), this.writer), DomainConflictException.class,
+		assertFailure(() -> this.areas.updateArea(update("B", null, "A"), this.writer), DomainConflictException.class,
 				"PARKING_CONFLICT");
 		assertThat(events()).hasSize(2);
 	}
@@ -157,7 +158,7 @@ class ParkingAreaServiceTests {
 		spot("S3", "A");
 
 		List<ThrowingCallable> closing = List.of(() -> this.areas.deactivateArea("A", null, this.writer),
-				() -> this.areas.updateArea(area("A", "SHUT", "A"), this.writer));
+				() -> this.areas.updateArea(update("A", "SHUT", "A"), this.writer));
 
 		closing.forEach(
 				call -> assertThatThrownBy(call).isInstanceOfSatisfying(DomainConflictException.class, failure -> {
@@ -176,21 +177,33 @@ class ParkingAreaServiceTests {
 		this.areas.deactivateArea("SHUT", null, this.writer);
 		spot("S1", "A");
 
-		AreaNode moved = this.areas.updateArea(area("A", "SHUT", "A"), this.writer);
+		AreaNode moved = this.areas.updateArea(update("A", "SHUT", "A"), this.writer);
 
 		assertThat(moved.open()).isFalse();
 		assertThat(moved.area().active()).isTrue();
 		assertThat(create("NEW", "SHUT").open()).isFalse();
-		assertThat(this.areas.updateArea(area("A", null, "A"), this.writer).open()).isTrue();
+		assertThat(this.areas.updateArea(update("A", null, "A"), this.writer).open()).isTrue();
 		assertThat(this.areas.deactivateArea("A", null, this.writer).area().active()).isFalse();
-		assertThat(this.areas.updateArea(area("A", null, "A"), this.writer).area().active()).isFalse();
+		assertThat(this.areas.updateArea(update("A", null, "A"), this.writer).area().active()).isFalse();
 		assertThat(this.areas.activateArea("A", this.writer).open()).isTrue();
+	}
+
+	@Test
+	void anUpdateNormalizesItsCodesAndNameAndKeepsTheActiveState() {
+		create("A", null);
+		create("B", null);
+		this.areas.deactivateArea("B", null, this.writer);
+
+		AreaNode updated = this.areas.updateArea(new AreaUpdate(" b ", " a ", " Renamed ", "Remark"), this.writer);
+
+		assertThat(updated.area()).extracting(ParkingArea::areaCode, ParkingArea::parentAreaCode, ParkingArea::name,
+				ParkingArea::notes, ParkingArea::active).containsExactly("B", "A", "Renamed", "Remark", false);
 	}
 
 	@Test
 	void everyAcceptedWriteIsAuditedOnceWithoutStoringNotes() {
 		this.areas.createArea(new ParkingArea("A", null, "A", "Private remark", false, null), this.writer);
-		this.areas.updateArea(new ParkingArea("A", null, "Renamed", "Other remark", false, null), this.writer);
+		this.areas.updateArea(new AreaUpdate("A", null, "Renamed", "Other remark"), this.writer);
 		this.areas.deactivateArea("A", " Resurfacing ", this.writer);
 		this.areas.activateArea("A", this.writer);
 		this.areas.deactivateArea("A", null, this.writer);
@@ -231,7 +244,7 @@ class ParkingAreaServiceTests {
 	private static Stream<Arguments> writes() {
 		return Stream.of(
 				write("PARKING_AREA_CREATE", (service, actor) -> service.createArea(area("A", null, "A"), actor)),
-				write("PARKING_AREA_UPDATE", (service, actor) -> service.updateArea(area("A", null, "A"), actor)),
+				write("PARKING_AREA_UPDATE", (service, actor) -> service.updateArea(update("A", null, "A"), actor)),
 				write("PARKING_AREA_DEACTIVATE", (service, actor) -> service.deactivateArea("A", null, actor)),
 				write("PARKING_AREA_ACTIVATE", (service, actor) -> service.activateArea("A", actor)));
 	}
@@ -252,6 +265,10 @@ class ParkingAreaServiceTests {
 
 	private static ParkingArea area(String code, String parent, String name) {
 		return new ParkingArea(code, parent, name, null, true, null);
+	}
+
+	private static AreaUpdate update(String code, String parent, String name) {
+		return new AreaUpdate(code, parent, name, null);
 	}
 
 	private void spot(String spotCode, String areaCode) {

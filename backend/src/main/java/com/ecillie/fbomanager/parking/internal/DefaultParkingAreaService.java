@@ -79,10 +79,10 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 	@Override
 	@RefusalAuditedAs(action = AuditAction.PARKING_AREA_UPDATE, targetType = AREA_TARGET)
 	@Transactional
-	public AreaNode updateArea(ParkingArea area, ActorContext actor) {
+	public AreaNode updateArea(AreaUpdate update, ActorContext actor) {
 		actor.require(Capability.PARKING_WRITE);
-		return change(area.areaCode(), AuditAction.PARKING_AREA_UPDATE, null, actor,
-				previous -> new ParkingArea(previous.areaCode(), area.parentAreaCode(), area.name(), area.notes(),
+		return change(update.areaCode(), AuditAction.PARKING_AREA_UPDATE, null, actor,
+				previous -> new ParkingArea(previous.areaCode(), update.parentAreaCode(), update.name(), update.notes(),
 						previous.active(), null));
 	}
 
