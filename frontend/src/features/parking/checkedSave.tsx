@@ -179,11 +179,7 @@ export function saveOutcome({
   if (failure?.kind === 'unknown-outcome') {
     return <UnknownOutcomeState />;
   }
-  if (
-    failure?.kind === 'network' ||
-    failure?.kind === 'timeout' ||
-    failure?.code === 'CONCURRENT_MODIFICATION'
-  ) {
+  if (failure?.code === 'CONCURRENT_MODIFICATION') {
     return <Alert severity="warning">Nothing was saved. You can send the form again.</Alert>;
   }
   return null;

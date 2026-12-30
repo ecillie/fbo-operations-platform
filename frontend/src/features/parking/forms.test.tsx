@@ -132,7 +132,7 @@ describe.each([
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('counts a whole pair as one character of the name', async () => {
+  it('counts a whole pair as one character of the name and accepts one in the notes', async () => {
     const { user, onSubmit } = existing();
     const longest = '\u{1f600}'.repeat(120);
 
@@ -144,9 +144,13 @@ describe.each([
     expect(onSubmit).not.toHaveBeenCalled();
 
     await user.type(recordName(), '{Backspace}');
+    await user.click(notes());
+    await user.paste('a\u{1f600}b');
     await user.click(save());
 
-    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: longest }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: longest, notes: 'a\u{1f600}b' }),
+    );
   });
 });
 
@@ -298,8 +302,6 @@ describe('AreaForm', () => {
   it.each<[string, ApiFailureKind, string | undefined]>([
     ['a concurrent change', 'conflict', 'CONCURRENT_MODIFICATION'],
     ['an unknown outcome', 'unknown-outcome', undefined],
-    ['a lost connection', 'network', undefined],
-    ['a time limit', 'timeout', undefined],
   ])('leaves %s to the page', (_, kind, errorCode) => {
     const { update } = newArea();
 

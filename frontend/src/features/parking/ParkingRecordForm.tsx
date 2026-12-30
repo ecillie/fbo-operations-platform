@@ -50,17 +50,11 @@ const FIELDS = Object.keys(SHAPE) as Field[];
 const isField = (field: string | undefined): field is Field =>
   field !== undefined && Object.hasOwn(SHAPE, field);
 
-// The page shows these: the save may have worked, or trying again is the way out.
-const LEFT_TO_PAGE: ReadonlySet<ApiFailure['kind']> = new Set([
-  'unknown-outcome',
-  'network',
-  'timeout',
-]);
-
 /** What the form says about a refusal, routed by its code because every 409 has the same kind. */
 function refusalErrors(failure: ApiFailure, isNew: boolean): { field?: string; message: string }[] {
   const { kind, code, details } = failure;
-  if (code === 'CONCURRENT_MODIFICATION' || LEFT_TO_PAGE.has(kind)) {
+  // The page shows these: trying again is the way out, or the save may have worked.
+  if (code === 'CONCURRENT_MODIFICATION' || kind === 'unknown-outcome') {
     return [];
   }
   if (code === 'PARKING_CONFLICT') {
