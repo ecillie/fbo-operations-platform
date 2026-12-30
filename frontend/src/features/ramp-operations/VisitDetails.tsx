@@ -40,7 +40,7 @@ export function VisitDetails({ detail, timeZone }: VisitDetailsProps) {
     ['Actual arrival', time(visit.actualArrivalAt, 'Not recorded')],
     ['Estimated departure', time(visit.estimatedDepartureAt, 'Not known')],
     ['Actual departure', time(visit.actualDepartureAt, 'Not recorded')],
-    ['Notes', visit.notes ?? 'None'],
+    ['Notes', visit.notes?.trim() ? visit.notes : 'None'],
   ] as const;
 
   return (

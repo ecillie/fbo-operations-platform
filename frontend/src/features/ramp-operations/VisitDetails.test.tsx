@@ -58,6 +58,21 @@ describe('VisitDetails', () => {
     expect(value('Notes')).toBe('None');
   });
 
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('shows None for notes that are %s', (_, notes) => {
+    renderVisit({ notes });
+
+    expect(value('Notes')).toBe('None');
+  });
+
+  it('shows other notes as they were written', () => {
+    renderVisit({ notes: '  Crew of two\nCall ahead ' });
+
+    expect(value('Notes')).toBe('  Crew of two\nCall ahead ');
+  });
+
   it('shows the spot a departed visit stood on', () => {
     renderVisit({ status: 'DEPARTED', actualDepartureAt: '2026-08-10T15:30:00Z' });
 
