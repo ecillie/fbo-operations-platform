@@ -124,6 +124,37 @@ describe('parkingAreaTreeQuery', () => {
   });
 });
 
+describe('the whole-list reads of the picker', () => {
+  const client = apiClient();
+  const listed = Array.from({ length: 102 }, (_, index) =>
+    rankedParkingSpot(`S${index + 100}`, { rank: 1, source: 'AREA', sourceCode: 'APRON-1' }),
+  );
+
+  it.each([
+    { name: 'all spots', query: allParkingSpotsQuery(client) },
+    { name: 'the ranked spots', query: rankedParkingSpotsQuery(client, 'JET') },
+  ])('start over when a spot moves between two pages: $name', async ({ query }) => {
+    // S100 goes after the first page was read, so S200 moves from the second page to the first.
+    const left = listed.slice(1);
+    server.use(
+      offContractHandler(SPOTS, 'get', (request) => {
+        const list = receivedRequests().length > 1 ? left : listed;
+        const number = Number(new URL(request.url).searchParams.get('page'));
+        const body = pageResponse(list.slice(number * 100, (number + 1) * 100), {
+          number,
+          totalElements: list.length,
+          totalPages: 2,
+        });
+        return contractResponse(SPOTS, 'get', 200, body)();
+      }),
+    );
+
+    await expect(createQueryClient().fetchQuery(query as { queryKey: QueryKey })).resolves.toEqual(
+      left,
+    );
+  });
+});
+
 describe('allParkingSpotsQuery', () => {
   it('returns every spot when there are more than 100', async () => {
     server.use(pagedHandler(SPOTS, spotPages));
@@ -132,7 +163,10 @@ describe('allParkingSpotsQuery', () => {
       createQueryClient().fetchQuery(allParkingSpotsQuery(apiClient())),
     ).resolves.toEqual(spots);
 
+    // A list of several pages is read until two reads agree.
     expect(sentQueries()).toEqual([
+      { page: '0', size: '100' },
+      { page: '1', size: '100' },
       { page: '0', size: '100' },
       { page: '1', size: '100' },
     ]);
@@ -187,6 +221,8 @@ describe('rankedParkingSpotsQuery', () => {
     ).resolves.toEqual(ranked);
 
     expect(sentQueries()).toEqual([
+      { preferredForCategory: 'JET', page: '0', size: '100' },
+      { preferredForCategory: 'JET', page: '1', size: '100' },
       { preferredForCategory: 'JET', page: '0', size: '100' },
       { preferredForCategory: 'JET', page: '1', size: '100' },
     ]);

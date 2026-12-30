@@ -5,6 +5,7 @@ import {
   type ApiClient,
   ApiFailure,
   detailPreset,
+  readAllPages,
   referencePreset,
   type Schemas,
   unwrapEnvelope,
@@ -45,18 +46,6 @@ function unwrapPage<Item>(result: {
     });
   }
   return { items, page };
-}
-
-/** Every item of a paged list, in the server's order. One failed page fails the whole read. */
-async function readAllPages<Item>(
-  readPage: (page: number) => Promise<{ items: Item[]; page: Schemas['PageMetadata'] }>,
-) {
-  const first = await readPage(0);
-  const items = [...first.items];
-  for (let page = 1; page < first.page.totalPages; page += 1) {
-    items.push(...(await readPage(page)).items);
-  }
-  return items;
 }
 
 /** The root areas, each with its descendants in `children`. */
@@ -109,13 +98,15 @@ export function allParkingSpotsQuery(client: ApiClient) {
     ...activeWorkPreset,
     queryKey: parkingKeys.allSpots(),
     queryFn: ({ signal }) =>
-      readAllPages(async (page) =>
-        unwrapPage(
-          await client.GET('/api/v1/parking-spots', {
-            params: { query: { page, size: MAX_PAGE_SIZE } },
-            signal,
-          }),
-        ),
+      readAllPages(
+        async (page) =>
+          unwrapPage(
+            await client.GET('/api/v1/parking-spots', {
+              params: { query: { page, size: MAX_PAGE_SIZE } },
+              signal,
+            }),
+          ),
+        (spot) => spot.code,
       ),
   });
 }
@@ -126,15 +117,17 @@ export function rankedParkingSpotsQuery(client: ApiClient, categoryCode: string)
     ...activeWorkPreset,
     queryKey: parkingKeys.rankedSpots(categoryCode),
     queryFn: ({ signal }) =>
-      readAllPages(async (page) =>
-        unwrapPage(
-          await client.GET('/api/v1/parking-spots', {
-            params: {
-              query: { preferredForCategory: categoryCode, page, size: MAX_PAGE_SIZE },
-            },
-            signal,
-          }),
-        ),
+      readAllPages(
+        async (page) =>
+          unwrapPage(
+            await client.GET('/api/v1/parking-spots', {
+              params: {
+                query: { preferredForCategory: categoryCode, page, size: MAX_PAGE_SIZE },
+              },
+              signal,
+            }),
+          ),
+        (spot) => spot.code,
       ),
   });
 }
@@ -186,13 +179,15 @@ export function aircraftCategoriesQuery(client: ApiClient) {
     ...referencePreset,
     queryKey: parkingKeys.aircraftCategories(),
     queryFn: ({ signal }) =>
-      readAllPages(async (page) =>
-        unwrapPage(
-          await client.GET('/api/v1/aircraft-categories', {
-            params: { query: { page, size: MAX_PAGE_SIZE } },
-            signal,
-          }),
-        ),
+      readAllPages(
+        async (page) =>
+          unwrapPage(
+            await client.GET('/api/v1/aircraft-categories', {
+              params: { query: { page, size: MAX_PAGE_SIZE } },
+              signal,
+            }),
+          ),
+        (category) => category.code,
       ),
   });
 }
