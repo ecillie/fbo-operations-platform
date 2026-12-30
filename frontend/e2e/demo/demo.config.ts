@@ -2,15 +2,10 @@
 // has no webServer, so it never starts or resets the local stack.
 import { defineConfig, devices } from '@playwright/test';
 
-const address = process.env.FBO_DEMO_URL || 'http://localhost:5173';
+import { demoAddress } from '../../build/demoAddress';
 
 // Checked while the config loads, so nothing is opened or signed in for another host.
-if (
-  !URL.canParse(address) ||
-  !['localhost', '127.0.0.1', '[::1]'].includes(new URL(address).hostname)
-) {
-  throw new Error(`Demo data goes only to a local app, not to FBO_DEMO_URL=${address}`);
-}
+const address = demoAddress(process.env.FBO_DEMO_URL);
 
 export default defineConfig({
   testDir: '.',
