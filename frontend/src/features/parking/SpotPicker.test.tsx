@@ -11,6 +11,7 @@ import { pageResponse, parkingSpot } from '../../shared/testing/parking';
 import { renderThemed } from '../../shared/testing/render';
 import { offContractHandler, server } from '../../shared/testing/server';
 import { refusal } from '../../shared/testing/session';
+import { choose, option, picker } from '../../shared/testing/spotPicker';
 import { SpotPicker, type SpotPickerChoice } from './SpotPicker';
 
 type ParkingSpot = Schemas['ParkingSpot'];
@@ -90,16 +91,7 @@ function show({ currentSpotCode = null, initial = null, ...props }: Options = {}
   return { ...view, onChange, refresh, user: userEvent.setup() };
 }
 
-const picker = () => screen.findByRole('combobox', { name: /Parking spot/ });
-const option = (code: string) => screen.getByRole('option', { name: new RegExp(`^${code},`) });
 const message = () => screen.getByRole('status');
-
-type User = ReturnType<typeof userEvent.setup>;
-
-async function choose(user: User, code: string) {
-  await user.click(await picker());
-  await user.click(option(code));
-}
 
 describe('SpotPicker', () => {
   it('lists every spot with why it is blocked, its present spot and the preferred spots', async () => {

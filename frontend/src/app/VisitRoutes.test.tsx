@@ -14,6 +14,7 @@ import { contractResponse } from '../shared/testing/contract';
 import { pageResponse, parkingSpot, rankedParkingSpot } from '../shared/testing/parking';
 import { offContractHandler, receivedRequests, server } from '../shared/testing/server';
 import { csrfToken } from '../shared/testing/session';
+import { choose, option, picker } from '../shared/testing/spotPicker';
 import { type ExampleVisit, onRampVisit, visitDetailResponse } from '../shared/testing/visits';
 import { SessionContext, type SessionContextValue } from './session/session';
 import { SessionCapabilities } from './shell/SessionCapabilities';
@@ -110,19 +111,10 @@ function show() {
   return { user: userEvent.setup(), readAreas };
 }
 
-type User = ReturnType<typeof userEvent.setup>;
-
 const button = (name: string) => screen.findByRole('button', { name });
-const picker = () => screen.findByRole('combobox', { name: /Parking spot/ });
-const option = (code: string) => screen.getByRole('option', { name: new RegExp(`^${code},`) });
 const options = () => screen.getAllByRole('option').map((item) => item.textContent);
 const reason = () => screen.queryByRole('textbox', { name: /Reason for passing over/ });
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
-async function choose(user: User, code: string) {
-  await user.click(await picker());
-  await user.click(option(code));
-}
 
 const rankedCategories = () =>
   receivedRequests()
