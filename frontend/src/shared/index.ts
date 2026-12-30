@@ -10,6 +10,7 @@ export {
   type AirportTimeValue,
 } from './forms/AirportTimeField';
 export { DataTable, type DataTableColumn } from './tables/DataTable';
+export { TablePaging } from './tables/TablePaging';
 export { AppDialog } from './dialogs/AppDialog';
 export { LeaveWarning } from './navigation/LeaveWarning';
 export { EmptyState, LoadingState, UnavailableState } from './states/States';
