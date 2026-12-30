@@ -20,17 +20,13 @@ import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.visits.VisitService;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
@@ -47,7 +43,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -221,7 +216,7 @@ class ParkingSpotServiceTests {
 		create("A1", "OPEN");
 		long visit = inboundVisit("N1");
 
-		Future<?> move = race(() -> arrive(visit, "A1"),
+		Future<?> move = new TwoClientRace(this.transactions, this.jdbc).race(() -> arrive(visit, "A1"),
 				() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer));
 
 		assertRefused(move, DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
@@ -234,8 +229,8 @@ class ParkingSpotServiceTests {
 		create("A1", "OPEN");
 		long visit = inboundVisit("N1");
 
-		Future<?> arrival = race(() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer),
-				() -> arrive(visit, "A1"));
+		Future<?> arrival = new TwoClientRace(this.transactions, this.jdbc)
+				.race(() -> this.spots.updateSpot(spot("A1", "CLOSED", "A1"), this.writer), () -> arrive(visit, "A1"));
 
 		assertRefused(arrival, DomainValidationException.class, "PARKING_AREA_CLOSED");
 		assertThat(this.spots.spot("A1", this.writer))
@@ -266,7 +261,7 @@ class ParkingSpotServiceTests {
 		create("A1", "OPEN");
 		long visit = inboundVisit("N1");
 
-		Future<?> shutdown = race(() -> arrive(visit, "A1"),
+		Future<?> shutdown = new TwoClientRace(this.transactions, this.jdbc).race(() -> arrive(visit, "A1"),
 				() -> this.spots.takeOutOfService("A1", null, this.writer));
 
 		assertRefused(shutdown, DomainConflictException.class, "PARKING_SPOT_OCCUPIED");
@@ -395,51 +390,6 @@ class ParkingSpotServiceTests {
 				    fuel_type_code)
 				VALUES (:tail, 'Cessna', '172', 'GENERAL_AVIATION', 'AVGAS_100LL')
 				""").param("tail", tail).update();
-	}
-
-	// Holds the first operation uncommitted until the second is waiting on it,
-	// then commits the first and returns the second.
-	private Future<?> race(Runnable first, Runnable second) throws Exception {
-		CountDownLatch firstDone = new CountDownLatch(1);
-		CountDownLatch commitFirst = new CountDownLatch(1);
-		ExecutorService executor = Executors.newFixedThreadPool(2);
-		try {
-			Future<?> holder = executor
-					.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
-						first.run();
-						firstDone.countDown();
-						await(commitFirst);
-					}));
-			await(firstDone);
-			Future<?> waiter = executor.submit(second);
-			awaitBlockedSession(waiter);
-			commitFirst.countDown();
-			holder.get(10, TimeUnit.SECONDS);
-			return waiter;
-		} finally {
-			commitFirst.countDown();
-			executor.shutdown();
-		}
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitBlockedSession(Future<?> write) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(write.isDone()).as("second write finished without waiting").isFalse();
-			assertThat(Instant.now()).as("second write never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
-		}
-	}
-
-	private static void await(CountDownLatch latch) {
-		try {
-			assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
-		} catch (InterruptedException interrupted) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException(interrupted);
-		}
 	}
 
 	private List<Map<String, Object>> events() {

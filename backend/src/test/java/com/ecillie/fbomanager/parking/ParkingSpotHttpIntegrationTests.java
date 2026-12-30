@@ -125,7 +125,8 @@ class ParkingSpotHttpIntegrationTests {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"{\"reason\": \" \"}", "{\"reason\": \"a\\u0000b\"}", "TOO_LONG"})
+	@ValueSource(strings = {"{\"reason\": \" \"}", "{\"reason\": \"a\\u0000b\"}", "{\"reason\": \"a\\ud800b\"}",
+			"TOO_LONG"})
 	void anUnacceptableReasonIsRefused(String sent) throws Exception {
 		create("A1", "APRON");
 		String body = sent.equals("TOO_LONG") ? "{\"reason\": \"" + "x".repeat(501) + "\"}" : sent;
@@ -227,7 +228,9 @@ class ParkingSpotHttpIntegrationTests {
 			areaCode          | "A B"       | REQUEST_VALIDATION_FAILED
 			name              | " "         | REQUEST_VALIDATION_FAILED
 			name              | "a\\u0000b" | REQUEST_VALIDATION_FAILED
+			name              | "a\\ud800b" | REQUEST_VALIDATION_FAILED
 			notes             | " "         | REQUEST_VALIDATION_FAILED
+			notes             | "a\\ud800b" | REQUEST_VALIDATION_FAILED
 			name              | 1           | INVALID_REQUEST
 			operationalStatus | "AVAILABLE" | INVALID_REQUEST
 			""")

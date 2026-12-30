@@ -13,15 +13,11 @@ import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.visits.VisitService;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
 import com.ecillie.fbomanager.visits.VisitService.AssignParking;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -33,7 +29,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -137,7 +132,8 @@ class ClosedAreaArrivalIntegrationTests {
 	void anArrivalAheadOfAClosureMakesTheClosureRefused() throws Exception {
 		long visit = visit("N1", "INBOUND", null);
 
-		Future<?> closure = race(() -> arrive(visit, "S1"), () -> close("RAMP"));
+		Future<?> closure = new TwoClientRace(this.transactions, this.jdbc).race(() -> arrive(visit, "S1"),
+				() -> close("RAMP"));
 
 		assertThatThrownBy(() -> closure.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class).cause()
 				.isInstanceOfSatisfying(DomainConflictException.class,
@@ -150,58 +146,14 @@ class ClosedAreaArrivalIntegrationTests {
 	void aClosureAheadOfAnArrivalMakesTheArrivalRefused() throws Exception {
 		long visit = visit("N1", "INBOUND", null);
 
-		Future<?> arrival = race(() -> close("RAMP"), () -> arrive(visit, "S1"));
+		Future<?> arrival = new TwoClientRace(this.transactions, this.jdbc).race(() -> close("RAMP"),
+				() -> arrive(visit, "S1"));
 
 		assertThatThrownBy(() -> arrival.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class).cause()
 				.isInstanceOfSatisfying(DomainValidationException.class,
 						failure -> assertThat(failure.code()).isEqualTo("PARKING_AREA_CLOSED"));
 		assertThat(storedSpot(visit)).isNull();
 		assertThat(this.areas.area("RAMP", this.writer).open()).isFalse();
-	}
-
-	// Holds the first operation uncommitted until the second is waiting on it,
-	// then commits the first and returns the second.
-	private Future<?> race(Runnable first, Runnable second) throws Exception {
-		CountDownLatch firstDone = new CountDownLatch(1);
-		CountDownLatch commitFirst = new CountDownLatch(1);
-		ExecutorService executor = Executors.newFixedThreadPool(2);
-		try {
-			Future<?> holder = executor
-					.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
-						first.run();
-						firstDone.countDown();
-						await(commitFirst);
-					}));
-			await(firstDone);
-			Future<?> waiter = executor.submit(second);
-			awaitBlockedSession(waiter);
-			commitFirst.countDown();
-			holder.get(10, TimeUnit.SECONDS);
-			return waiter;
-		} finally {
-			commitFirst.countDown();
-			executor.shutdown();
-		}
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitBlockedSession(Future<?> operation) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(operation.isDone()).as("second operation finished without waiting").isFalse();
-			assertThat(Instant.now()).as("second operation never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
-		}
-	}
-
-	private static void await(CountDownLatch latch) {
-		try {
-			assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
-		} catch (InterruptedException interrupted) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException(interrupted);
-		}
 	}
 
 	private void assertClosed(ThrowingCallable call, String spotCode) {

@@ -11,18 +11,12 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
@@ -157,7 +151,9 @@ class ParkingPreferenceServiceTests {
 
 	@Test
 	void theSecondOfTwoFirstSavesOfAnAreaPreferenceRecordsTheRankOfTheFirst() throws Exception {
-		race(() -> saveArea(this.area, this.alpha, 3), () -> saveArea(this.area, this.alpha, 1));
+		new TwoClientRace(this.transactions, this.jdbc)
+				.race(() -> saveArea(this.area, this.alpha, 3), () -> saveArea(this.area, this.alpha, 1))
+				.get(10, TimeUnit.SECONDS);
 
 		assertThat(this.preferences.areaPreferences(this.area, this.writer))
 				.extracting(ParkingAreaPreference::preferenceRank).containsExactly((short) 1);
@@ -166,7 +162,9 @@ class ParkingPreferenceServiceTests {
 
 	@Test
 	void theSecondOfTwoFirstSavesOfASpotPreferenceRecordsTheRankOfTheFirst() throws Exception {
-		race(() -> saveSpot(this.spot, this.alpha, 3), () -> saveSpot(this.spot, this.alpha, 1));
+		new TwoClientRace(this.transactions, this.jdbc)
+				.race(() -> saveSpot(this.spot, this.alpha, 3), () -> saveSpot(this.spot, this.alpha, 1))
+				.get(10, TimeUnit.SECONDS);
 
 		assertThat(this.preferences.spotPreferences(this.spot, this.writer))
 				.extracting(ParkingSpotPreference::preferenceRank).containsExactly((short) 1);
@@ -297,51 +295,6 @@ class ParkingPreferenceServiceTests {
 			})).isInstanceOfSatisfying(DomainConflictException.class,
 					failure -> assertThat(failure.code()).isEqualTo("CONCURRENT_MODIFICATION"));
 		});
-	}
-
-	// Holds the first operation uncommitted until the second is waiting on it,
-	// then commits the first and lets the second finish.
-	private void race(Runnable first, Runnable second) throws Exception {
-		CountDownLatch firstDone = new CountDownLatch(1);
-		CountDownLatch commitFirst = new CountDownLatch(1);
-		ExecutorService executor = Executors.newFixedThreadPool(2);
-		try {
-			Future<?> holder = executor
-					.submit(() -> new TransactionTemplate(this.transactions).executeWithoutResult(status -> {
-						first.run();
-						firstDone.countDown();
-						await(commitFirst);
-					}));
-			await(firstDone);
-			Future<?> waiter = executor.submit(second);
-			awaitBlockedSession(waiter);
-			commitFirst.countDown();
-			holder.get(10, TimeUnit.SECONDS);
-			waiter.get(10, TimeUnit.SECONDS);
-		} finally {
-			commitFirst.countDown();
-			executor.shutdown();
-		}
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitBlockedSession(Future<?> operation) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(operation.isDone()).as("second operation finished without waiting").isFalse();
-			assertThat(Instant.now()).as("second operation never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
-		}
-	}
-
-	private static void await(CountDownLatch latch) {
-		try {
-			assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
-		} catch (InterruptedException interrupted) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException(interrupted);
-		}
 	}
 
 	private static void assertNotFound(ThrowingCallable operation, String code, String detail, String value) {
