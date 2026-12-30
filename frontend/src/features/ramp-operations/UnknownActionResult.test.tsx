@@ -53,11 +53,17 @@ describe('UnknownActionResult', () => {
     expect(button('Discard')).toBeEnabled();
   });
 
-  it('disables both while a retry is running', async () => {
-    renderResult({ status: 'unknown', retrying: true });
+  it('makes both unavailable while a retry is running', async () => {
+    const { action, user } = renderResult({ status: 'unknown', retrying: true });
 
     expect(await screen.findByText(/The request is being sent again\./)).toBeInTheDocument();
-    expect(button('Retry')).toBeDisabled();
-    expect(button('Discard')).toBeDisabled();
+    expect(button('Retry')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Discard')).toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(button('Retry')!);
+    await user.click(button('Discard')!);
+
+    expect(action.retry).not.toHaveBeenCalled();
+    expect(action.discard).not.toHaveBeenCalled();
   });
 });

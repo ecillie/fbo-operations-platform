@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ConflictState, SavedState, StaleDataState, UnknownOutcomeState } from '../index';
@@ -101,6 +102,21 @@ describe('StaleDataState', () => {
   });
 });
 
+// Stays retrying once Retry is pressed, as while the request is under way.
+function RetriedOutcome({ onRetry, onDiscard }: { onRetry: () => void; onDiscard: () => void }) {
+  const [retrying, setRetrying] = useState(false);
+  return (
+    <UnknownOutcomeState
+      onRetry={() => {
+        onRetry();
+        setRetrying(true);
+      }}
+      onDiscard={onDiscard}
+      retrying={retrying}
+    />
+  );
+}
+
 describe('UnknownOutcomeState', () => {
   it('fills its empty live region with the uncertainty without taking focus or retrying', async () => {
     const onRetry = vi.fn();
@@ -129,20 +145,40 @@ describe('UnknownOutcomeState', () => {
     expect(onRetry).not.toHaveBeenCalled();
   });
 
-  it('retries only when the user asks', async () => {
+  it('offers Retry alone, and retries only when the user asks', async () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
     renderThemed(<UnknownOutcomeState onRetry={onRetry} />);
 
+    expect(await screen.findByText(/Check the current record/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveTextContent('If you discard it');
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: 'Retry' })]);
+    expect(onRetry).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it('offers no retry when not given one', () => {
+  it('offers no button when not given a retry or a discard', async () => {
     renderThemed(<UnknownOutcomeState />);
 
+    expect(await screen.findByText(/Check the current record/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveTextContent('If you discard it');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('offers Discard alone, with its warning', async () => {
+    const user = userEvent.setup();
+    const onDiscard = vi.fn();
+    renderThemed(<UnknownOutcomeState onDiscard={onDiscard} />);
+
+    expect(await screen.findByText(/If you discard it/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toEqual([
+      screen.getByRole('button', { name: 'Discard' }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+    expect(onDiscard).toHaveBeenCalledOnce();
   });
 
   it('offers retry and discard and warns that a discarded request can still take effect', async () => {
@@ -163,20 +199,41 @@ describe('UnknownOutcomeState', () => {
     );
   });
 
-  it('disables both buttons and says the request is being sent again while retrying', async () => {
-    renderThemed(<UnknownOutcomeState onRetry={() => {}} onDiscard={() => {}} retrying />);
+  it('keeps the focus on Retry while retrying, and ignores both buttons', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const onDiscard = vi.fn();
+    renderThemed(<RetriedOutcome onRetry={onRetry} onDiscard={onDiscard} />);
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    const discard = screen.getByRole('button', { name: 'Discard' });
 
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('The request is being sent again.'),
-    );
+    await user.tab();
+    expect(retry).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByText(/The request is being sent again\./)).toBeInTheDocument();
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-disabled', 'true');
+    expect(discard).toHaveAttribute('aria-disabled', 'true');
+
+    await user.keyboard('{Enter} ');
+    await user.tab();
+    expect(discard).toHaveFocus();
+    await user.keyboard('{Enter} ');
+
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(onDiscard).not.toHaveBeenCalled();
   });
 
-  it('passes the axe check', async () => {
-    const { container } = renderThemed(
-      <UnknownOutcomeState onRetry={() => {}} onDiscard={() => {}} />,
-    );
+  it.each([
+    ['Retry alone', <UnknownOutcomeState onRetry={() => {}} />],
+    ['Retry and Discard', <UnknownOutcomeState onRetry={() => {}} onDiscard={() => {}} />],
+    [
+      'both while retrying',
+      <UnknownOutcomeState onRetry={() => {}} onDiscard={() => {}} retrying />,
+    ],
+  ])('passes the axe check with %s', async (_buttons, notice) => {
+    const { container } = renderThemed(notice);
     await screen.findByText(/may or may not/);
 
     await expect(findAxeViolations(container)).resolves.toEqual([]);

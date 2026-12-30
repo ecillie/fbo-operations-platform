@@ -65,6 +65,36 @@ export function StaleDataState({
   );
 }
 
+// Retry becomes busy under the user's own press. The `disabled` attribute would drop the keyboard
+// focus then, so a busy button only says that it is disabled and ignores the press.
+function UnknownOutcomeButton({
+  busy,
+  onClick,
+  children,
+}: {
+  busy: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      color="inherit"
+      aria-disabled={busy}
+      disableRipple={busy}
+      onClick={busy ? undefined : onClick}
+      sx={{
+        '&[aria-disabled="true"]': {
+          color: 'action.disabled',
+          backgroundColor: 'transparent',
+          cursor: 'default',
+        },
+      }}
+    >
+      {children}
+    </Button>
+  );
+}
+
 export function UnknownOutcomeState({
   onRetry,
   onDiscard,
@@ -90,14 +120,14 @@ export function UnknownOutcomeState({
         hasActions && (
           <>
             {onRetry && (
-              <Button color="inherit" disabled={busy} onClick={onRetry}>
+              <UnknownOutcomeButton busy={busy} onClick={onRetry}>
                 Retry
-              </Button>
+              </UnknownOutcomeButton>
             )}
             {onDiscard && (
-              <Button color="inherit" disabled={busy} onClick={onDiscard}>
+              <UnknownOutcomeButton busy={busy} onClick={onDiscard}>
                 Discard
-              </Button>
+              </UnknownOutcomeButton>
             )}
           </>
         )
