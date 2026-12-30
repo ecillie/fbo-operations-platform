@@ -21,8 +21,10 @@ import com.ecillie.fbomanager.visits.VisitModels.VisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.VisitFilter;
 import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import com.ecillie.fbomanager.visits.VisitService;
+import com.ecillie.fbomanager.visits.VisitService.CancelVisit;
 import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
 import com.ecillie.fbomanager.visits.VisitService.UpdateVisit;
+import com.ecillie.fbomanager.visits.VisitService.VisitTransition;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
@@ -87,6 +89,11 @@ class VisitController {
 
 	private static final String NOTES_MESSAGE = "The notes must not be blank; send null when there are none.";
 
+	// Blank is accepted and counts as no reason.
+	private static final String REASON_FORMAT = "[^\\x00\\p{Cs}]{0,500}";
+
+	private static final String REASON_MESSAGE = "The reason must be at most 500 characters.";
+
 	private final VisitService visits;
 	private final AirportTime time;
 	private final Clock clock;
@@ -138,6 +145,31 @@ class VisitController {
 				ApiMeta.of(this.clock, response));
 	}
 
+	@PostMapping(path = "/{visitId}/inbound", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<VisitResponse>> markInbound(@PathVariable String visitId, ActorContext actor,
+			IdempotencyKey key, HttpServletResponse response) {
+		return transitioned(this.visits.markInbound(id(visitId), actor, key), response);
+	}
+
+	@PostMapping(path = "/{visitId}/departure", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<VisitResponse>> depart(@PathVariable String visitId,
+			@Valid @RequestBody DepartVisitRequest request, ActorContext actor, IdempotencyKey key,
+			HttpServletResponse response) {
+		VisitTransition command = new VisitTransition(id(visitId), Instant.parse(request.actualDepartureAt()));
+		return transitioned(this.visits.depart(command, actor, key), response);
+	}
+
+	@PostMapping(path = "/{visitId}/cancellation", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<VisitResponse>> cancel(@PathVariable String visitId,
+			@Valid @RequestBody(required = false) CancelVisitRequest request, ActorContext actor, IdempotencyKey key,
+			HttpServletResponse response) {
+		CancelVisit command = new CancelVisit(id(visitId), request == null ? null : request.reason());
+		return transitioned(this.visits.cancel(command, actor, key), response);
+	}
+
 	// The status a command first answered with, marked when this is a replay.
 	private static ResponseEntity.BodyBuilder commandStatus(IdempotentResult<?> result) {
 		ResponseEntity.BodyBuilder answer = ResponseEntity.status(result.responseStatus());
@@ -145,6 +177,11 @@ class VisitController {
 			answer.header(ApiConstants.IDEMPOTENCY_REPLAYED_HEADER, "true");
 		}
 		return answer;
+	}
+
+	private ResponseEntity<ApiResponse<VisitResponse>> transitioned(IdempotentResult<AircraftVisit> result,
+			HttpServletResponse response) {
+		return commandStatus(result).body(envelope(result.value(), response));
 	}
 
 	private ApiResponse<VisitResponse> envelope(AircraftVisit visit, HttpServletResponse response) {
@@ -280,6 +317,27 @@ class VisitController {
 				@JsonProperty("estimatedDepartureAt") JsonNode estimatedDepartureAt,
 				@JsonProperty("notes") JsonNode notes) {
 			return new UpdateVisitRequest(text(estimatedArrivalAt), text(estimatedDepartureAt), nullableText(notes));
+		}
+	}
+
+	/** When the aircraft left. */
+	record DepartVisitRequest(@NotNull @UtcTimestamp String actualDepartureAt) {
+
+		@JsonCreator
+		static DepartVisitRequest fromJson(@JsonProperty("actualDepartureAt") JsonNode actualDepartureAt) {
+			return new DepartVisitRequest(text(actualDepartureAt));
+		}
+	}
+
+	/**
+	 * Why a visit is cancelled, trimmed. The body and the reason may both be
+	 * absent.
+	 */
+	record CancelVisitRequest(@Pattern(regexp = REASON_FORMAT, message = REASON_MESSAGE) String reason) {
+
+		@JsonCreator
+		static CancelVisitRequest fromJson(@JsonProperty("reason") JsonNode reason) {
+			return new CancelVisitRequest(text(reason));
 		}
 	}
 
