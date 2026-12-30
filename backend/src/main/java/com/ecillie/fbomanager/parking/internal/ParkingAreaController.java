@@ -1,14 +1,18 @@
 package com.ecillie.fbomanager.parking.internal;
 
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.pathCode;
+import static com.ecillie.fbomanager.web.RequestText.nullableCode;
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.text;
+
 import com.ecillie.fbomanager.parking.ParkingAreaService;
 import com.ecillie.fbomanager.parking.ParkingAreaService.AreaNode;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
 import com.ecillie.fbomanager.shared.ActorContext;
-import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiException;
-import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiResponse;
+import com.ecillie.fbomanager.web.RequestText;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -19,10 +23,8 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -74,7 +76,7 @@ class ParkingAreaController {
 
 	@GetMapping
 	ApiResponse<List<AreaResponse>> areas(ActorContext actor, HttpServletResponse response) {
-		return envelope(this.areas.areas(actor).stream().map(AreaResponse::of).toList(), response);
+		return envelope(this.areas.areas(actor).stream().map(AreaResponse::of).toList(), this.clock, response);
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -85,21 +87,21 @@ class ParkingAreaController {
 				request.name(), request.notes().orElse(null), true, null), actor);
 		// A stored area code needs no encoding.
 		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + "/parking-areas/" + created.area().areaCode()))
-				.body(envelope(AreaResponse.of(created), response));
+				.body(envelope(AreaResponse.of(created), this.clock, response));
 	}
 
 	@GetMapping("/{areaCode}")
 	ApiResponse<AreaResponse> area(@PathVariable String areaCode, ActorContext actor, HttpServletResponse response) {
-		return envelope(AreaResponse.of(this.areas.area(pathCode(areaCode), actor)), response);
+		return envelope(AreaResponse.of(this.areas.area(areaCode(areaCode), actor)), this.clock, response);
 	}
 
 	@PutMapping(path = "/{areaCode}", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<AreaResponse> updateArea(@PathVariable String areaCode, @Valid @RequestBody UpdateAreaRequest request,
 			ActorContext actor, HttpServletResponse response) {
 		// The service keeps the stored active state, whatever is passed here.
-		ParkingArea replacement = new ParkingArea(pathCode(areaCode), request.parentAreaCode().orElse(null),
+		ParkingArea replacement = new ParkingArea(areaCode(areaCode), request.parentAreaCode().orElse(null),
 				request.name(), request.notes().orElse(null), true, null);
-		return envelope(AreaResponse.of(this.areas.updateArea(replacement, actor)), response);
+		return envelope(AreaResponse.of(this.areas.updateArea(replacement, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = "/{areaCode}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -107,62 +109,18 @@ class ParkingAreaController {
 			@Valid @RequestBody(required = false) DeactivateAreaRequest request, ActorContext actor,
 			HttpServletResponse response) {
 		String reason = request == null ? null : request.reason();
-		return envelope(AreaResponse.of(this.areas.deactivateArea(pathCode(areaCode), reason, actor)), response);
+		return envelope(AreaResponse.of(this.areas.deactivateArea(areaCode(areaCode), reason, actor)), this.clock,
+				response);
 	}
 
 	@PostMapping(path = "/{areaCode}/activate", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<AreaResponse> activateArea(@PathVariable String areaCode, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(AreaResponse.of(this.areas.activateArea(pathCode(areaCode), actor)), response);
+		return envelope(AreaResponse.of(this.areas.activateArea(areaCode(areaCode), actor)), this.clock, response);
 	}
 
-	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		// The correlation filter has already put the request ID on the response.
-		return new ApiResponse<>(data, new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS)));
-	}
-
-	// No area has a code of another form, and the service fails on a blank one.
-	private static String pathCode(String path) {
-		String code = normalizedCode(path);
-		if (!code.matches(CODE_FORMAT)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "PARKING_AREA_NOT_FOUND", "The parking area was not found.");
-		}
-		return code;
-	}
-
-	// Uppercasing turns some other letters into ASCII ones, so a value holding any
-	// is left for the format to refuse. So is a blank one, on which NaturalKey
-	// throws.
-	static String normalizedCode(String value) {
-		String stripped = value.strip();
-		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
-	}
-
-	// The exception makes the body unreadable, so the request is refused as a
-	// whole.
-	private static String text(JsonNode value) {
-		if (value == null || value.isNull()) {
-			return null;
-		}
-		if (!value.isString()) {
-			throw new IllegalArgumentException("The value must be a string.");
-		}
-		return value.stringValue().strip();
-	}
-
-	// Null only when the property was not sent.
-	private static Optional<String> nullableText(JsonNode value) {
-		return value == null ? null : Optional.ofNullable(text(value));
-	}
-
-	private static String code(JsonNode value) {
-		String sent = text(value);
-		return sent == null ? null : normalizedCode(sent);
-	}
-
-	private static Optional<String> nullableCode(JsonNode value) {
-		return value == null ? null : Optional.ofNullable(code(value));
+	private static String areaCode(String path) {
+		return pathCode(path, CODE_FORMAT, "PARKING_AREA_NOT_FOUND", "The parking area was not found.");
 	}
 
 	/** A new area, trimmed, with its codes uppercased. */
@@ -175,7 +133,7 @@ class ParkingAreaController {
 		static CreateAreaRequest fromJson(@JsonProperty("code") JsonNode code,
 				@JsonProperty("parentAreaCode") JsonNode parentAreaCode, @JsonProperty("name") JsonNode name,
 				@JsonProperty("notes") JsonNode notes) {
-			return new CreateAreaRequest(ParkingAreaController.code(code), nullableCode(parentAreaCode), text(name),
+			return new CreateAreaRequest(RequestText.code(code), nullableCode(parentAreaCode), text(name),
 					nullableText(notes));
 		}
 	}

@@ -79,29 +79,29 @@ class ParkingPreferenceHttpIntegrationTests {
 		assertMatches(empty, 200);
 		assertThat(JsonPath.<List<Object>>read(empty.body(), "$.data")).isEmpty();
 
-		HttpResponse<String> created = put(this.writer, path + "/piston", "{\"rank\": 1}");
+		HttpResponse<String> created = put(this.writer, path + "/jet", "{\"rank\": 1}");
 		assertMatches(created, 200);
 		assertThat(JsonPath.<Map<String, Object>>read(created.body(), "$.data")).containsEntry(ownerField, owner)
-				.containsEntry("categoryCode", "PISTON").containsEntry("rank", 1)
-				.containsKeys("createdAt", "updatedAt");
-		assertMatches(put(this.writer, path + "/JET", "{\"rank\": 2}"), 200);
+				.containsEntry("categoryCode", "JET").containsEntry("rank", 1).containsKeys("createdAt", "updatedAt");
 
-		HttpResponse<String> changed = put(this.writer, path + "/PISTON", "{\"rank\": 32767}");
+		HttpResponse<String> changed = put(this.writer, path + "/JET", "{\"rank\": 32767}");
 		assertMatches(changed, 200);
 		assertThat(JsonPath.<Integer>read(changed.body(), "$.data.rank")).isEqualTo(32767);
+		assertMatches(put(this.writer, path + "/PISTON", "{\"rank\": 2}"), 200);
 
+		// JET comes first by code and by age, so only the rank puts it last.
 		HttpResponse<String> listed = get(headersFor("VIEWER"), path);
 		assertMatches(listed, 200);
-		assertThat(JsonPath.<List<String>>read(listed.body(), "$.data[*].categoryCode")).containsExactly("JET",
-				"PISTON");
+		assertThat(JsonPath.<List<String>>read(listed.body(), "$.data[*].categoryCode")).containsExactly("PISTON",
+				"JET");
 		assertThat(JsonPath.<List<Integer>>read(listed.body(), "$.data[*].rank")).containsExactly(2, 32767);
 
-		HttpResponse<String> removed = delete(this.writer, path + "/jet");
+		HttpResponse<String> removed = delete(this.writer, path + "/piston");
 		assertMatches(removed, 204);
 		assertThat(removed.body()).isEmpty();
-		assertRefused(delete(this.writer, path + "/JET"), 404, "PARKING_PREFERENCE_NOT_FOUND");
+		assertRefused(delete(this.writer, path + "/PISTON"), 404, "PARKING_PREFERENCE_NOT_FOUND");
 		assertThat(JsonPath.<List<String>>read(get(this.writer, path).body(), "$.data[*].categoryCode"))
-				.containsExactly("PISTON");
+				.containsExactly("JET");
 	}
 
 	@ParameterizedTest

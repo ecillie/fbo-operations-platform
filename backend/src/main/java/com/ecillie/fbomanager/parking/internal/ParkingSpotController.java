@@ -1,5 +1,13 @@
 package com.ecillie.fbomanager.parking.internal;
 
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.meta;
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.pathCode;
+import static com.ecillie.fbomanager.web.RequestText.code;
+import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.text;
+
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpot;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.PreferenceSource;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotPreference;
@@ -7,7 +15,6 @@ import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotView;
 import com.ecillie.fbomanager.parking.ParkingSpotModels.SpotViewFilter;
 import com.ecillie.fbomanager.parking.ParkingSpotService;
 import com.ecillie.fbomanager.shared.ActorContext;
-import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
@@ -15,12 +22,12 @@ import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
-import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
+import com.ecillie.fbomanager.web.RequestText;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -32,7 +39,6 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -103,7 +109,7 @@ class ParkingSpotController {
 		}
 		RepositoryPage<SpotView> found = this.spots.spots(filter, repositoryPage(page), actor);
 		return new ApiCollectionResponse<>(found.items().stream().map(SpotResponse::of).toList(),
-				ApiPageMetadata.of(page, found.total()), meta(response));
+				ApiPageMetadata.of(page, found.total()), meta(this.clock, response));
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -114,21 +120,21 @@ class ParkingSpotController {
 				OperationalStatus.AVAILABLE, request.notes().orElse(null), null), actor);
 		// A stored spot code needs no encoding.
 		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + "/parking-spots/" + created.spot().spotCode()))
-				.body(envelope(SpotResponse.of(created), response));
+				.body(envelope(SpotResponse.of(created), this.clock, response));
 	}
 
 	@GetMapping("/{spotCode}")
 	ApiResponse<SpotResponse> spot(@PathVariable String spotCode, ActorContext actor, HttpServletResponse response) {
-		return envelope(SpotResponse.of(this.spots.spot(pathCode(spotCode), actor)), response);
+		return envelope(SpotResponse.of(this.spots.spot(spotCode(spotCode), actor)), this.clock, response);
 	}
 
 	@PutMapping(path = "/{spotCode}", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<SpotResponse> updateSpot(@PathVariable String spotCode, @Valid @RequestBody UpdateSpotRequest request,
 			ActorContext actor, HttpServletResponse response) {
 		// The service keeps the stored status, whatever is passed here.
-		ParkingSpot replacement = new ParkingSpot(pathCode(spotCode), request.areaCode(), request.name(),
+		ParkingSpot replacement = new ParkingSpot(spotCode(spotCode), request.areaCode(), request.name(),
 				OperationalStatus.AVAILABLE, request.notes().orElse(null), null);
-		return envelope(SpotResponse.of(this.spots.updateSpot(replacement, actor)), response);
+		return envelope(SpotResponse.of(this.spots.updateSpot(replacement, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = "/{spotCode}/take-out-of-service", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -136,32 +142,18 @@ class ParkingSpotController {
 			@Valid @RequestBody(required = false) TakeOutOfServiceRequest request, ActorContext actor,
 			HttpServletResponse response) {
 		String reason = request == null ? null : request.reason();
-		return envelope(SpotResponse.of(this.spots.takeOutOfService(pathCode(spotCode), reason, actor)), response);
+		return envelope(SpotResponse.of(this.spots.takeOutOfService(spotCode(spotCode), reason, actor)), this.clock,
+				response);
 	}
 
 	@PostMapping(path = "/{spotCode}/return-to-service", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<SpotResponse> returnToService(@PathVariable String spotCode, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(SpotResponse.of(this.spots.returnToService(pathCode(spotCode), actor)), response);
+		return envelope(SpotResponse.of(this.spots.returnToService(spotCode(spotCode), actor)), this.clock, response);
 	}
 
-	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		return new ApiResponse<>(data, meta(response));
-	}
-
-	// The correlation filter has already put the request ID on the response.
-	private ApiMeta meta(HttpServletResponse response) {
-		return new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
-	}
-
-	// No spot has a code of another form, and the service fails on a blank one.
-	private static String pathCode(String path) {
-		String code = normalizedCode(path);
-		if (!code.matches(CODE_FORMAT)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "PARKING_SPOT_NOT_FOUND", "The parking spot was not found.");
-		}
-		return code;
+	private static String spotCode(String path) {
+		return pathCode(path, CODE_FORMAT, "PARKING_SPOT_NOT_FOUND", "The parking spot was not found.");
 	}
 
 	private static RepositoryPageRequest repositoryPage(ApiPageRequest page) {
@@ -178,17 +170,12 @@ class ParkingSpotController {
 		return new RepositoryPageRequest((int) offset, page.size(), field, Direction.valueOf(first.direction().name()));
 	}
 
-	// No area has a code of another form.
+	// An area that cannot exist is refused as one that does not.
 	private static String areaFilter(ApiPageRequest page) {
 		String value = single(page, "areaCode");
-		if (value == null) {
-			return null;
-		}
-		String code = normalizedCode(value);
-		if (!code.matches(CODE_FORMAT)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "PARKING_AREA_NOT_FOUND", "The parking area was not found.");
-		}
-		return code;
+		return value == null
+				? null
+				: pathCode(value, CODE_FORMAT, "PARKING_AREA_NOT_FOUND", "The parking area was not found.");
 	}
 
 	private static String categoryFilter(ApiPageRequest page) {
@@ -241,36 +228,6 @@ class ParkingSpotController {
 		return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_QUERY", message);
 	}
 
-	// Uppercasing turns some other letters into ASCII ones, so a value holding any
-	// is left for the format to refuse. So is a blank one, on which NaturalKey
-	// throws.
-	private static String normalizedCode(String value) {
-		String stripped = value.strip();
-		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
-	}
-
-	// The exception makes the body unreadable, so the request is refused as a
-	// whole.
-	private static String text(JsonNode value) {
-		if (value == null || value.isNull()) {
-			return null;
-		}
-		if (!value.isString()) {
-			throw new IllegalArgumentException("The value must be a string.");
-		}
-		return value.stringValue().strip();
-	}
-
-	// Null only when the property was not sent.
-	private static Optional<String> nullableText(JsonNode value) {
-		return value == null ? null : Optional.ofNullable(text(value));
-	}
-
-	private static String code(JsonNode value) {
-		String sent = text(value);
-		return sent == null ? null : normalizedCode(sent);
-	}
-
 	/** A new spot, trimmed, with its codes uppercased. */
 	record CreateSpotRequest(@NotNull @Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String code,
 			@NotNull @Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String areaCode,
@@ -281,8 +238,8 @@ class ParkingSpotController {
 		static CreateSpotRequest fromJson(@JsonProperty("code") JsonNode code,
 				@JsonProperty("areaCode") JsonNode areaCode, @JsonProperty("name") JsonNode name,
 				@JsonProperty("notes") JsonNode notes) {
-			return new CreateSpotRequest(ParkingSpotController.code(code), ParkingSpotController.code(areaCode),
-					text(name), nullableText(notes));
+			return new CreateSpotRequest(RequestText.code(code), RequestText.code(areaCode), text(name),
+					nullableText(notes));
 		}
 	}
 

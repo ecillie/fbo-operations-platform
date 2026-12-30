@@ -1,5 +1,8 @@
 package com.ecillie.fbomanager.administration.internal;
 
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.text;
+
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
@@ -32,22 +35,5 @@ record CustomerRequest(
 		Optional<String> address = nullableText(email);
 		return new CustomerRequest(text(name), nullableText(phone),
 				address == null ? null : address.map(value -> value.toLowerCase(Locale.ROOT)), nullableText(notes));
-	}
-
-	// The exception makes the body unreadable, so the request is refused as a
-	// whole.
-	private static String text(JsonNode value) {
-		if (value == null || value.isNull()) {
-			return null;
-		}
-		if (!value.isString()) {
-			throw new IllegalArgumentException("The value must be a string.");
-		}
-		return value.stringValue().strip();
-	}
-
-	// Null only when the property was not sent.
-	private static Optional<String> nullableText(JsonNode value) {
-		return value == null ? null : Optional.ofNullable(text(value));
 	}
 }

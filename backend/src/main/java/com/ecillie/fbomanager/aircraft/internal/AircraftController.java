@@ -3,9 +3,10 @@ package com.ecillie.fbomanager.aircraft.internal;
 import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.CODE_FORMAT;
 import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.activeFilter;
 import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.invalid;
-import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.normalizedCode;
-import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.nullableText;
-import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.text;
+import static com.ecillie.fbomanager.web.RequestText.code;
+import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
+import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
 import com.ecillie.fbomanager.aircraft.AircraftModels.Aircraft;
@@ -232,11 +233,6 @@ class AircraftController {
 			throw invalid(filter + " may be supplied only once.");
 		}
 		return values.getFirst();
-	}
-
-	private static String code(JsonNode value) {
-		String sent = text(value);
-		return sent == null ? null : normalizedCode(sent);
 	}
 
 	/** A new aircraft, trimmed, with its tail number and codes uppercased. */

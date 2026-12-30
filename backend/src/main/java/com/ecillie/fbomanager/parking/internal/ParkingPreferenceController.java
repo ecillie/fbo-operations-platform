@@ -1,12 +1,13 @@
 package com.ecillie.fbomanager.parking.internal;
 
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
+import static com.ecillie.fbomanager.parking.internal.ParkingResponses.pathCode;
+
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingAreaPreference;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpotPreference;
 import com.ecillie.fbomanager.parking.ParkingPreferenceService;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiException;
-import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -18,7 +19,6 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -60,7 +60,7 @@ class ParkingPreferenceController {
 	ApiResponse<List<AreaPreferenceResponse>> areaPreferences(@PathVariable String areaCode, ActorContext actor,
 			HttpServletResponse response) {
 		return envelope(this.preferences.areaPreferences(areaCode(areaCode), actor).stream()
-				.map(AreaPreferenceResponse::of).toList(), response);
+				.map(AreaPreferenceResponse::of).toList(), this.clock, response);
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -70,7 +70,8 @@ class ParkingPreferenceController {
 			HttpServletResponse response) {
 		ParkingAreaPreference preference = new ParkingAreaPreference(areaCode(areaCode), categoryCode(categoryCode),
 				request.rank().shortValueExact(), null);
-		return envelope(AreaPreferenceResponse.of(this.preferences.saveAreaPreference(preference, actor)), response);
+		return envelope(AreaPreferenceResponse.of(this.preferences.saveAreaPreference(preference, actor)), this.clock,
+				response);
 	}
 
 	@DeleteMapping(AREA_PREFERENCES + "/{categoryCode}")
@@ -84,7 +85,7 @@ class ParkingPreferenceController {
 	ApiResponse<List<SpotPreferenceResponse>> spotPreferences(@PathVariable String spotCode, ActorContext actor,
 			HttpServletResponse response) {
 		return envelope(this.preferences.spotPreferences(spotCode(spotCode), actor).stream()
-				.map(SpotPreferenceResponse::of).toList(), response);
+				.map(SpotPreferenceResponse::of).toList(), this.clock, response);
 	}
 
 	@PutMapping(path = SPOT_PREFERENCES + "/{categoryCode}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -93,7 +94,8 @@ class ParkingPreferenceController {
 			HttpServletResponse response) {
 		ParkingSpotPreference preference = new ParkingSpotPreference(spotCode(spotCode), categoryCode(categoryCode),
 				request.rank().shortValueExact(), null);
-		return envelope(SpotPreferenceResponse.of(this.preferences.saveSpotPreference(preference, actor)), response);
+		return envelope(SpotPreferenceResponse.of(this.preferences.saveSpotPreference(preference, actor)), this.clock,
+				response);
 	}
 
 	@DeleteMapping(SPOT_PREFERENCES + "/{categoryCode}")
@@ -101,12 +103,6 @@ class ParkingPreferenceController {
 	void removeSpotPreference(@PathVariable String spotCode, @PathVariable String categoryCode, ActorContext actor) {
 		this.preferences.removeSpotPreference(removalCode(spotCode, PARKING_CODE_FORMAT),
 				removalCode(categoryCode, CATEGORY_CODE_FORMAT), actor);
-	}
-
-	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		// The correlation filter has already put the request ID on the response.
-		return new ApiResponse<>(data, new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS)));
 	}
 
 	private static String areaCode(String path) {
@@ -125,16 +121,6 @@ class ParkingPreferenceController {
 	// A code of another form names no preference.
 	private static String removalCode(String path, String format) {
 		return pathCode(path, format, "PARKING_PREFERENCE_NOT_FOUND", "The parking preference was not found.");
-	}
-
-	// Nothing stored has a code of another form, and the service fails on a blank
-	// one.
-	private static String pathCode(String path, String format, String error, String message) {
-		String code = ParkingAreaController.normalizedCode(path);
-		if (!code.matches(format)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, error, message);
-		}
-		return code;
 	}
 
 	/** The rank of one category, where a lower number is stronger. */
