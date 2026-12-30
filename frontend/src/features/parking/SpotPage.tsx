@@ -17,6 +17,7 @@ import {
   UnavailableState,
   UnknownOutcomeState,
 } from '../../shared';
+import { areaPath } from './areaPath';
 import { saveOutcome, useCheckedSave } from './checkedSave';
 import {
   returnParkingSpotToServiceMutation,
@@ -27,7 +28,6 @@ import { PreferenceEditor } from './PreferenceEditor';
 import { parkingAreaTreeQuery, parkingKeys, parkingSpotQuery } from './queries';
 import { SpotForm } from './SpotForm';
 
-type ParkingArea = Schemas['ParkingArea'];
 type ParkingSpot = Schemas['ParkingSpot'];
 
 type SpotPageProps = {
@@ -39,12 +39,14 @@ type SpotPageProps = {
   renderOccupant?: (spot: ParkingSpot) => ReactNode;
 };
 
-/** The full path of every area of the tree, by code. */
-function areaPaths(areas: ParkingArea[], above = ''): [string, string][] {
-  return areas.flatMap(({ code, name, children }) => [
-    [code, above + name],
-    ...areaPaths(children, `${above}${name} / `),
-  ]);
+/** A refusal for an aircraft on the spot shows that the page's record is old, so it is read again. */
+function useReadAgainWhenOccupied(failure: ApiFailure | null) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (failure?.code === 'PARKING_SPOT_OCCUPIED') {
+      void queryClient.invalidateQueries({ queryKey: parkingKeys.spots() });
+    }
+  }, [failure, queryClient]);
 }
 
 function serviceStatusOf({ operationalStatus, occupied, available }: ParkingSpot) {
@@ -68,6 +70,7 @@ function ServiceChange({ client, spot }: { client: ApiClient; spot: ParkingSpot 
   const pending = takeOut.isPending || giveBack.isPending;
   const succeeded = takeOut.isSuccess || giveBack.isSuccess;
   const inService = spot.operationalStatus === 'AVAILABLE';
+  useReadAgainWhenOccupied(failure);
 
   // The button is disabled while pending, which drops focus.
   const button = useRef<HTMLButtonElement>(null);
@@ -124,8 +127,7 @@ function Spot({ client, code, canEdit, renderOccupant }: SpotPageProps) {
   const spotQuery = parkingSpotQuery(client, code);
   const { data: spot, error, isFetching, isPending, refetch } = useQuery(spotQuery);
   const tree = useQuery(parkingAreaTreeQuery(client));
-  const paths = new Map(areaPaths(tree.data ?? []));
-  const areaName = (area: string | null) => paths.get(area!) ?? area!;
+  const areaName = (area: string | null) => areaPath(tree.data ?? [], area!);
 
   const save = useCheckedSave({
     // A cached record being read again is not yet what the form should open with.
@@ -152,6 +154,7 @@ function Spot({ client, code, canEdit, renderOccupant }: SpotPageProps) {
     ],
   });
   const { opened, conflict, saved, failure, readFailure } = save;
+  useReadAgainWhenOccupied(failure);
 
   // Save is disabled while pending, which drops focus. The form's error summary takes it for the
   // refusals it shows; the message here takes it for the others.

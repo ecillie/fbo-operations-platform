@@ -18,6 +18,7 @@ import {
   UnknownOutcomeState,
 } from '../../shared';
 import { AreaForm } from './AreaForm';
+import { areaPath } from './areaPath';
 import { saveOutcome, useCheckedSave } from './checkedSave';
 import {
   activateParkingAreaMutation,
@@ -35,21 +36,6 @@ type AreaPageProps = {
   code: string;
   canEdit: boolean;
 };
-
-/** The full path of an area, or its code when the tree does not hold it. */
-function areaPath(areas: ParkingArea[], code: string): string {
-  const find = (level: ParkingArea[], above: string): string | undefined => {
-    for (const area of level) {
-      const path = above + area.name;
-      const found = area.code === code ? path : find(area.children, `${path} / `);
-      if (found) {
-        return found;
-      }
-    }
-    return undefined;
-  };
-  return find(areas, '') ?? code;
-}
 
 function statusOf({ active, open }: ParkingArea) {
   if (!active) {

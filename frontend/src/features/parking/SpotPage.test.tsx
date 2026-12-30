@@ -236,19 +236,22 @@ describe('SpotPage', () => {
   });
 
   it('says that an aircraft stands on the spot when a move is refused', async () => {
-    serve();
-    serveSave(() =>
-      HttpResponse.json(refusal(409, 'PARKING_SPOT_OCCUPIED', { parkingSpotCode: 'A1' }), {
+    const state = serve();
+    serveSave(() => {
+      state.spot = { ...state.spot, occupied: true, available: false };
+      return HttpResponse.json(refusal(409, 'PARKING_SPOT_OCCUPIED', { parkingSpotCode: 'A1' }), {
         status: 409,
-      }),
-    );
+      });
+    });
     const { user } = await edit();
 
     await user.click(saveButton());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByText('Occupied')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'An aircraft stands on spot A1, so it cannot move to a closed area. Nothing was changed.',
     );
+    expect(nameField()).toHaveValue('North stand');
     expect(screen.queryByText('No.')).not.toBeInTheDocument();
   });
 
@@ -286,21 +289,23 @@ describe('SpotPage', () => {
     expect(screen.getByRole('button', { name: 'Take out of service' })).toHaveFocus();
   });
 
-  it('shows the refusal for an occupied spot, which stays in service', async () => {
-    serve({ occupied: true, available: false });
+  it('shows the refusal and reads the spot again, which stays in service', async () => {
+    const state = serve();
     server.use(
-      contractHandler(
-        TAKE_OUT,
-        'post',
-        409,
-        refusal(409, 'PARKING_SPOT_OCCUPIED', { parkingSpotCode: 'A1' }),
-      ),
+      offContractHandler(TAKE_OUT, 'post', () => {
+        state.spot = { ...state.spot, occupied: true, available: false };
+        return HttpResponse.json(refusal(409, 'PARKING_SPOT_OCCUPIED', { parkingSpotCode: 'A1' }), {
+          status: 409,
+        });
+      }),
     );
     const { user } = show();
+    expect(await screen.findByText('Not occupied')).toBeInTheDocument();
 
-    await user.click(await screen.findByRole('button', { name: 'Take out of service' }));
+    await user.click(screen.getByRole('button', { name: 'Take out of service' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByText('Occupied')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'An aircraft stands on spot A1, so it was not taken out of service. Nothing was changed.',
     );
     expect(screen.getByText('In service')).toBeInTheDocument();
