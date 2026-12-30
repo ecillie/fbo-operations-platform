@@ -53,6 +53,7 @@ class CustomerController {
 			@BoundedPage(allowedFilters = {"active", "q"}, allowedSorts = {"name", "customerId", "createdAt",
 					"updatedAt"}, defaultSort = "name,asc", tieBreaker = "customerId") ApiPageRequest page,
 			ActorContext actor, HttpServletResponse response) {
+		this.administration.requireAdministrationRead(actor);
 		CustomerFilter filter = new CustomerFilter(activeFilter(page), nameFilter(page));
 		RepositoryPage<Customer> found = this.administration.customers(filter, repositoryPage(page, "customerId"),
 				actor);
@@ -72,6 +73,7 @@ class CustomerController {
 	@GetMapping("/{customerId}")
 	ApiResponse<CustomerResponse> customer(@PathVariable String customerId, ActorContext actor,
 			HttpServletResponse response) {
+		this.administration.requireAdministrationRead(actor);
 		return ApiResponse.of(CustomerResponse.of(this.administration.customer(id(customerId), actor)), this.clock,
 				response);
 	}
