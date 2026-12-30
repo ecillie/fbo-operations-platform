@@ -132,6 +132,19 @@ describe('AreaPage', () => {
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
 
+  it.each([
+    ['None for missing notes', null, 'None'],
+    ['None for empty notes', '', 'None'],
+    ['None for notes of only whitespace', ' \n ', 'None'],
+    ['notes with text as they were written', ' By the fence\nGate 2 ', ' By the fence\nGate 2 '],
+  ])('shows %s', async (_, notes, shown) => {
+    serve({ notes });
+    show({ canEdit: false });
+
+    const term = await screen.findByText('Notes', { selector: 'dt' });
+    expect(term.nextElementSibling?.textContent).toBe(shown);
+  });
+
   it('shows a not-found message with a link back to Parking for an unknown code', async () => {
     server.use(contractHandler(AREA, 'get', 404, refusal(404, 'PARKING_AREA_NOT_FOUND')));
     server.use(contractHandler('/api/v1/parking-areas', 'get', 200, areaTreeResponse));

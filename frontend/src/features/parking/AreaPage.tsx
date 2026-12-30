@@ -235,7 +235,7 @@ function Area({ client, code, canEdit }: AreaPageProps) {
   const data = [
     ['Code', area.code],
     ['Parent area', parentName(area.parentAreaCode)],
-    ['Notes', area.notes ?? 'None'],
+    ['Notes', area.notes?.trim() ? area.notes : 'None'],
     ['Status', statusOf(area)],
   ];
 

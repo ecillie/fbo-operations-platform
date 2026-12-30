@@ -141,6 +141,19 @@ describe('SpotPage', () => {
     await expect(findAxeViolations(container)).resolves.toEqual([]);
   });
 
+  it.each([
+    ['None for missing notes', null, 'None'],
+    ['None for empty notes', '', 'None'],
+    ['None for notes of only whitespace', ' \n ', 'None'],
+    ['notes with text as they were written', ' By the fence\nGate 2 ', ' By the fence\nGate 2 '],
+  ])('shows %s', async (_, notes, shown) => {
+    serve({ notes });
+    show({ canEdit: false });
+
+    const term = await screen.findByText('Notes', { selector: 'dt' });
+    expect(term.nextElementSibling?.textContent).toBe(shown);
+  });
+
   it('says that a free spot in service is unavailable because of a closed area', async () => {
     serve({ available: false });
     show();

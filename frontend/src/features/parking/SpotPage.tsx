@@ -262,7 +262,7 @@ function Spot({ client, code, canEdit, renderOccupant }: SpotPageProps) {
   const data: [string, ReactNode][] = [
     ['Code', spot.code],
     ['Area', areaName(spot.areaCode)],
-    ['Notes', spot.notes ?? 'None'],
+    ['Notes', spot.notes?.trim() ? spot.notes : 'None'],
     ['Service status', serviceStatusOf(spot)],
     ['Occupancy', spot.occupied ? 'Occupied' : 'Not occupied'],
     ['Aircraft', spot.occupied ? (renderOccupant?.(spot) ?? 'Aircraft not known') : 'None'],
