@@ -5,7 +5,7 @@ import {
   QueryObserver,
 } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type ApiClient, createApiClient, createQueryClient } from '../../api';
 import { contractResponse } from '../../shared/testing/contract';
@@ -412,6 +412,7 @@ describe('a lost answer to a create sent with a lowercase code', () => {
       );
       const { client, cache } = setUp();
       const stopWatching = watch(client, cache);
+      onTestFinished(stopWatching);
 
       await expect(create(client, cache)).rejects.toMatchObject({ kind: 'unknown-outcome' });
 
@@ -420,7 +421,6 @@ describe('a lost answer to a create sent with a lowercase code', () => {
       expect(
         receivedRequests().map(({ method, url }) => `${method} ${new URL(url).pathname}`),
       ).toEqual([`POST ${path}`, `GET ${recordUrl}`]);
-      stopWatching();
     },
   );
 });

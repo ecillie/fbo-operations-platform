@@ -32,8 +32,7 @@ function parkingMutation<Answer, Variables>(
   });
 }
 
-// `areas()` and `spots()` cover the lists and every record. A new record belongs in the lists too,
-// and its own key has the uppercase code the server stores, which may not be the code that was sent.
+// `areas()` and `spots()` cover the lists and every record.
 
 // An area change can alter whether areas and spots below it are open, and the ranks they inherit.
 const areaReads = () => [parkingKeys.areas(), parkingKeys.spots()];
@@ -79,6 +78,11 @@ function dropPreference(queryClient: QueryClient, queryKey: QueryKey, categoryCo
   );
 }
 
+/**
+ * A lost answer has every area and spot read again, not only the code that was sent. A new record
+ * belongs in the lists too, and its own key has the uppercase code the server stores, which may not
+ * be the code that was sent.
+ */
 export function createParkingAreaMutation(client: ApiClient, queryClient: QueryClient) {
   return parkingMutation(queryClient, {
     mutationFn: async (body: Schemas['ParkingAreaCreateRequest']) => {
@@ -143,6 +147,7 @@ export function activateParkingAreaMutation(client: ApiClient, queryClient: Quer
   });
 }
 
+/** A lost answer has every spot read again, for the reasons at `createParkingAreaMutation`. */
 export function createParkingSpotMutation(client: ApiClient, queryClient: QueryClient) {
   return parkingMutation(queryClient, {
     mutationFn: async (body: Schemas['ParkingSpotCreateRequest']) => {
