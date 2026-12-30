@@ -1,6 +1,6 @@
 import { mutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
-import { type ApiClient, ApiFailure, type Schemas, unwrapEnvelope } from '../../api';
+import { type ApiClient, ApiFailure, readAgain, type Schemas, unwrapEnvelope } from '../../api';
 import { parkingKeys } from './queries';
 
 /**
@@ -19,28 +19,21 @@ function parkingMutation<Answer, Variables>(
     apply: (answer: Answer, variables: Variables) => void;
   },
 ) {
-  async function readAgain(queryKeys: readonly QueryKey[], update?: () => void) {
-    // A read still in flight would otherwise be kept, and could predate the change.
-    await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-    update?.();
-    // Not awaited: the answer is in, however long these reads take.
-    for (const queryKey of queryKeys) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-  }
-
   return mutationOptions({
     mutationFn,
     onSuccess: (answer: Answer, variables: Variables) =>
-      readAgain(affected(variables), () => apply(answer, variables)),
+      readAgain(queryClient, affected(variables), () => apply(answer, variables)),
     onError: async (error, variables) => {
       // A definite refusal changed nothing, so the cache still holds what the server has.
       if (error instanceof ApiFailure && error.kind === 'unknown-outcome') {
-        await readAgain(affected(variables));
+        await readAgain(queryClient, affected(variables));
       }
     },
   });
 }
+
+// `areas()` and `spots()` cover the lists and every record. A new record belongs in the lists too,
+// and its own key has the uppercase code the server stores, which may not be the code that was sent.
 
 // An area change can alter whether areas and spots below it are open, and the ranks they inherit.
 const areaReads = () => [parkingKeys.areas(), parkingKeys.spots()];

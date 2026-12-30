@@ -1,4 +1,9 @@
-import type { MutationOptions, QueryClient, QueryKey } from '@tanstack/react-query';
+import {
+  type MutationOptions,
+  type QueryClient,
+  type QueryKey,
+  QueryObserver,
+} from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +15,13 @@ import {
   spotPreferencesResponse,
   spotResponse,
 } from '../../shared/testing/parking';
-import { offContractHandler, receivedRequests, server } from '../../shared/testing/server';
+import {
+  contractHandler,
+  networkFailureHandler,
+  offContractHandler,
+  receivedRequests,
+  server,
+} from '../../shared/testing/server';
 import {
   activateParkingAreaMutation,
   createParkingAreaMutation,
@@ -25,7 +36,7 @@ import {
   updateParkingAreaMutation,
   updateParkingSpotMutation,
 } from './mutations';
-import { parkingKeys } from './queries';
+import { parkingAreaQuery, parkingKeys, parkingSpotQuery } from './queries';
 
 const csrfToken = 'a'.repeat(64);
 const { meta } = areaResponse;
@@ -364,6 +375,54 @@ describe.each(changes)('$name', (change) => {
     expect(new Set(invalidated())).toEqual(new Set(change.reads));
     expect(requests()).toHaveLength(1);
   });
+});
+
+describe('a lost answer to a create sent with a lowercase code', () => {
+  it.each([
+    {
+      record: 'area',
+      path: '/api/v1/parking-areas',
+      recordPath: '/api/v1/parking-areas/{areaCode}',
+      recordUrl: '/api/v1/parking-areas/APRON-1',
+      stored: areaResponse,
+      queryKey: areaKeys.area,
+      watch: (client: ApiClient, cache: QueryClient) =>
+        new QueryObserver(cache, parkingAreaQuery(client, 'APRON-1')).subscribe(() => {}),
+      create: (client: ApiClient, cache: QueryClient) =>
+        run(cache, createParkingAreaMutation(client, cache), { code: 'apron-1', ...areaBody }),
+    },
+    {
+      record: 'spot',
+      path: '/api/v1/parking-spots',
+      recordPath: '/api/v1/parking-spots/{spotCode}',
+      recordUrl: '/api/v1/parking-spots/A1',
+      stored: spotResponse,
+      queryKey: spotKeys.spot,
+      watch: (client: ApiClient, cache: QueryClient) =>
+        new QueryObserver(cache, parkingSpotQuery(client, 'A1')).subscribe(() => {}),
+      create: (client: ApiClient, cache: QueryClient) =>
+        run(cache, createParkingSpotMutation(client, cache), { code: 'a1', ...spotBody }),
+    },
+  ])(
+    'requests the $record on screen under its uppercase code again',
+    async ({ path, recordPath, recordUrl, stored, queryKey, watch, create }) => {
+      server.use(
+        networkFailureHandler(path, 'post'),
+        contractHandler(recordPath, 'get', 200, stored),
+      );
+      const { client, cache } = setUp();
+      const stopWatching = watch(client, cache);
+
+      await expect(create(client, cache)).rejects.toMatchObject({ kind: 'unknown-outcome' });
+
+      await vi.waitFor(() => expect(cache.getQueryData(queryKey)).toEqual(stored.data));
+      // The record was still fresh, so nothing but the lost answer had it requested.
+      expect(
+        receivedRequests().map(({ method, url }) => `${method} ${new URL(url).pathname}`),
+      ).toEqual([`POST ${path}`, `GET ${recordUrl}`]);
+      stopWatching();
+    },
+  );
 });
 
 describe('parking changes', () => {
