@@ -1,7 +1,8 @@
-import Typography from '@mui/material/Typography';
+import { useCallback } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 
 import type { ApiClient } from '../api';
+import { parkingKeys, SpotPicker } from '../features/parking';
 import {
   ActiveVisitsPage,
   NewVisitPage,
@@ -16,16 +17,22 @@ import { RequireCapability } from './shell/RequireCapability';
 
 type VisitRouteProps = { client: ApiClient; timeZone: string; canEdit: boolean };
 
-// Stands in until the real spot picker is joined here.
-const renderSpotPicker = ({ id }: PlacementPickerProps) => (
-  <Typography id={id} color="textSecondary">
-    Spots cannot be chosen yet.
-  </Typography>
-);
+// A change to a visit can change which spots are occupied.
+const ALSO_REFETCH = [parkingKeys.all];
 
 function VisitRoute(props: VisitRouteProps) {
+  const { client } = props;
+  const renderSpotPicker = useCallback(
+    (picker: PlacementPickerProps) => <SpotPicker {...picker} client={client} />,
+    [client],
+  );
   return (
-    <VisitPage {...props} visitId={useParams().visitId!} renderSpotPicker={renderSpotPicker} />
+    <VisitPage
+      {...props}
+      visitId={useParams().visitId!}
+      renderSpotPicker={renderSpotPicker}
+      alsoRefetch={ALSO_REFETCH}
+    />
   );
 }
 
