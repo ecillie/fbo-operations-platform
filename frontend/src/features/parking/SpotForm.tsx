@@ -1,5 +1,5 @@
 import type { ApiFailure, Schemas } from '../../api';
-import { ParkingRecordForm } from './AreaForm';
+import { ParkingRecordForm } from './ParkingRecordForm';
 
 export type SpotFormProps = {
   areas: Schemas['ParkingArea'][];

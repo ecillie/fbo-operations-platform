@@ -104,6 +104,52 @@ describe.each([
   });
 });
 
+describe.each([
+  ['AreaForm', existingArea],
+  ['SpotForm', existingSpot],
+])('%s characters', (_, existing) => {
+  it.each([
+    ['the first half of a pair', '\ud83d'],
+    ['the second half of a pair', '\ude00'],
+    ['NUL', '\0'],
+  ])('refuses %s in the name and the notes and sends nothing', async (_, character) => {
+    const { user, onSubmit } = existing();
+
+    for (const input of [recordName(), notes()]) {
+      await user.click(input);
+      await user.paste(`a${character}b`);
+    }
+    await user.click(save());
+
+    expect(listed()).toEqual([
+      'The name holds a character that cannot be saved.',
+      'The notes hold a character that cannot be saved.',
+    ]);
+    expect(recordName()).toHaveAccessibleDescription(
+      'The name holds a character that cannot be saved.',
+    );
+    expect(notes()).toHaveAccessibleDescription('The notes hold a character that cannot be saved.');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('counts a whole pair as one character of the name', async () => {
+    const { user, onSubmit } = existing();
+    const longest = '\u{1f600}'.repeat(120);
+
+    await user.clear(recordName());
+    await user.paste(`${longest}a`);
+    await user.click(save());
+
+    expect(listed()).toEqual(['The name must be 1 to 120 characters.']);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.type(recordName(), '{Backspace}');
+    await user.click(save());
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: longest }));
+  });
+});
+
 describe('AreaForm', () => {
   it('sends a new area with trimmed values, no parent and no notes as null', async () => {
     const { user, onSubmit } = newArea();
