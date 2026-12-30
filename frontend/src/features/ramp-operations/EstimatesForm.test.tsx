@@ -30,7 +30,7 @@ const refusal = (status: number, code: string) => () =>
   );
 
 /** Serves one visit that a test can change, and records each save. */
-function serve(save?: () => Response) {
+function serve(save?: () => Response | undefined) {
   const state: { visit: Visit; reads: number; bodies: unknown[] } = {
     visit: onRampVisit,
     reads: 0,
@@ -90,7 +90,7 @@ const type = (input: HTMLElement, value: string) => fireEvent.change(input, { ta
 const sent = () => receivedRequests().filter(({ method }) => method !== 'GET');
 
 /** Opens the form and types a note. */
-async function edit(save?: () => Response) {
+async function edit(save?: () => Response | undefined) {
   const state = serve(save);
   const view = show();
   await view.user.type(notes(), 'Needs a tug');
@@ -243,6 +243,58 @@ describe('EstimatesForm', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     expect(notes()).toHaveValue('Needs a tug');
     expect(sent()).toHaveLength(1);
+  });
+
+  it('saves again without asking when the save with the lost answer took effect', async () => {
+    const answers = [() => HttpResponse.error(), refusal(409, 'CONCURRENT_MODIFICATION')];
+    const { user, state } = await edit(() => answers.shift()?.());
+    await user.click(button('Save'));
+    await screen.findByText(/may or may not have happened/);
+    state.visit = { ...state.visit, ...typed };
+
+    await user.type(notes(), ' at 9');
+    await user.click(button('Save'));
+
+    await screen.findByText('Nothing was saved. You can send the form again.');
+    const again = { ...typed, notes: 'Needs a tug at 9' };
+    expect(state.bodies).toEqual([typed, again]);
+
+    // The form now compares with the visit as the lost save left it.
+    await user.click(button('Save'));
+
+    expect(await screen.findByText(MESSAGES.saved)).toBeInTheDocument();
+    expect(state.bodies).toEqual([typed, again, again]);
+  });
+
+  it('asks after a lost answer when the visit holds something other than what was sent', async () => {
+    const { user, state } = await edit(() => HttpResponse.error());
+    await user.click(button('Save'));
+    await screen.findByText(/may or may not have happened/);
+    state.visit = { ...state.visit, ...typed, estimatedDepartureAt: '2026-08-10T18:00:00Z' };
+
+    await user.click(button('Save'));
+
+    const row = await screen.findByRole('row', { name: /^Estimated departure/ });
+    expect(within(row).getByText(/14:00 EDT/)).toBeInTheDocument();
+    expect(state.bodies).toEqual([typed]);
+  });
+
+  it('forgets the save with the lost answer on Take the new version', async () => {
+    const { user, state } = await edit(() => HttpResponse.error());
+    await user.click(button('Save'));
+    await screen.findByText(/may or may not have happened/);
+    state.visit = { ...state.visit, notes: 'Fuel first' };
+    await user.click(button('Save'));
+    await user.click(await screen.findByRole('button', { name: 'Take the new version' }));
+    expect(notes()).toHaveValue('Fuel first');
+
+    // Someone else sets exactly the values that the lost save sent.
+    state.visit = { ...state.visit, ...typed };
+    await user.click(button('Save'));
+
+    const row = await screen.findByRole('row', { name: /^Notes/ });
+    expect(within(row).getByText('Needs a tug')).toBeInTheDocument();
+    expect(state.bodies).toEqual([typed]);
   });
 
   it('keeps the values after a clash with another change, to be sent again', async () => {

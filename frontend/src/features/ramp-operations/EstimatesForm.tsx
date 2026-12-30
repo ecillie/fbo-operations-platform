@@ -107,7 +107,8 @@ export type EstimatesFormProps = {
 
 /**
  * Changes the estimated times and the notes of a visit. Save reads the visit again first, and when
- * a field of the form changed since the form opened, nothing is sent until the person has chosen.
+ * a field of the form changed since the form opened, nothing is sent until the person has chosen. A
+ * change that the person's own save made, although its answer was lost, is not asked about.
  */
 export function EstimatesForm({
   client,
@@ -125,6 +126,8 @@ export function EstimatesForm({
   const [checking, setChecking] = useState(false);
   const [readFailure, setReadFailure] = useState<ApiFailure>();
   const [current, setCurrent] = useState<Visit>();
+  // What the last save sent, when its answer was lost and it may have taken effect.
+  const [unanswered, setUnanswered] = useState<Body>();
   // The errors and the attempt change together, which ErrorSummary requires.
   const [summary, setSummary] = useState<{ errors: Entry[]; attempt: number }>({
     errors: [],
@@ -194,6 +197,7 @@ export function EstimatesForm({
 
   function send(body: Body) {
     setCurrent(undefined);
+    setUnanswered(undefined);
     save.mutate(
       { visitId: visit.visitId, body },
       {
@@ -203,6 +207,7 @@ export function EstimatesForm({
           if (refused.code === 'VISIT_STATE_CONFLICT') {
             close('ended');
           } else if (refused.kind === 'unknown-outcome') {
+            setUnanswered(body);
             // Read here too, for when nothing else on the page is reading the visit.
             void queryClient.prefetchQuery({ ...detail, staleTime: 0 });
           } else if (refused.code !== 'CONCURRENT_MODIFICATION') {
@@ -243,12 +248,18 @@ export function EstimatesForm({
     if (!mounted.current) {
       return;
     }
+    const holds = (known: Pick<Visit, Field>) =>
+      FIELDS.every((field) => known[field] === now[field]);
     if (hasEnded(now)) {
       close('ended');
-    } else if (FIELDS.some((field) => opened.visit[field] !== now[field])) {
-      setCurrent(now);
-    } else {
+    } else if (holds(opened.visit)) {
       send(body);
+    } else if (unanswered && holds(unanswered)) {
+      // The save whose answer was lost took effect, so this change is the person's own.
+      setOpened(({ version }) => ({ visit: now, version }));
+      send(body);
+    } else {
+      setCurrent(now);
     }
   }
 
@@ -265,6 +276,8 @@ export function EstimatesForm({
     setOpened(({ version }) => ({ visit: seen, version: version + 1 }));
     setValues(valuesOf(seen));
     setCurrent(undefined);
+    // From here on, a change back to what the lost save sent is someone else's.
+    setUnanswered(undefined);
     setSummary(({ attempt }) => ({ errors: [], attempt }));
   }
 
