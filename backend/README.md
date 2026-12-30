@@ -250,6 +250,42 @@ curl -i http://localhost:8080/api/v1/aircraft/N172SP \
 
 The other routes and their results are in [section 5.6 of the API contract](../docs/api-contract.md#56-customers-aircraft-and-reference-catalogs).
 
+### Add a parking spot
+
+A spot belongs to an area. The writes below need a worker with the `PARKING_WRITE` capability, such as the administrator above, and the same [headers](#save-the-airport-settings) as the airport settings.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/parking-areas \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{"code": "APRON-1", "parentAreaCode": null, "name": "Main apron", "notes": null}'
+
+curl -i -X POST http://localhost:8080/api/v1/parking-spots \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{"code": "RAMP_A_12", "areaCode": "APRON-1", "name": "A12", "notes": null}'
+
+curl -i -X PUT http://localhost:8080/api/v1/parking-spots/RAMP_A_12/preferences/PISTON \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Content-Type: application/json' \
+  --data '{"rank": 1}'
+```
+
+Each `POST` answers `201` with a `Location` header, and sending one again answers `409`. List the available spots preferred for piston aircraft:
+
+```bash
+curl -i 'http://localhost:8080/api/v1/parking-spots?preferredForCategory=PISTON&available=true' \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>'
+```
+
+The other routes and their results are in [section 5.7 of the API contract](../docs/api-contract.md#57-parking).
+
 ### Upgrading an existing local volume
 
 A local volume created before the `fbo_runtime` role existed has to be reset, which **permanently deletes the local database**. The init script that creates the role runs only on an empty data directory, and the already applied `V3` migration does not grant anything to a new role.
@@ -473,7 +509,8 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `audit` | `persistence`, `shared` |
 | `administration` | `audit`, `persistence`, `shared`, `web` |
 | `aircraft` | `administration`, `audit`, `persistence`, `shared`, `web` |
-| `fleet`, `parking` | `persistence`, `shared` |
+| `fleet` | `persistence`, `shared` |
+| `parking` | `audit`, `persistence`, `shared`, `web` |
 | `workforce` | `audit`, `persistence`, `shared` |
 | `identity` | `audit`, `persistence`, `shared`, `web`, `workforce` |
 | `fuel` | `aircraft`, `fleet`, `persistence`, `services`, `shared`, `web`, `workforce` |
@@ -483,6 +520,8 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
 
 `aircraft` checks fuel types through its own `FuelTypeLookup` interface, which `fuel` implements. A direct call to `fuel` would form a cycle.
+
+`parking` likewise learns which spots are occupied through its own `SpotOccupancyLookup` interface, which `visits` implements, so `parking` never depends on `visits`.
 
 `web` depends on `persistence` only for its error handler: a `PersistenceFailure` or Spring `DataAccessException` that no service converted (a failed read, for example) goes through the same `PostgreSqlPersistenceExceptionMapper` and `DomainFailures` as service writes, so every database failure gets one status and code. A database outage or statement timeout is a retryable `503`; a violated unique index that the API contract names (such as `PARKING_SPOT_OCCUPIED`) keeps its own code.
 
@@ -509,7 +548,9 @@ These rules apply to every module.
 
 **Transactions and locking.** A public application-service method is the unit of work: `@Transactional` with `REQUIRED` propagation, one commit on success, rollback on any exception. Repository write and lock methods use `MANDATORY` propagation and never commit. Core workflows do not use `REQUIRES_NEW`, nested transactions, or self-invocation, and no network call happens while a transaction is open.
 
-Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking spots, then visits, for arrival or reassignment; the worker and shift for shift start; workers, then vehicles, then tasks for task start; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
+Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking areas, then spots, then visits, for parking changes, arrival, and reassignment; the worker and shift for shift start; workers, then vehicles, then tasks for task start; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
+
+An area change locks every area, and one that closes an area then locks the spots beneath it before it reads occupancy. An arrival or reassignment takes no area lock: it reads whether the area is open after it holds the spot, so it sees a closure that held the spot first. A closure locks areas before spots, so an arrival that held its spot and waited for an area would deadlock with it.
 
 **Errors.** Request DTOs use Bean Validation for structure, and services repeat business and authorization checks. Expected failures use the sealed `DomainException` hierarchy in `shared`; each carries a stable code and safe details, never SQL, credentials, or stack traces. The one global handler in `web` maps every failure to the API error envelope. `Optional` is used only for normal lookups; a required missing resource is a not-found error.
 

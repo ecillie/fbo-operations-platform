@@ -134,7 +134,7 @@ The database enforces the allowed values and the field rules in the last column.
 
 ## Invariants
 
-Each rule below is enforced in the database by a constraint, a partial unique index, or a trigger. The backend also checks many of them before writing so it can return a clear error, but the database is the final guard.
+Each rule below is enforced in the database by a constraint, a partial unique index, or a trigger, except the open-area rule under [Visits and parking](#visits-and-parking), which only the backend service enforces. The backend also checks many of the others before writing so it can return a clear error, but for those the database is the final guard.
 
 ### Visits and parking
 

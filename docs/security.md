@@ -228,6 +228,14 @@ The HTTP routes are unchanged: role, worker, and identity administration exist o
 
 Issue #15 delivers the [customer, aircraft, and catalog routes](api-contract.md#56-customers-aircraft-and-reference-catalogs), and audit events for every successful create, update, deactivation, and activation through them.
 
+Issue #16 delivers the [parking routes](api-contract.md#57-parking), and audit events for every successful parking change through them:
+
+- areas: `PARKING_AREA_CREATE`, `PARKING_AREA_UPDATE`, `PARKING_AREA_DEACTIVATE`, and `PARKING_AREA_ACTIVATE`;
+- spots: `PARKING_SPOT_CREATE`, `PARKING_SPOT_UPDATE`, `PARKING_SPOT_TAKE_OUT_OF_SERVICE`, and `PARKING_SPOT_RETURN_TO_SERVICE`; and
+- preferences: `PARKING_AREA_PREFERENCE_SAVE`, `PARKING_AREA_PREFERENCE_REMOVE`, `PARKING_SPOT_PREFERENCE_SAVE`, and `PARKING_SPOT_PREFERENCE_REMOVE`.
+
+Deactivating an area and taking a spot out of service record the reason when one is given. Notes are never stored in an audit event; a change to them is only named.
+
 These are not delivered:
 
 | Deferred | Current behavior |
@@ -238,7 +246,7 @@ These are not delivered:
 | `DISPATCH_OVERRIDE` and its audit events | No capability or override command exists. |
 | `AUDIT_READ`, audit search and export | No capability or interface exists. |
 | Changing capability mappings in the application | Grants change only by migration, which is recorded as `MIGRATION_APPLY`. A role saved by a service has no capabilities. |
-| Audit events for fuel movements, and for other reference configuration, such as parking, service types, vehicles, and fuel tanks | The changes are not recorded in `audit_events`. |
+| Audit events for fuel movements, and for other reference configuration, such as service types, vehicles, and fuel tanks | The changes are not recorded in `audit_events`. |
 | Rate limiting (#86) | No limits are applied. |
 | Provider logout link | Logout ends only the application session. |
 | Administration workflows for roles, workers, identity links, and further administrators | No HTTP route exists, so the second administrator of section 9 cannot yet be added through the application. |
