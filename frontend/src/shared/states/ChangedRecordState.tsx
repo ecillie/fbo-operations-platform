@@ -1,0 +1,59 @@
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+
+import { DataTable, type DataTableColumn } from '../tables/DataTable';
+import { OutcomeAlert } from './OutcomeStates';
+
+export type ChangedField = {
+  label: string;
+  opened: string;
+  current: string;
+  typed: string;
+};
+
+const shown = (value: string) => value || 'Empty';
+
+const columns: DataTableColumn<ChangedField>[] = [
+  { id: 'field', header: 'Field', render: (change) => change.label },
+  { id: 'opened', header: 'When you opened the form', render: (change) => shown(change.opened) },
+  { id: 'current', header: 'Now', render: (change) => shown(change.current) },
+  { id: 'typed', header: 'You typed', render: (change) => shown(change.typed) },
+];
+
+export function ChangedRecordState({
+  changes,
+  onSaveAnyway,
+  onTakeNew,
+  saving,
+}: {
+  changes: ChangedField[];
+  onSaveAnyway: () => void;
+  onTakeNew: () => void;
+  saving: boolean;
+}) {
+  return (
+    <Stack spacing={2}>
+      <OutcomeAlert
+        severity="warning"
+        action={
+          <>
+            <Button color="inherit" disabled={saving} onClick={onSaveAnyway}>
+              Save anyway
+            </Button>
+            <Button color="inherit" disabled={saving} onClick={onTakeNew}>
+              Take the new version
+            </Button>
+          </>
+        }
+      >
+        Someone else changed this record. Nothing has been saved yet.
+      </OutcomeAlert>
+      <DataTable
+        caption="Changed fields"
+        columns={columns}
+        rows={changes}
+        rowKey={(change) => change.label}
+      />
+    </Stack>
+  );
+}

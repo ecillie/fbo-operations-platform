@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { FilledAfterMount } from './States';
 
 // The live region holds only the message, so it is empty on mount and excludes the action.
-function OutcomeAlert({
+export function OutcomeAlert({
   severity,
   action,
   children,
