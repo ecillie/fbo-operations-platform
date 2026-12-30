@@ -321,6 +321,22 @@ class VisitServiceIntegrationTests {
 	}
 
 	@Test
+	void anUpdateWithTheSameTimesFinerThanAMicrosecondWritesNoRecord() {
+		// The last digit is one that PostgreSQL rounds up.
+		Instant arrival = ARRIVAL.plusNanos(123_456_700);
+		Instant departure = DEPARTURE.plusNanos(123_456_700);
+		long visit = this.visits.create(new CreateVisit("N1", arrival, departure, null), this.writer, key()).value()
+				.visitId();
+		String row = row(visit);
+		int recorded = events().size();
+
+		this.visits.update(new UpdateVisit(visit, arrival, departure, null), this.writer);
+
+		assertThat(row(visit)).isEqualTo(row);
+		assertThat(events()).hasSize(recorded);
+	}
+
+	@Test
 	void aDepartedOrCancelledVisitCannotBeUpdated() {
 		long departed = createVisit();
 		this.visits.markInbound(departed, this.writer, key());

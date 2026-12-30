@@ -11,10 +11,16 @@ import com.ecillie.fbomanager.visits.VisitModels.OperationalVisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.VisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.VisitFilter;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 public interface VisitService {
 
+	/** Cuts the estimated times to the microseconds the database stores. */
 	record CreateVisit(String tailNumber, Instant estimatedArrivalAt, Instant estimatedDepartureAt, String notes) {
+		public CreateVisit {
+			estimatedArrivalAt = storedPrecision(estimatedArrivalAt);
+			estimatedDepartureAt = storedPrecision(estimatedDepartureAt);
+		}
 	}
 
 	record VisitTransition(long visitId, Instant occurredAt) {
@@ -41,8 +47,16 @@ public interface VisitService {
 		}
 	}
 
-	/** Each value replaces the stored one, so null notes clear them. */
+	/**
+	 * Each value replaces the stored one, so null notes clear them. The estimated
+	 * times are cut to the microsecond, as the database keeps them, so that an
+	 * unchanged time compares equal to the stored one.
+	 */
 	record UpdateVisit(long visitId, Instant estimatedArrivalAt, Instant estimatedDepartureAt, String notes) {
+		public UpdateVisit {
+			estimatedArrivalAt = storedPrecision(estimatedArrivalAt);
+			estimatedDepartureAt = storedPrecision(estimatedDepartureAt);
+		}
 	}
 
 	IdempotentResult<AircraftVisit> create(CreateVisit command, ActorContext actor, IdempotencyKey key);
@@ -65,4 +79,9 @@ public interface VisitService {
 	OperationalVisitDetail operationalDetail(long visitId, ActorContext actor);
 
 	RepositoryPage<VisitDetail> visits(VisitFilter filter, RepositoryPageRequest page, ActorContext actor);
+
+	// A missing time stays null, for the service to refuse.
+	private static Instant storedPrecision(Instant time) {
+		return time == null ? null : time.truncatedTo(ChronoUnit.MICROS);
+	}
 }
