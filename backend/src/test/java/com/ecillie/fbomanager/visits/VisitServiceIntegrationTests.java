@@ -110,11 +110,11 @@ class VisitServiceIntegrationTests {
 		IdempotencyKey inboundKey = key();
 		this.visits.markInbound(visit, this.writer, inboundKey);
 		this.visits.markInbound(visit, this.writer, inboundKey);
-		ArriveVisit arrive = new ArriveVisit(visit, "A1", ARRIVAL);
+		ArriveVisit arrive = new ArriveVisit(visit, "A1", ARRIVAL, null);
 		IdempotencyKey arriveKey = key();
 		this.visits.arrive(arrive, this.writer, arriveKey);
 		this.visits.arrive(arrive, this.writer, arriveKey);
-		AssignParking assign = new AssignParking(visit, "A2");
+		AssignParking assign = new AssignParking(visit, "A2", null);
 		IdempotencyKey assignKey = key();
 		this.visits.assignParking(assign, this.writer, assignKey);
 		this.visits.assignParking(assign, this.writer, assignKey);
@@ -181,7 +181,7 @@ class VisitServiceIntegrationTests {
 	void aVisitThatArrivedDepartedOrWasCancelledCannotBeCancelled() {
 		long visit = createVisit();
 		this.visits.markInbound(visit, this.writer, key());
-		this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL), this.writer, key());
+		this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL, null), this.writer, key());
 		assertCancelRefused(visit);
 		this.visits.depart(new VisitTransition(visit, DEPARTURE), this.writer, key());
 		assertCancelRefused(visit);
@@ -199,13 +199,13 @@ class VisitServiceIntegrationTests {
 				""").update();
 		long departing = createVisit();
 		this.visits.markInbound(departing, this.writer, key());
-		this.visits.arrive(new ArriveVisit(departing, "A1", ARRIVAL), this.writer, key());
+		this.visits.arrive(new ArriveVisit(departing, "A1", ARRIVAL, null), this.writer, key());
 
 		var departed = this.visits.depart(new VisitTransition(departing, DEPARTURE), this.writer, key()).value();
 		long next = this.visits.create(new CreateVisit("N2", ARRIVAL, DEPARTURE, null), this.writer, key()).value()
 				.visitId();
 		this.visits.markInbound(next, this.writer, key());
-		var arrived = this.visits.arrive(new ArriveVisit(next, "A1", DEPARTURE), this.writer, key()).value();
+		var arrived = this.visits.arrive(new ArriveVisit(next, "A1", DEPARTURE, null), this.writer, key()).value();
 
 		assertThat(departed.parkingSpotCode()).isEqualTo("A1");
 		assertThat(arrived.parkingSpotCode()).isEqualTo("A1");
@@ -218,11 +218,11 @@ class VisitServiceIntegrationTests {
 	void aMoveToTheSpotAlreadyHeldChangesNothingAndWritesNoRecord() {
 		long visit = createVisit();
 		this.visits.markInbound(visit, this.writer, key());
-		this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL), this.writer, key());
+		this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL, null), this.writer, key());
 		String row = row(visit);
 		int recorded = events().size();
 
-		var moved = this.visits.assignParking(new AssignParking(visit, "A1"), this.writer, key()).value();
+		var moved = this.visits.assignParking(new AssignParking(visit, "A1", null), this.writer, key()).value();
 
 		assertThat(moved.parkingSpotCode()).isEqualTo("A1");
 		assertThat(row(visit)).isEqualTo(row);
@@ -274,7 +274,7 @@ class VisitServiceIntegrationTests {
 			this.visits.markInbound(visit, this.writer, key());
 		}
 		if (state.equals("ON_RAMP")) {
-			this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL), this.writer, key());
+			this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL, null), this.writer, key());
 		}
 		String untouched = untouched(visit);
 
@@ -324,7 +324,7 @@ class VisitServiceIntegrationTests {
 	void aDepartedOrCancelledVisitCannotBeUpdated() {
 		long departed = createVisit();
 		this.visits.markInbound(departed, this.writer, key());
-		this.visits.arrive(new ArriveVisit(departed, "A1", ARRIVAL), this.writer, key());
+		this.visits.arrive(new ArriveVisit(departed, "A1", ARRIVAL, null), this.writer, key());
 		this.visits.depart(new VisitTransition(departed, DEPARTURE), this.writer, key());
 		long cancelled = createVisit();
 		this.visits.cancel(new CancelVisit(cancelled, null), this.writer, key());
@@ -366,9 +366,9 @@ class VisitServiceIntegrationTests {
 						(service, actor) -> service.update(new UpdateVisit(1L, ARRIVAL, DEPARTURE, null), actor)),
 				command("VISIT_MARK_INBOUND", (service, actor) -> service.markInbound(1L, actor, key())),
 				command("VISIT_ARRIVE",
-						(service, actor) -> service.arrive(new ArriveVisit(1L, "A1", ARRIVAL), actor, key())),
+						(service, actor) -> service.arrive(new ArriveVisit(1L, "A1", ARRIVAL, null), actor, key())),
 				command("VISIT_ASSIGN_PARKING",
-						(service, actor) -> service.assignParking(new AssignParking(1L, "A1"), actor, key())),
+						(service, actor) -> service.assignParking(new AssignParking(1L, "A1", null), actor, key())),
 				command("VISIT_DEPART",
 						(service, actor) -> service.depart(new VisitTransition(1L, DEPARTURE), actor, key())),
 				command("VISIT_CANCEL", (service, actor) -> service.cancel(new CancelVisit(1L, null), actor, key())));

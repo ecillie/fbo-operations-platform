@@ -91,8 +91,8 @@ class WorkflowApplicationServiceTests {
 				.thenReturn(new RepositoryPage<>(java.util.List.of(), 0, 1, 0));
 		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-		AircraftVisit arrived = service.arrive(new ArriveVisit(10L, "A1", NOW), actor(Capability.VISITS_WRITE), KEY)
-				.value();
+		AircraftVisit arrived = service
+				.arrive(new ArriveVisit(10L, "A1", NOW, null), actor(Capability.VISITS_WRITE), KEY).value();
 
 		assertThat(arrived.status()).isEqualTo(VisitStatus.ON_RAMP);
 		InOrder locks = inOrder(parking, repository);
@@ -100,7 +100,7 @@ class WorkflowApplicationServiceTests {
 		locks.verify(repository).lock(10L);
 
 		when(repository.lock(10L)).thenReturn(Optional.of(visit(10L, VisitStatus.EXPECTED)));
-		assertThatThrownBy(() -> service.arrive(new ArriveVisit(10L, "A1", NOW), actor(Capability.VISITS_WRITE),
+		assertThatThrownBy(() -> service.arrive(new ArriveVisit(10L, "A1", NOW, null), actor(Capability.VISITS_WRITE),
 				new IdempotencyKey("workflow-unit-key-0002"))).isInstanceOf(DomainConflictException.class)
 				.hasMessageContaining("transition");
 	}
@@ -119,14 +119,15 @@ class WorkflowApplicationServiceTests {
 
 		for (Instant accepted : new Instant[]{NOW.minusSeconds(60), limit}) {
 			when(repository.lock(10L)).thenReturn(Optional.of(visit(10L, VisitStatus.INBOUND)));
-			assertThat(service.arrive(new ArriveVisit(10L, "A1", accepted), writer, KEY).value().actualArrivalAt())
+			assertThat(
+					service.arrive(new ArriveVisit(10L, "A1", accepted, null), writer, KEY).value().actualArrivalAt())
 					.isEqualTo(accepted);
 			when(repository.lock(10L)).thenReturn(Optional.of(visit(10L, VisitStatus.ON_RAMP)));
 			assertThat(service.depart(new VisitTransition(10L, accepted), writer, KEY).value().actualDepartureAt())
 					.isEqualTo(accepted);
 		}
 		Instant tooLate = limit.plusMillis(1);
-		assertThatThrownBy(() -> service.arrive(new ArriveVisit(10L, "A1", tooLate), writer, KEY))
+		assertThatThrownBy(() -> service.arrive(new ArriveVisit(10L, "A1", tooLate, null), writer, KEY))
 				.isInstanceOfSatisfying(DomainValidationException.class,
 						failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
 		assertThatThrownBy(() -> service.depart(new VisitTransition(10L, tooLate), writer, KEY)).isInstanceOfSatisfying(

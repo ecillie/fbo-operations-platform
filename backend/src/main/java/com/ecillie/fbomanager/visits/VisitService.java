@@ -19,16 +19,24 @@ public interface VisitService {
 	record VisitTransition(long visitId, Instant occurredAt) {
 	}
 
-	record ArriveVisit(long visitId, String parkingSpotCode, Instant actualArrivalAt) {
+	/** The override reason is optional, and a blank one is the same as none. */
+	record ArriveVisit(long visitId, String parkingSpotCode, Instant actualArrivalAt, String overrideReason) {
+		public ArriveVisit {
+			overrideReason = optionalReason(overrideReason);
+		}
 	}
 
-	record AssignParking(long visitId, String parkingSpotCode) {
+	/** The override reason is optional, and a blank one is the same as none. */
+	record AssignParking(long visitId, String parkingSpotCode, String overrideReason) {
+		public AssignParking {
+			overrideReason = optionalReason(overrideReason);
+		}
 	}
 
 	/** The reason is optional, and a blank one is the same as none. */
 	record CancelVisit(long visitId, String reason) {
 		public CancelVisit {
-			reason = reason == null || reason.isBlank() ? null : reason.strip();
+			reason = optionalReason(reason);
 		}
 	}
 
@@ -56,4 +64,8 @@ public interface VisitService {
 	OperationalVisitDetail operationalDetail(long visitId, ActorContext actor);
 
 	RepositoryPage<VisitDetail> visits(VisitFilter filter, RepositoryPageRequest page, ActorContext actor);
+
+	private static String optionalReason(String reason) {
+		return reason == null || reason.isBlank() ? null : reason.strip();
+	}
 }
