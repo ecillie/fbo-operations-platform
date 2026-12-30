@@ -1,10 +1,8 @@
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
-import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
-import { type SubmitEvent, useId, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router';
 
 import { type ApiClient, ApiFailure, type Schemas } from '../../api';
@@ -27,7 +25,8 @@ import {
 } from '../../shared';
 import { type VisitHistoryFilters, visitHistoryQuery } from './queries';
 import { parseTailNumber } from './tailNumber';
-import { STATUSES, TAIL_NUMBER_ERROR } from './visitList';
+import { checkTailNumber, VisitFilterForm } from './VisitFilterForm';
+import { STATUSES } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 
@@ -74,17 +73,9 @@ function readFields(params: URLSearchParams): Fields {
 
 /** The filters to send, or the message of each field that keeps them from being sent. */
 function checkFields(fields: Fields) {
-  const filters: VisitHistoryFilters = {};
-  const errors: Partial<Fields> = {};
-
-  if (fields.tailNumber) {
-    const { value, valid } = parseTailNumber(fields.tailNumber);
-    if (valid) {
-      filters.tailNumber = value;
-    } else {
-      errors.tailNumber = TAIL_NUMBER_ERROR;
-    }
-  }
+  const tail = checkTailNumber(fields.tailNumber);
+  const filters: VisitHistoryFilters = tail.filters;
+  const errors: Partial<Fields> = tail.errors;
   if (isStatus(fields.status)) {
     filters.status = fields.status;
   }
@@ -100,86 +91,6 @@ function checkFields(fields: Fields) {
     }
   }
   return { filters, errors };
-}
-
-function FilterForm({
-  applied,
-  errors,
-  timeZone,
-  onApply,
-}: {
-  applied: Fields;
-  errors: Partial<Fields>;
-  timeZone: string;
-  onApply: (fields: Fields) => void;
-}) {
-  const id = useId();
-  const source = JSON.stringify(applied);
-  const [draft, setDraft] = useState({ source, fields: applied });
-  // The address changed under the form, as on going back. Remounting instead would drop the focus.
-  if (draft.source !== source) {
-    setDraft({ source, fields: applied });
-  }
-
-  const field = (name: keyof Fields) => ({
-    id: `${id}-${name}`,
-    value: draft.fields[name],
-    error: errors[name],
-    onChange: ({ target }: { target: { value: string } }) =>
-      setDraft((current) => ({
-        ...current,
-        fields: { ...current.fields, [name]: target.value },
-      })),
-  });
-
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-    onApply(draft.fields);
-  };
-
-  return (
-    <Box
-      component="form"
-      noValidate
-      aria-label="Filters"
-      onSubmit={submit}
-      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 2, mb: 3 }}
-    >
-      <FormField
-        {...field('tailNumber')}
-        label="Tail number"
-        helperText="The whole tail number, such as N172SP."
-        sx={{ width: 280 }}
-      />
-      <FormField
-        {...field('status')}
-        label="Status"
-        select
-        value={draft.fields.status || 'ALL'}
-        // A list portalled to the body would be outside every landmark.
-        slotProps={{ select: { MenuProps: { disablePortal: true } } }}
-        sx={{ width: 220 }}
-      >
-        <MenuItem value="ALL">Departed and cancelled</MenuItem>
-        <MenuItem value="DEPARTED">Departed</MenuItem>
-        <MenuItem value="CANCELLED">Cancelled</MenuItem>
-      </FormField>
-      {RANGES.map(({ legend, from, to }) => (
-        <Box key={legend} component="fieldset" sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
-          <Typography component="legend" variant="body2" color="textSecondary" sx={{ mb: 1 }}>
-            {legend} ({timeZone})
-          </Typography>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 }}>
-            <FormField {...field(from)} label="From" type="date" sx={{ width: 180 }} />
-            <FormField {...field(to)} label="To" type="date" sx={{ width: 180 }} />
-          </Box>
-        </Box>
-      ))}
-      <Button type="submit" variant="contained">
-        Apply filters
-      </Button>
-    </Box>
-  );
 }
 
 function time(actual: string | null, estimated: string | null, timeZone: string) {
@@ -323,7 +234,28 @@ export function VisitHistoryPage({ client, timeZone }: VisitHistoryPageProps) {
         </Button>
       }
     >
-      <FilterForm applied={fields} errors={errors} timeZone={timeZone} onApply={applyFilters} />
+      <VisitFilterForm
+        applied={fields}
+        errors={errors}
+        statuses={['DEPARTED', 'CANCELLED']}
+        allStatusesLabel="Departed and cancelled"
+        statusWidth={220}
+        onApply={applyFilters}
+      >
+        {(field) =>
+          RANGES.map(({ legend, from, to }) => (
+            <Box key={legend} component="fieldset" sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+              <Typography component="legend" variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                {legend} ({timeZone})
+              </Typography>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 }}>
+                <FormField {...field(from)} label="From" type="date" sx={{ width: 180 }} />
+                <FormField {...field(to)} label="To" type="date" sx={{ width: 180 }} />
+              </Box>
+            </Box>
+          ))
+        }
+      </VisitFilterForm>
       {results()}
     </PageLayout>
   );

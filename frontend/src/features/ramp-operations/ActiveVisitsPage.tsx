@@ -1,9 +1,7 @@
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
-import MenuItem from '@mui/material/MenuItem';
 import { useQuery } from '@tanstack/react-query';
-import { type SubmitEvent, useId, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router';
 
 import { type ApiClient, ApiFailure, type Schemas } from '../../api';
@@ -14,7 +12,6 @@ import {
   formatDatedInstant,
   formatIdentifier,
   formatInstant,
-  FormField,
   LoadingState,
   PageLayout,
   pageNumber,
@@ -25,7 +22,8 @@ import {
 } from '../../shared';
 import { type ActiveVisitFilters, activeVisitsQuery } from './queries';
 import { parseTailNumber } from './tailNumber';
-import { STATUSES, TAIL_NUMBER_ERROR } from './visitList';
+import { checkTailNumber, VisitFilterForm } from './VisitFilterForm';
+import { STATUSES } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 
@@ -55,89 +53,12 @@ function readFields(params: URLSearchParams): Fields {
 
 /** The filters to send, or the message of each field that keeps them from being sent. */
 function checkFields(fields: Fields) {
-  const filters: ActiveVisitFilters = {};
-  const errors: Partial<Fields> = {};
-
-  if (fields.tailNumber) {
-    const { value, valid } = parseTailNumber(fields.tailNumber);
-    if (valid) {
-      filters.tailNumber = value;
-    } else {
-      errors.tailNumber = TAIL_NUMBER_ERROR;
-    }
-  }
+  const tail = checkTailNumber(fields.tailNumber);
+  const filters: ActiveVisitFilters = tail.filters;
   if (isStatus(fields.status)) {
     filters.status = fields.status;
   }
-  return { filters, errors };
-}
-
-function FilterForm({
-  applied,
-  errors,
-  onApply,
-}: {
-  applied: Fields;
-  errors: Partial<Fields>;
-  onApply: (fields: Fields) => void;
-}) {
-  const id = useId();
-  const source = JSON.stringify(applied);
-  const [draft, setDraft] = useState({ source, fields: applied });
-  // The address changed under the form, as on going back. Remounting instead would drop the focus.
-  if (draft.source !== source) {
-    setDraft({ source, fields: applied });
-  }
-
-  const field = (name: keyof Fields) => ({
-    id: `${id}-${name}`,
-    value: draft.fields[name],
-    error: errors[name],
-    onChange: ({ target }: { target: { value: string } }) =>
-      setDraft((current) => ({
-        ...current,
-        fields: { ...current.fields, [name]: target.value },
-      })),
-  });
-
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-    onApply(draft.fields);
-  };
-
-  return (
-    <Box
-      component="form"
-      noValidate
-      aria-label="Filters"
-      onSubmit={submit}
-      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 2, mb: 3 }}
-    >
-      <FormField
-        {...field('tailNumber')}
-        label="Tail number"
-        helperText="The whole tail number, such as N172SP."
-        sx={{ width: 280 }}
-      />
-      <FormField
-        {...field('status')}
-        label="Status"
-        select
-        value={draft.fields.status || 'ALL'}
-        // A list portalled to the body would be outside every landmark.
-        slotProps={{ select: { MenuProps: { disablePortal: true } } }}
-        sx={{ width: 260 }}
-      >
-        <MenuItem value="ALL">Expected, inbound and on ramp</MenuItem>
-        <MenuItem value="EXPECTED">{STATUSES.EXPECTED.label}</MenuItem>
-        <MenuItem value="INBOUND">{STATUSES.INBOUND.label}</MenuItem>
-        <MenuItem value="ON_RAMP">{STATUSES.ON_RAMP.label}</MenuItem>
-      </FormField>
-      <Button type="submit" variant="contained">
-        Apply filters
-      </Button>
-    </Box>
-  );
+  return { filters, errors: tail.errors };
 }
 
 /** The expected, inbound and on-ramp visits, with the filters and the page kept in the address. */
@@ -289,7 +210,14 @@ export function ActiveVisitsPage({ client, canEdit, timeZone }: ActiveVisitsPage
         </>
       }
     >
-      <FilterForm applied={fields} errors={errors} onApply={applyFilters} />
+      <VisitFilterForm
+        applied={fields}
+        errors={errors}
+        statuses={['EXPECTED', 'INBOUND', 'ON_RAMP']}
+        allStatusesLabel="Expected, inbound and on ramp"
+        statusWidth={260}
+        onApply={applyFilters}
+      />
       {results()}
     </PageLayout>
   );
