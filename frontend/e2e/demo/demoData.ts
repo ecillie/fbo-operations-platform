@@ -1,10 +1,8 @@
 // The demo data, created through the API as the app would. Every record is looked up by a fixed
 // name or code and created only when it is missing; a record that is already there is never changed.
-import { randomUUID } from 'node:crypto';
-
 import { type APIRequestContext, type APIResponse, test } from '@playwright/test';
 
-import { writeHeaders } from '../support/catalog';
+import { create, writeHeaders } from '../support/catalog';
 import { administrator, signIn } from '../support/users';
 
 const customers = ['Demo Air Charter', 'Demo Flying Club'] as const;
@@ -126,10 +124,8 @@ async function answer<Body>(response: APIResponse): Promise<Body> {
   return (await response.json()) as Body;
 }
 
-/** The API of a signed-in administrator. */
-async function apiOf(request: APIRequestContext) {
-  const headers = await writeHeaders(request);
-
+/** The reads and the PUT of a signed-in administrator; every POST goes through `create`. */
+function apiOf(request: APIRequestContext) {
   return {
     /** One record by its key, or undefined when there is none. */
     async find<Data>(path: string): Promise<Data | undefined> {
@@ -153,21 +149,8 @@ async function apiOf(request: APIRequestContext) {
       return all;
     },
 
-    async post<Data>(path: string, data: object): Promise<Data> {
-      const response = await request.post(path, { headers, data });
-      return (await answer<{ data: Data }>(response)).data;
-    },
-
-    /** A write of a visit, each of which is a new command with a key of its own. */
-    async command<Data>(path: string, data?: object): Promise<Data> {
-      const response = await request.post(path, {
-        headers: { ...headers, 'Idempotency-Key': randomUUID() },
-        data,
-      });
-      return (await answer<{ data: Data }>(response)).data;
-    },
-
     async put(path: string, data: object): Promise<void> {
+      const headers = await writeHeaders(request);
       await answer(await request.put(path, { headers, data }));
     },
   };
@@ -193,13 +176,13 @@ test('demo data', async ({ page, baseURL }) => {
     await signIn(page, administrator);
   });
 
-  const api = await step('read the session', () => apiOf(page.request));
+  const api = apiOf(page.request);
 
   async function ensure(label: string, key: string, collection: string, data: object) {
     if (await api.find(key)) {
       present.push(label);
     } else {
-      await api.post(collection, data);
+      await create(page.request, collection, data);
       created.push(label);
     }
   }
@@ -215,12 +198,11 @@ test('demo data', async ({ page, baseURL }) => {
       if (customer) {
         present.push(`customer ${name}`);
       } else {
-        customer = await api.post<{ customerId: string; name: string }>('/api/v1/customers', {
-          name,
-          phone: null,
-          email: null,
-          notes: null,
-        });
+        customer = await create<{ customerId: string; name: string }>(
+          page.request,
+          '/api/v1/customers',
+          { name, phone: null, email: null, notes: null },
+        );
         created.push(`customer ${name}`);
       }
       ids.set(name, customer.customerId);
@@ -333,20 +315,24 @@ test('demo data', async ({ page, baseURL }) => {
         return;
       }
 
-      const { visitId } = await api.command<{ visitId: string }>('/api/v1/aircraft-visits', {
-        tailNumber,
-        estimatedArrivalAt: hoursFromNow(arrives),
-        estimatedDepartureAt: hoursFromNow(departs),
-        notes: null,
-      });
+      const { visitId } = await create<{ visitId: string }>(
+        page.request,
+        '/api/v1/aircraft-visits',
+        {
+          tailNumber,
+          estimatedArrivalAt: hoursFromNow(arrives),
+          estimatedDepartureAt: hoursFromNow(departs),
+          notes: null,
+        },
+      );
       const visit = `/api/v1/aircraft-visits/${visitId}`;
       if (status === 'CANCELLED') {
-        await api.command(`${visit}/cancellation`, { reason: 'Demo data' });
+        await create(page.request, `${visit}/cancellation`, { reason: 'Demo data' });
       } else if (status !== 'EXPECTED') {
-        await api.command(`${visit}/inbound`);
+        await create(page.request, `${visit}/inbound`);
       }
       if (parkingSpotCode) {
-        await api.command(`${visit}/arrival`, {
+        await create(page.request, `${visit}/arrival`, {
           // A past estimate is when it arrived; an actual time may not lie in the future.
           actualArrivalAt: hoursFromNow(arrives),
           parkingSpotCode,
@@ -355,7 +341,9 @@ test('demo data', async ({ page, baseURL }) => {
         });
       }
       if (status === 'DEPARTED') {
-        await api.command(`${visit}/departure`, { actualDepartureAt: hoursFromNow(departs) });
+        await create(page.request, `${visit}/departure`, {
+          actualDepartureAt: hoursFromNow(departs),
+        });
       }
       created.push(`${status} visit of ${tailNumber}`);
     });
