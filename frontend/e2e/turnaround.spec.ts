@@ -10,6 +10,8 @@ import {
   createSpot,
   dialog,
   field,
+  follow,
+  heading,
   link,
   park,
   signInDispatcher,
@@ -59,12 +61,12 @@ test('a dispatcher sets up parking and turns an aircraft around', async ({ page,
   await expect(departure).toBeHidden();
   await expect(value(dispatcher, 'Departed')).toBeVisible();
 
-  await link(dispatcher, 'Back to active visits').click();
+  await follow(dispatcher, 'Back to active visits', 'Active visits');
   await expect(dispatcher.getByText('No visit is expected, inbound or on the ramp.')).toBeVisible();
-  await link(dispatcher, 'Visit history').click();
+  await follow(dispatcher, 'Visit history', 'Visit history');
   await expect(row(dispatcher, tail)).toContainText('Departed');
 
-  await link(dispatcher, 'Parking').click();
+  await follow(dispatcher, 'Parking', 'Parking');
   await expect(row(dispatcher, 'A1')).toContainText('Not occupied');
   await expect(row(dispatcher, 'A2')).toContainText('Not occupied');
 
@@ -75,8 +77,8 @@ test('passing over the ranked spot asks for a reason', async ({ page, browser })
   const dispatcher = await signIn(page, browser);
   await createRamp(dispatcher);
 
-  await link(dispatcher, 'Parking').click();
-  await link(dispatcher, 'A1').click();
+  await follow(dispatcher, 'Parking', 'Parking');
+  await follow(dispatcher, 'A1', 'Stand one');
   await dispatcher.getByRole('combobox', { name: /^New category/ }).click();
   await dispatcher.getByRole('option', { name: 'Turboprop', exact: true }).click();
   await field(dispatcher, 'Rank of the new category').fill('1');
@@ -129,15 +131,18 @@ test('the parking and visit pages fit phone, tablet and desktop widths', async (
     await dispatcher.setViewportSize({ width, height: 800 });
 
     await dispatcher.goto('/parking');
+    await expect(heading(dispatcher, 'Parking')).toBeVisible();
     // The occupant's name arrives after the spots, and widens its column.
     await expect(row(dispatcher, 'A1')).toContainText(tail);
     await expectNoSidewaysScroll(dispatcher, `parking overview at ${width}`);
 
     await dispatcher.goto('/visits');
+    await expect(heading(dispatcher, 'Active visits')).toBeVisible();
     await expect(row(dispatcher, tail)).toContainText('On ramp');
     await expectNoSidewaysScroll(dispatcher, `visit list at ${width}`);
 
     await dispatcher.goto(visit);
+    await expect(heading(dispatcher, `Visit of ${tail}`)).toBeVisible();
     await expect(value(dispatcher, 'A1, Stand one')).toBeVisible();
     await expect(button(dispatcher, 'Record departure')).toBeVisible();
     await expectNoSidewaysScroll(dispatcher, `visit page at ${width}`);

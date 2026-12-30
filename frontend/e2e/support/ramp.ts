@@ -19,6 +19,15 @@ export const value = (page: Page, text: string) =>
   page.getByRole('definition').filter({ hasText: new RegExp(`^${text}$`) });
 
 /**
+ * Follows a link and waits for the level-1 heading of the page it opens. Pages share the names of
+ * their fields and buttons, so nothing may be touched while the page before is still shown.
+ */
+export async function follow(page: Page, name: string, title: string) {
+  await link(page, name).click();
+  await expect(heading(page, title)).toBeVisible();
+}
+
+/**
  * The administrator creates the aircraft on `page`; the dispatcher gets a browser context of their
  * own, which the caller closes with `context().close()`.
  */
@@ -29,12 +38,14 @@ export async function signInDispatcher(
 ): Promise<Page> {
   await signInAndCreateAircraft(page, aircraft);
   seedWorker(nonAdministrator, 'DISPATCHER');
-  return signInApart(browser, nonAdministrator);
+  const dispatcher = await signInApart(browser, nonAdministrator);
+  await expect(heading(dispatcher, 'Operations')).toBeVisible();
+  return dispatcher;
 }
 
 export async function createArea(page: Page, code: string, name: string) {
-  await link(page, 'Parking').click();
-  await link(page, 'New area').click();
+  await follow(page, 'Parking', 'Parking');
+  await follow(page, 'New area', 'New parking area');
   await field(page, 'Code').fill(code);
   await field(page, 'Name').fill(name);
   await button(page, 'Save').click();
@@ -42,8 +53,8 @@ export async function createArea(page: Page, code: string, name: string) {
 }
 
 export async function createSpot(page: Page, area: string, code: string, name: string) {
-  await link(page, 'Parking').click();
-  await link(page, 'New spot').click();
+  await follow(page, 'Parking', 'Parking');
+  await follow(page, 'New spot', 'New parking spot');
   await field(page, 'Code').fill(code);
   await page.getByRole('combobox', { name: /^Area/ }).click();
   await page.getByRole('option', { name: area, exact: true }).click();
@@ -54,8 +65,8 @@ export async function createSpot(page: Page, area: string, code: string, name: s
 
 /** Creates a visit of the aircraft and marks it inbound, which the arrival needs. */
 export async function createInboundVisit(page: Page, tailNumber: string) {
-  await link(page, 'Visits').click();
-  await link(page, 'New visit').click();
+  await follow(page, 'Visits', 'Active visits');
+  await follow(page, 'New visit', 'New visit');
   await field(page, 'Tail number').fill(tailNumber);
   // Far ahead, so that the order holds in any airport zone.
   await page.getByLabel(/^Estimated arrival/).fill('2031-03-10T10:00');
