@@ -1,6 +1,12 @@
 import { mutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
-import { type ApiClient, type IdempotentAction, type Schemas, unwrapEnvelope } from '../../api';
+import {
+  type ApiClient,
+  type IdempotentAction,
+  readAgain,
+  type Schemas,
+  unwrapEnvelope,
+} from '../../api';
 import { visitKeys } from './queries';
 
 interface VisitMutationOptions {
@@ -25,32 +31,23 @@ function visitMutation<Variables>(
     visitIdOf?: (variables: Variables) => string;
   },
 ) {
-  async function readAgain(visitId: string | undefined, update?: () => void) {
-    const queryKeys = [
-      ...(visitId === undefined ? [] : [visitKeys.detail(visitId)]),
-      visitKeys.lists(),
-      ...alsoRefetch,
-    ];
-    // A read still in flight would otherwise be kept, and could predate the change.
-    await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-    update?.();
-    // Not awaited: the answer is in, however long these reads take.
-    for (const queryKey of queryKeys) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-  }
+  const affected = (visitId: string | undefined): QueryKey[] => [
+    ...(visitId === undefined ? [] : [visitKeys.detail(visitId)]),
+    visitKeys.lists(),
+    ...alsoRefetch,
+  ];
 
   return mutationOptions({
     mutationFn,
     onSuccess: (visit) =>
-      readAgain(visit.visitId, () => {
+      readAgain(queryClient, affected(visit.visitId), () => {
         // The aircraft and the spot's names are not in the answer, so they wait for the next read.
         queryClient.setQueryData<Schemas['AircraftVisitDetail']>(
           visitKeys.detail(visit.visitId),
           (detail) => detail && { ...detail, visit },
         );
       }),
-    onError: (_, variables) => readAgain(visitIdOf?.(variables)),
+    onError: (_, variables) => readAgain(queryClient, affected(visitIdOf?.(variables))),
   });
 }
 
@@ -160,7 +157,7 @@ export function cancelVisitMutation(
       header,
     }: IdempotentAction<{
       visitId: string;
-      body: Schemas['AircraftVisitCancellationRequest'];
+      body?: Schemas['AircraftVisitCancellationRequest'];
     }>) => {
       const result = await client.POST('/api/v1/aircraft-visits/{visitId}/cancellation', {
         params: { header, path: { visitId: variables.visitId } },

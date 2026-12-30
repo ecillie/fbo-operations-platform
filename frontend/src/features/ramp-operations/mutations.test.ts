@@ -168,6 +168,17 @@ const changes: Change[] = [
   },
   {
     ...onVisit,
+    name: 'cancelling a visit without a body',
+    prepare: (client, cache) => {
+      const options = cancelVisitMutation(client, cache, names);
+      const action = createIdempotentAction({ visitId });
+      return () => run(cache, options, action);
+    },
+    path: '/api/v1/aircraft-visits/{visitId}/cancellation',
+    url: `/api/v1/aircraft-visits/${visitId}/cancellation`,
+  },
+  {
+    ...onVisit,
     name: 'changing the estimates',
     prepare: (client, cache) => {
       const options = updateVisitEstimatesMutation(client, cache, names);
