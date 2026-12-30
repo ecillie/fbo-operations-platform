@@ -77,7 +77,8 @@ class WorkflowApplicationServiceTests {
 		VisitRepository repository = mock(VisitRepository.class);
 		ParkingResourceAccess parking = mock(ParkingResourceAccess.class);
 		var service = new DefaultVisitService(repository,
-				mock(com.ecillie.fbomanager.aircraft.AircraftResourceAccess.class), parking, this.idempotency);
+				mock(com.ecillie.fbomanager.aircraft.AircraftResourceAccess.class), parking, this.idempotency,
+				mock(com.ecillie.fbomanager.audit.AuditLog.class), java.time.Clock.systemUTC());
 		ParkingSpot spot = new ParkingSpot("A1", "RAMP", "A1", OperationalStatus.AVAILABLE, null, null);
 		AircraftVisit inbound = visit(10L, VisitStatus.INBOUND);
 		when(parking.lockAvailableSpot("A1")).thenReturn(spot);

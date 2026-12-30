@@ -1,0 +1,200 @@
+package com.ecillie.fbomanager.visits;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.Capability;
+import com.ecillie.fbomanager.shared.DomainAuthorizationException;
+import com.ecillie.fbomanager.shared.DomainConflictException;
+import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
+import com.ecillie.fbomanager.visits.VisitService.AssignParking;
+import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
+import com.ecillie.fbomanager.visits.VisitService.VisitTransition;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+@Testcontainers
+@SpringBootTest(properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+class VisitServiceIntegrationTests {
+
+	private static final DockerImageName POSTGRES_IMAGE = DockerImageName
+			.parse("postgres:18.3-alpine@sha256:54451ecb8ab38c24c3ec123f2fd501303a3a1856a5c66e98cecf2460d5e1e9d7")
+			.asCompatibleSubstituteFor("postgres");
+
+	private static final Instant ARRIVAL = Instant.parse("2026-08-13T18:00:00Z");
+	private static final Instant DEPARTURE = Instant.parse("2026-08-14T18:00:00Z");
+
+	@Container
+	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(POSTGRES_IMAGE)
+			.withDatabaseName("fbo_manager_test").withUsername("fbo_visit_test").withPassword("visit-test-password");
+
+	@Autowired
+	private VisitService visits;
+
+	@Autowired
+	private JdbcClient jdbc;
+
+	// Audit events cannot be deleted, so each test finds its own by subject.
+	private final String subject = "subject-" + UUID.randomUUID();
+
+	private final ActorContext writer = new ActorContext(this.subject, Set.of(Capability.VISITS_WRITE));
+
+	@DynamicPropertySource
+	static void databaseProperties(DynamicPropertyRegistry registry) {
+		registry.add("fbo.database.url", POSTGRES::getJdbcUrl);
+		registry.add("fbo.database.username", POSTGRES::getUsername);
+		registry.add("fbo.database.password", POSTGRES::getPassword);
+		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+		registry.add("spring.datasource.username", POSTGRES::getUsername);
+		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		registry.add("spring.flyway.url", POSTGRES::getJdbcUrl);
+		registry.add("spring.flyway.user", POSTGRES::getUsername);
+		registry.add("spring.flyway.password", POSTGRES::getPassword);
+		registry.add("spring.flyway.placeholders.applicationRole", POSTGRES::getUsername);
+	}
+
+	@BeforeEach
+	void seed() {
+		this.jdbc.sql("TRUNCATE parking_areas, aircraft CASCADE").update();
+		this.jdbc.sql("INSERT INTO aircraft_manufacturers (name) VALUES ('Cessna') ON CONFLICT DO NOTHING").update();
+		this.jdbc.sql("""
+				INSERT INTO aircraft_models (manufacturer_name, model_name, aircraft_category_code)
+				VALUES ('Cessna', '172', 'PISTON') ON CONFLICT DO NOTHING
+				""").update();
+		this.jdbc.sql("""
+				INSERT INTO aircraft (tail_number, manufacturer_name, model_name, aircraft_operation_type_code,
+				    fuel_type_code)
+				VALUES ('N1', 'Cessna', '172', 'GENERAL_AVIATION', 'AVGAS_100LL')
+				""").update();
+		this.jdbc.sql("INSERT INTO parking_areas (area_code, name) VALUES ('RAMP', 'Ramp')").update();
+		this.jdbc.sql("""
+				INSERT INTO parking_spots (spot_code, parking_area_code, name)
+				VALUES ('A1', 'RAMP', 'A1'), ('A2', 'RAMP', 'A2')
+				""").update();
+	}
+
+	@Test
+	void eachCommandWritesOneRecordOfItsChangedValuesAndAReplayWritesNone() {
+		CreateVisit create = new CreateVisit("N1", ARRIVAL, DEPARTURE, "Private remark");
+		IdempotencyKey createKey = key();
+		long visit = this.visits.create(create, this.writer, createKey).value().visitId();
+		this.visits.create(create, this.writer, createKey);
+		IdempotencyKey inboundKey = key();
+		this.visits.markInbound(visit, this.writer, inboundKey);
+		this.visits.markInbound(visit, this.writer, inboundKey);
+		ArriveVisit arrive = new ArriveVisit(visit, "A1", ARRIVAL);
+		IdempotencyKey arriveKey = key();
+		this.visits.arrive(arrive, this.writer, arriveKey);
+		this.visits.arrive(arrive, this.writer, arriveKey);
+		AssignParking assign = new AssignParking(visit, "A2");
+		IdempotencyKey assignKey = key();
+		this.visits.assignParking(assign, this.writer, assignKey);
+		this.visits.assignParking(assign, this.writer, assignKey);
+		VisitTransition depart = new VisitTransition(visit, DEPARTURE);
+		IdempotencyKey departKey = key();
+		this.visits.depart(depart, this.writer, departKey);
+		this.visits.depart(depart, this.writer, departKey);
+		long other = this.visits.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, null), this.writer, key()).value()
+				.visitId();
+		IdempotencyKey cancelKey = key();
+		this.visits.cancel(other, this.writer, cancelKey);
+		this.visits.cancel(other, this.writer, cancelKey);
+
+		String id = Long.toString(visit);
+		String otherId = Long.toString(other);
+		assertThat(events()).extracting("action", "outcome", "target_id", "changed").containsExactly(
+				tuple("VISIT_CREATE", "success", id, "tailNumber,status,estimatedArrivalAt,estimatedDepartureAt,notes"),
+				tuple("VISIT_MARK_INBOUND", "success", id, "status"),
+				tuple("VISIT_ARRIVE", "success", id, "parkingSpotCode,status,actualArrivalAt"),
+				tuple("VISIT_ASSIGN_PARKING", "success", id, "parkingSpotCode"),
+				tuple("VISIT_DEPART", "success", id, "parkingSpotCode,status,actualDepartureAt"),
+				tuple("VISIT_CREATE", "success", otherId, "tailNumber,status,estimatedArrivalAt,estimatedDepartureAt"),
+				tuple("VISIT_CANCEL", "success", otherId, "status"));
+		assertThat(this.jdbc.sql("""
+				SELECT (before_values->>'parkingSpotCode') || ' ' || (after_values->>'parkingSpotCode')
+				FROM audit_events WHERE actor_subject = :subject AND action = 'VISIT_ASSIGN_PARKING'
+				""").param("subject", this.subject).query(String.class).single()).isEqualTo("A1 A2");
+		assertThat(events()).allSatisfy(event -> assertThat(event.get("before_text") + " " + event.get("after_text"))
+				.doesNotContain("remark", "notes"));
+	}
+
+	@Test
+	void aRefusedCommandWritesNoRecord() {
+		long visit = this.visits.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, null), this.writer, key()).value()
+				.visitId();
+
+		assertThatThrownBy(() -> this.visits.depart(new VisitTransition(visit, DEPARTURE), this.writer, key()))
+				.isInstanceOf(DomainConflictException.class);
+
+		assertThat(events()).extracting("action").containsExactly("VISIT_CREATE");
+	}
+
+	@ParameterizedTest
+	@MethodSource("commands")
+	void aCommandWithoutTheWriteCapabilityIsRefusedAndRecorded(BiConsumer<VisitService, ActorContext> command,
+			String action) {
+		ActorContext outsider = new ActorContext(this.subject,
+				EnumSet.complementOf(EnumSet.of(Capability.VISITS_WRITE)));
+
+		assertThatThrownBy(() -> command.accept(this.visits, outsider))
+				.isInstanceOf(DomainAuthorizationException.class);
+
+		assertThat(events()).singleElement().satisfies(
+				event -> assertThat(event).containsEntry("action", action).containsEntry("outcome", "denied"));
+	}
+
+	private static Stream<Arguments> commands() {
+		return Stream.of(
+				command("VISIT_CREATE",
+						(service, actor) -> service.create(new CreateVisit("N1", ARRIVAL, DEPARTURE, null), actor,
+								key())),
+				command("VISIT_MARK_INBOUND", (service, actor) -> service.markInbound(1L, actor, key())),
+				command("VISIT_ARRIVE",
+						(service, actor) -> service.arrive(new ArriveVisit(1L, "A1", ARRIVAL), actor, key())),
+				command("VISIT_ASSIGN_PARKING",
+						(service, actor) -> service.assignParking(new AssignParking(1L, "A1"), actor, key())),
+				command("VISIT_DEPART",
+						(service, actor) -> service.depart(new VisitTransition(1L, DEPARTURE), actor, key())),
+				command("VISIT_CANCEL", (service, actor) -> service.cancel(1L, actor, key())));
+	}
+
+	private static Arguments command(String action, BiConsumer<VisitService, ActorContext> call) {
+		return Arguments.of(call, action);
+	}
+
+	private static IdempotencyKey key() {
+		return new IdempotencyKey(UUID.randomUUID().toString());
+	}
+
+	private List<Map<String, Object>> events() {
+		return this.jdbc.sql("""
+				SELECT action, outcome, target_id, array_to_string(changed_fields, ',') AS changed,
+				    before_values::text AS before_text, after_values::text AS after_text
+				FROM audit_events WHERE actor_subject = :subject AND target_type = 'AIRCRAFT_VISIT'
+				ORDER BY occurred_at
+				""").param("subject", this.subject).query().listOfRows();
+	}
+}
