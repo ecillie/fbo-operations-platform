@@ -875,7 +875,7 @@ export interface paths {
         put?: never;
         /**
          * Change the parking spot of an aircraft visit
-         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves the aircraft of an ON_RAMP visit to another spot. Naming the spot it already holds changes nothing. Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE capability and an overrideReason, which is kept in an audit record. Moving from a preferred spot to one that is not preferred counts, although the aircraft itself holds the preferred one. A reason that was not needed is accepted and not kept.
+         * @description Needs the VISITS_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves the aircraft of an ON_RAMP visit to another spot. Naming the spot it already holds changes nothing. Passing over a free spot preferred for the aircraft's category also needs the DISPATCH_OVERRIDE capability and an overrideReason, which is kept in an audit record. Moving an aircraft off a preferred spot to one that is not preferred is an override too. A reason that was not needed is accepted and not kept.
          */
         post: operations["assignAircraftVisitParking"];
         delete?: never;
@@ -1045,7 +1045,7 @@ export interface components {
             iataCode: string | null;
             /** @description A tz database name such as America/New_York, older aliases included. An offset is refused. */
             timezone: string;
-            /** @description Why the settings change, 1 to 500 characters. Kept in the audit record. */
+            /** @description Why the settings change, 1 to 500 characters. Kept in the audit record. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             reason: string;
         };
         AirportSettingsResponse: {
@@ -1319,7 +1319,7 @@ export interface components {
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingAreaDeactivateRequest: {
-            /** @description Why the area closes, 1 to 500 characters without surrounding whitespace. */
+            /** @description Why the area closes, 1 to 500 characters without surrounding whitespace. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             reason?: string | null;
         };
         ParkingSpot: {
@@ -1381,7 +1381,7 @@ export interface components {
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingSpotTakeOutOfServiceRequest: {
-            /** @description Why the spot closes, 1 to 500 characters without surrounding whitespace. */
+            /** @description Why the spot closes, 1 to 500 characters without surrounding whitespace. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             reason?: string | null;
         };
         /** @description The lower the number, the stronger the preference. */
@@ -1477,14 +1477,14 @@ export interface components {
             actualArrivalAt: components["schemas"]["UtcTimestamp"];
             /** @description The code of the spot, in any letter case. */
             parkingSpotCode: string;
-            /** @description Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none. */
+            /** @description Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             overrideReason?: string | null;
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         AircraftVisitParkingRequest: {
             /** @description The code of the spot, in any letter case. */
             parkingSpotCode: string;
-            /** @description Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none. */
+            /** @description Why a preferred spot is passed over, at most 500 characters. A blank one is the same as none. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             overrideReason?: string | null;
         };
         /** @description Surrounding whitespace is ignored in every value. */
@@ -1493,7 +1493,7 @@ export interface components {
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         AircraftVisitCancellationRequest: {
-            /** @description Why the visit is cancelled, at most 500 characters. A blank one is the same as none. */
+            /** @description Why the visit is cancelled, at most 500 characters. A blank one is the same as none. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             reason?: string | null;
         };
         AircraftVisitCollectionResponse: {
