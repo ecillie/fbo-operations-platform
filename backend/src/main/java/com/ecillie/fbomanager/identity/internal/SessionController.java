@@ -23,7 +23,7 @@ class SessionController {
 
 	// The v1 contract closes its capability list, so these stay server-side.
 	private static final Set<Capability> UNPUBLISHED = EnumSet.of(Capability.SECURITY_WRITE, Capability.FUEL_ADJUST,
-			Capability.TASKS_EXECUTE);
+			Capability.TASKS_EXECUTE, Capability.DISPATCH_OVERRIDE);
 
 	private final Clock clock;
 

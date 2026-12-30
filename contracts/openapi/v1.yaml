@@ -6461,7 +6461,7 @@ components:
           type: array
           description: >-
             The capabilities of the worker's current role, in the order of the Capability enum. SECURITY_WRITE,
-            FUEL_ADJUST and TASKS_EXECUTE are enforced by the server and never listed.
+            FUEL_ADJUST, TASKS_EXECUTE and DISPATCH_OVERRIDE are enforced by the server and never listed.
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Capability'
