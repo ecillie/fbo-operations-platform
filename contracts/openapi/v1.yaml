@@ -34,6 +34,8 @@ tags:
     description: Aircraft categories, operation types, manufacturers and models.
   - name: Parking
     description: Parking areas and spots.
+  - name: Visits
+    description: Aircraft visits.
   - name: Contract
     description: This document, as served by the backend.
 
@@ -5017,6 +5019,269 @@ paths:
         '503':
           $ref: '#/components/responses/WriteUnavailable'
 
+  /api/v1/aircraft-visits:
+    get:
+      operationId: listAircraftVisits
+      tags: [Visits]
+      summary: List the aircraft visits
+      description: >-
+        Needs the VISITS_READ capability. No CSRF token is needed. The filters combine. The default order is
+        estimatedArrivalAt,asc; visits that compare equal are listed by ascending visitId. status orders by the
+        lifecycle: EXPECTED, INBOUND, ON_RAMP, DEPARTED, CANCELLED. A date window is a range of days at the
+        airport, in the airport time zone that the backend is configured with, and includes both of its dates.
+        Either date of a window may be sent alone. The arrival window goes by the actual arrival, or the estimated
+        arrival when there is no actual one; the departure window does the same with the departure times. A visit
+        with neither time is outside every window of that kind.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by visitId,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - estimatedArrivalAt,asc
+                - estimatedArrivalAt,desc
+                - estimatedDepartureAt,asc
+                - estimatedDepartureAt,desc
+                - tailNumber,asc
+                - tailNumber,desc
+                - status,asc
+                - status,desc
+                - updatedAt,asc
+                - updatedAt,desc
+                - visitId,asc
+                - visitId,desc
+          style: form
+          explode: true
+        - name: status
+          in: query
+          description: Lists only visits in one of these statuses. Repeat the parameter for more than one.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              $ref: '#/components/schemas/VisitStatus'
+          style: form
+          explode: true
+        - name: tailNumber
+          in: query
+          description: Lists only the visits of this aircraft. The letter case is ignored.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z0-9][A-Za-z0-9-]{1,11}\s*$'
+        - name: parkingSpotCode
+          in: query
+          description: >-
+            Lists only the visits that hold this spot. The letter case is ignored. A code no spot has gives an
+            empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+        - name: parkingAreaCode
+          in: query
+          description: >-
+            Lists only the visits whose spot is in this area or an area beneath it. The letter case is ignored. A
+            code no area has gives an empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z0-9][A-Za-z0-9_-]{0,31}\s*$'
+        - name: arrivalDateFrom
+          in: query
+          description: The first airport date of the arrival window. It may not be after arrivalDateTo.
+          schema:
+            type: string
+            format: date
+        - name: arrivalDateTo
+          in: query
+          description: The last airport date of the arrival window.
+          schema:
+            type: string
+            format: date
+        - name: departureDateFrom
+          in: query
+          description: The first airport date of the departure window. It may not be after departureDateTo.
+          schema:
+            type: string
+            format: date
+        - name: departureDateTo
+          in: query
+          description: The last airport date of the departure window.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: One page of visits.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitCollectionResponse'
+              example:
+                data:
+                  - visitId: '1842'
+                    tailNumber: N172SP
+                    status: ON_RAMP
+                    parkingSpotCode: A1
+                    estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                    actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                    estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                    actualDepartureAt: null
+                    notes: null
+                    createdAt: '2026-08-08T10:03:27.125Z'
+                    updatedAt: '2026-08-09T14:07:11.441Z'
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['estimatedArrivalAt,asc', 'visitId,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, a bad page, size or filter value, a date that
+            is not YYYY-MM-DD, or a date window whose first date is after its last.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitReadDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}:
+    get:
+      operationId: getAircraftVisit
+      tags: [Visits]
+      summary: Read one aircraft visit
+      description: >-
+        Needs the VISITS_READ capability. No CSRF token is needed. The answer holds the visit, its aircraft, the
+        spot it holds, and its service requests and tasks, each by ascending ID.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The visit.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AircraftVisitDetailResponse'
+              example:
+                data:
+                  visit:
+                    visitId: '1842'
+                    tailNumber: N172SP
+                    status: ON_RAMP
+                    parkingSpotCode: A1
+                    estimatedArrivalAt: '2026-08-09T14:15:00Z'
+                    actualArrivalAt: '2026-08-09T14:07:11.432Z'
+                    estimatedDepartureAt: '2026-08-10T16:00:00Z'
+                    actualDepartureAt: null
+                    notes: null
+                    createdAt: '2026-08-08T10:03:27.125Z'
+                    updatedAt: '2026-08-09T14:07:11.441Z'
+                  aircraft:
+                    manufacturerName: Cessna
+                    modelName: 172 Skyhawk
+                    categoryCode: PISTON
+                    operationTypeCode: GENERAL_AVIATION
+                    fuelTypeCode: AVGAS_100LL
+                  parking:
+                    spotCode: A1
+                    spotName: Stand 1
+                    areaCode: APRON-1
+                  serviceRequests:
+                    - serviceRequestId: '311'
+                      serviceTypeCode: FUEL
+                      status: REQUESTED
+                      fuelTypeCode: AVGAS_100LL
+                      requestedQuantity: '40.000'
+                      quantityUnit: US_GALLON
+                  tasks:
+                    - taskId: '907'
+                      title: Chock the aircraft
+                      status: PENDING
+                      assignedWorkerId: null
+                      serviceVehicleIdentifier: null
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/VisitReadDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
   /api/v1/session:
     get:
       operationId: getSession
@@ -5408,6 +5673,19 @@ components:
         CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
         not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
         without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    VisitReadDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_READ.
+        CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -6443,6 +6721,180 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ParkingSpotPreference'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    VisitStatus:
+      type: string
+      enum: [EXPECTED, INBOUND, ON_RAMP, DEPARTED, CANCELLED]
+    AircraftVisit:
+      type: object
+      additionalProperties: false
+      required: [visitId, tailNumber, status, parkingSpotCode, estimatedArrivalAt, actualArrivalAt,
+        estimatedDepartureAt, actualDepartureAt, notes, createdAt, updatedAt]
+      properties:
+        visitId:
+          $ref: '#/components/schemas/GeneratedId'
+        tailNumber:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{1,11}$'
+        status:
+          $ref: '#/components/schemas/VisitStatus'
+        parkingSpotCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+          nullable: true
+          description: Always present; null when the visit holds no spot.
+        estimatedArrivalAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null when not known. UTC.
+        actualArrivalAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null until the aircraft arrives. UTC.
+        estimatedDepartureAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null when not known. UTC.
+        actualDepartureAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Always present; null until the aircraft departs. UTC.
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    AircraftVisitCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AircraftVisit'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    AircraftVisitDetail:
+      type: object
+      additionalProperties: false
+      required: [visit, aircraft, parking, serviceRequests, tasks]
+      properties:
+        visit:
+          $ref: '#/components/schemas/AircraftVisit'
+        aircraft:
+          type: object
+          additionalProperties: false
+          required: [manufacturerName, modelName, categoryCode, operationTypeCode, fuelTypeCode]
+          properties:
+            manufacturerName:
+              type: string
+              minLength: 1
+              maxLength: 120
+            modelName:
+              type: string
+              minLength: 1
+              maxLength: 120
+            categoryCode:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+            operationTypeCode:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+            fuelTypeCode:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        parking:
+          type: object
+          additionalProperties: false
+          required: [spotCode, spotName, areaCode]
+          nullable: true
+          description: Always present; null when the visit holds no spot.
+          properties:
+            spotCode:
+              type: string
+              pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+            spotName:
+              type: string
+              minLength: 1
+              maxLength: 120
+            areaCode:
+              type: string
+              pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+        serviceRequests:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [serviceRequestId, serviceTypeCode, status, fuelTypeCode, requestedQuantity, quantityUnit]
+            properties:
+              serviceRequestId:
+                $ref: '#/components/schemas/GeneratedId'
+              serviceTypeCode:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+              status:
+                type: string
+                enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+              fuelTypeCode:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+                nullable: true
+                description: Always present; null when there is none.
+              requestedQuantity:
+                type: string
+                pattern: '^[0-9]{1,11}\.[0-9]{3}$'
+                nullable: true
+                description: Always present; null when there is none. A decimal with three fractional digits.
+              quantityUnit:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+                nullable: true
+                description: Always present; null when there is none.
+        tasks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [taskId, title, status, assignedWorkerId, serviceVehicleIdentifier]
+            properties:
+              taskId:
+                $ref: '#/components/schemas/GeneratedId'
+              title:
+                type: string
+                minLength: 1
+                maxLength: 200
+              status:
+                type: string
+                enum: [PENDING, IN_PROGRESS, COMPLETED, CANCELLED]
+              assignedWorkerId:
+                type: string
+                pattern: '^[1-9][0-9]{0,18}$'
+                nullable: true
+                description: Always present; null while nobody is assigned.
+              serviceVehicleIdentifier:
+                type: string
+                pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+                nullable: true
+                description: Always present; null when no vehicle is assigned.
+    AircraftVisitDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/AircraftVisitDetail'
         meta:
           $ref: '#/components/schemas/ResponseMeta'
     Session:
