@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router';
 
-import type { ApiClient, ApiFailure, Schemas } from '../../api';
+import { type ApiClient, type ApiFailure, refusedFields, type Schemas } from '../../api';
 import {
   AirportTimeField,
   type AirportTimeValue,
@@ -49,7 +49,7 @@ const activeVisitsOf = (tail: string) => `/visits?tailNumber=${encodeURIComponen
 
 /** What the page says about a refusal of the visit for `tail`. */
 function refusalErrors(failure: ApiFailure, tail: string): FormError[] {
-  const { code = '', fieldErrors, message } = failure;
+  const { code = '' } = failure;
   const aircraft = AIRCRAFT_REFUSALS[code];
   if (aircraft) {
     return [{ fieldId: FIELD_IDS.tailNumber, message: aircraft(tail) }];
@@ -57,13 +57,10 @@ function refusalErrors(failure: ApiFailure, tail: string): FormError[] {
   if (code === 'VISIT_TIME_ORDER_INVALID') {
     return [{ fieldId: FIELD_IDS.estimatedDepartureAt, message: WRONG_ORDER }];
   }
-  if (fieldErrors.length) {
-    return fieldErrors.map((error) => ({
-      fieldId: Object.hasOwn(FIELD_IDS, error.field) ? FIELD_IDS[error.field as Field] : undefined,
-      message: error.message,
-    }));
-  }
-  return [{ message }];
+  return refusedFields(failure).map(({ field = '', message }) => ({
+    fieldId: Object.hasOwn(FIELD_IDS, field) ? FIELD_IDS[field as Field] : undefined,
+    message,
+  }));
 }
 
 export interface NewVisitPageProps {

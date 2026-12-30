@@ -11,5 +11,5 @@ export function refusedFields({
 }: ApiFailure): { field?: string; message: string }[] {
   return fieldErrors.length
     ? fieldErrors.map((error) => ({ field: error.field, message: error.message }))
-    : [{ field: details?.field, message }];
+    : [details?.field ? { field: details.field, message } : { message }];
 }

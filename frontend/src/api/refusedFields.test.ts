@@ -35,6 +35,7 @@ describe('refusedFields', () => {
   ])('gives only the message for %s', (_, details) => {
     const failure = new ApiFailure({ ...refusal, details });
 
-    expect(refusedFields(failure)).toEqual([{ message: 'The save was refused.' }]);
+    // Strict, because toEqual would accept a field that is undefined.
+    expect(refusedFields(failure)).toStrictEqual([{ message: 'The save was refused.' }]);
   });
 });

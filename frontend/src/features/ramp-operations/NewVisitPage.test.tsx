@@ -17,9 +17,9 @@ const session = { getCsrfToken: () => 'a'.repeat(64), onRefused: vi.fn() };
 
 const confirmed = () => HttpResponse.json({ data: onRampVisit, meta }, { status: 201 });
 
-function refusal(code: string, message: string, status: number) {
+function refusal(code: string, message: string, status: number, details?: object) {
   return () =>
-    HttpResponse.json({ error: { code, message, ...meta, retryable: false } }, { status });
+    HttpResponse.json({ error: { code, message, ...meta, retryable: false, details } }, { status });
 }
 
 /** Answers in turn; the last answer also serves every later request. */
@@ -160,6 +160,18 @@ describe('NewVisitPage', () => {
     await waitFor(() =>
       expect(departure()).toHaveAccessibleDescription(/must be after the estimated arrival/),
     );
+  });
+
+  it('shows a refusal at the field that only its details name', async () => {
+    serve(refusal('NOTES_REFUSED', 'The notes cannot be saved.', 422, { field: 'notes' }));
+    const { user } = renderPage();
+
+    fill();
+    await user.click(button('Create visit'));
+
+    await waitFor(() => expect(notes()).toHaveAccessibleDescription(/The notes cannot be saved\./));
+    expect(notes()).toBeInvalid();
+    expect(tail()).toBeValid();
   });
 
   it('shows any other refusal above the form', async () => {

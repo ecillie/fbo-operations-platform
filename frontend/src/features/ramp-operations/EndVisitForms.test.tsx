@@ -21,10 +21,15 @@ const CANCELLATION = '/api/v1/aircraft-visits/{visitId}/cancellation';
 
 const confirmed = () => HttpResponse.json({ data: { ...onRampVisit, status: 'DEPARTED' }, meta });
 
-function refusal(code: string, message: string, status = 422, fieldErrors?: object[]) {
+function refusal(
+  code: string,
+  message: string,
+  status = 422,
+  fields: { fieldErrors?: object[]; details?: object } = {},
+) {
   return () =>
     HttpResponse.json(
-      { error: { code, message, ...meta, retryable: false, fieldErrors } },
+      { error: { code, message, ...meta, retryable: false, ...fields } },
       { status },
     );
 }
@@ -139,6 +144,18 @@ describe('departure form', () => {
     expect(button('Record departure')).toBeEnabled();
   });
 
+  it('shows a refusal at the field that only its details name', async () => {
+    const message = 'The departure time cannot be saved.';
+    const details = { field: 'actualDepartureAt' };
+    serve(DEPARTURE, refusal('DEPARTURE_REFUSED', message, 422, { details }));
+    const { user } = renderDeparture();
+
+    await user.click(button('Record departure'));
+
+    await waitFor(() => expect(time()).toHaveAccessibleDescription(message));
+    expect(time()).toBeInvalid();
+  });
+
   it('shows any other refusal without blaming the field', async () => {
     serve(DEPARTURE, refusal('VISIT_STATE_CONFLICT', 'The visit has changed.', 409));
     const { user } = renderDeparture();
@@ -214,9 +231,11 @@ describe('cancel visit form', () => {
   it('shows what the server said about the reason and keeps it', async () => {
     serve(
       CANCELLATION,
-      refusal('REQUEST_VALIDATION_FAILED', 'The request is invalid.', 400, [
-        { field: 'reason', code: 'INVALID_FORMAT', message: 'The reason cannot be saved.' },
-      ]),
+      refusal('REQUEST_VALIDATION_FAILED', 'The request is invalid.', 400, {
+        fieldErrors: [
+          { field: 'reason', code: 'INVALID_FORMAT', message: 'The reason cannot be saved.' },
+        ],
+      }),
     );
     const { user } = renderCancellation();
 
