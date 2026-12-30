@@ -3,7 +3,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { type ReactNode, useState } from 'react';
 
-import type { ApiFailure, Schemas } from '../../api';
+import { type ApiFailure, refusedFields, type Schemas } from '../../api';
 import {
   AirportTimeField,
   type AirportTimeValue,
@@ -67,14 +67,12 @@ function EndVisitDialog<Variables>({
   let errors: FormError[] = [];
   if (problem) {
     errors = [{ fieldId, message: problem }];
-  } else if (failure?.fieldErrors.length) {
-    errors = failure.fieldErrors.map(({ field, message }) => ({
-      fieldId: field === serverField ? fieldId : undefined,
+  } else if (failure) {
+    const aboutTime = !failure.fieldErrors.length && TIME_CODES.has(failure.code ?? '');
+    errors = refusedFields(failure).map(({ field, message }) => ({
+      fieldId: aboutTime || field === serverField ? fieldId : undefined,
       message,
     }));
-  } else if (failure) {
-    const atField = TIME_CODES.has(failure.code ?? '');
-    errors = [{ fieldId: atField ? fieldId : undefined, message: failure.message }];
   }
 
   function submit() {

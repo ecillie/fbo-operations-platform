@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type Control, useController, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import type { ApiFailure, Schemas } from '../../api';
+import { type ApiFailure, refusedFields, type Schemas } from '../../api';
 import { ErrorSummary, type FormError, FormField, type FormFieldProps } from '../../shared';
 
 type ParkingArea = Schemas['ParkingArea'];
@@ -58,10 +58,8 @@ const LEFT_TO_PAGE: ReadonlySet<ApiFailure['kind']> = new Set([
 ]);
 
 /** What the form says about a refusal, routed by its code because every 409 has the same kind. */
-function refusalErrors(
-  { kind, code, fieldErrors, details, message }: ApiFailure,
-  isNew: boolean,
-): { field?: string; message: string }[] {
+function refusalErrors(failure: ApiFailure, isNew: boolean): { field?: string; message: string }[] {
+  const { kind, code, details } = failure;
   if (code === 'CONCURRENT_MODIFICATION' || LEFT_TO_PAGE.has(kind)) {
     return [];
   }
@@ -74,7 +72,7 @@ function refusalErrors(
     const spots = details.parkingSpotCodes.split(',').join(', ');
     return [{ message: `The save would close occupied spots: ${spots}.` }];
   }
-  return fieldErrors.length ? [...fieldErrors] : [{ field: details?.field, message }];
+  return refusedFields(failure);
 }
 
 /** Every area in tree order with its full path, without the omitted area and those inside it. */
