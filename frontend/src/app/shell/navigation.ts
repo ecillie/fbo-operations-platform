@@ -9,6 +9,7 @@ export interface NavigationEntry {
 
 export const navigation: readonly NavigationEntry[] = [
   { path: '/operations', label: 'Operations', capability: 'OPERATIONS_READ' },
+  { path: '/visits', label: 'Visits', capability: 'VISITS_READ' },
   { path: '/aircraft', label: 'Aircraft', capability: 'AIRCRAFT_READ' },
   { path: '/customers', label: 'Customers' },
   { path: '/parking', label: 'Parking', capability: 'PARKING_READ' },

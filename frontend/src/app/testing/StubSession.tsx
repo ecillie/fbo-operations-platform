@@ -12,6 +12,7 @@ const api = createSessionApiClient(new QueryClient());
 
 const everySection: SignedInSession['capabilities'] = [
   'OPERATIONS_READ',
+  'VISITS_READ',
   'AIRCRAFT_READ',
   'PARKING_READ',
   'SERVICES_READ',
