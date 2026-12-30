@@ -13,11 +13,27 @@ export type VisitActionState =
   /**
    * The request may or may not have taken effect, also while `retrying` sends it again. `retryAt`,
    * in milliseconds since the epoch, is set until the time the server asked to wait for has passed.
+   * `failure` says why the last retry did not get through.
    */
-  | { status: 'unknown'; retrying: boolean; retryAt?: number };
+  | { status: 'unknown'; retrying: boolean; retryAt?: number; failure?: ApiFailure };
 
 function leavesOutcomeUnknown({ kind, code }: ApiFailure) {
   return kind === 'unknown-outcome' || code === 'IDEMPOTENCY_IN_PROGRESS';
+}
+
+// The kinds with which the server rules on the request itself.
+const VERDICTS = new Set<ApiFailure['kind']>([
+  'invalid-request',
+  'not-found',
+  'conflict',
+  'rule-violation',
+]);
+// Conflicts that are about the key, and so say nothing of what the first request did.
+const KEY_CONFLICTS = new Set(['IDEMPOTENCY_IN_PROGRESS', 'IDEMPOTENCY_KEY_REUSED']);
+
+/** Whether a retry's failure shows that the request will not take effect. */
+function endsRetry({ kind, code }: ApiFailure) {
+  return VERDICTS.has(kind) && !KEY_CONFLICTS.has(code ?? '');
 }
 
 /**
@@ -44,13 +60,13 @@ export function useVisitAction<Variables>(
   useEffect(() => {
     if (retryAt === undefined) return;
     const timer = setTimeout(
-      () => setState({ status: 'unknown', retrying: false }),
+      () => setState((now) => ({ ...now, retryAt: undefined })),
       retryAt - Date.now(),
     );
     return () => clearTimeout(timer);
   }, [retryAt]);
 
-  function attempt(action: IdempotentAction<Variables>) {
+  function attempt(action: IdempotentAction<Variables>, isRetry = false) {
     open.current = { action, inFlight: true };
     mutate(action, {
       onSuccess: (confirmed) => {
@@ -59,7 +75,7 @@ export function useVisitAction<Variables>(
       },
       onError: (error) => {
         const failure = error as ApiFailure;
-        if (!leavesOutcomeUnknown(failure)) {
+        if (isRetry ? endsRetry(failure) : !leavesOutcomeUnknown(failure)) {
           open.current = null;
           setState({ status: 'refused', failure });
           return;
@@ -70,6 +86,7 @@ export function useVisitAction<Variables>(
           status: 'unknown',
           retrying: false,
           retryAt: wait === undefined ? undefined : Date.now() + wait * 1_000,
+          failure: isRetry ? failure : undefined,
         });
       },
     });
@@ -78,20 +95,20 @@ export function useVisitAction<Variables>(
   return {
     state,
     /** Starts a new action. Does nothing while the last one has no result. */
-    send(variables: Variables) {
+    send: (variables: Variables) => {
       if (open.current) return;
       setDiscarded(undefined);
       setState({ status: 'sending' });
       attempt(createIdempotentAction(variables));
     },
     /** Sends the unknown request again, with its key. */
-    retry() {
+    retry: () => {
       if (!open.current || open.current.inFlight || retryAt !== undefined) return;
       setState({ status: 'unknown', retrying: true });
-      attempt(open.current.action);
+      attempt(open.current.action, true);
     },
     /** Drops the unknown request. It can still take effect. */
-    discard() {
+    discard: () => {
       if (!open.current || open.current.inFlight) return;
       const { variables } = open.current.action;
       open.current = null;
@@ -101,7 +118,7 @@ export function useVisitAction<Variables>(
     /** The visit now shows what a discarded request asked for, though it did not at the discard. */
     tookEffectLate:
       discarded !== undefined && visit !== undefined && tookEffect(visit, discarded.variables),
-    dismissTookEffectLate() {
+    dismissTookEffectLate: () => {
       setDiscarded(undefined);
     },
   };

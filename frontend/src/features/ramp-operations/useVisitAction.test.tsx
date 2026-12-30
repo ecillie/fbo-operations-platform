@@ -1,10 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createApiClient, createQueryClient, type Schemas } from '../../api';
+import { type ApiFailure, createApiClient, createQueryClient, type Schemas } from '../../api';
+import { LeaveWarning } from '../../shared';
 import { offContractHandler, receivedRequests, server } from '../../shared/testing/server';
 import { onRampVisit } from '../../shared/testing/visits';
 import { createVisitMutation, recordVisitDepartureMutation } from './mutations';
@@ -22,10 +25,10 @@ const departed: Schemas['AircraftVisit'] = {
 const lost = () => HttpResponse.error();
 const confirmed = () => HttpResponse.json({ data: departed, meta });
 
-function refusal(code: string, headers?: Record<string, string>) {
+function refusal(code: string, headers?: Record<string, string>, status = 409) {
   return HttpResponse.json(
     { error: { code, message: 'Not done.', ...meta, retryable: false } },
-    { status: 409, headers },
+    { status, headers },
   );
 }
 
@@ -65,6 +68,41 @@ function setUp(visit: Schemas['AircraftVisit'] = onRampVisit) {
     await waitFor(() => expect(result.current.state.status).not.toBe('sending'));
   }
   return { result, rerender, reaches, send };
+}
+
+/** A small page that warns from the hook's state, as the pages with these actions do. */
+function renderPage() {
+  const cache = createQueryClient();
+  const options = recordVisitDepartureMutation(createApiClient({ session }), cache);
+  function Page() {
+    const { state, send, retry, discard } = useVisitAction(options, onRampVisit, () => false);
+    return (
+      <main>
+        <p role="status">
+          {state.status === 'unknown' && state.retrying ? 'retrying' : state.status}
+        </p>
+        <button onClick={() => send(departure)}>Send</button>
+        <button onClick={retry}>Retry</button>
+        <button onClick={discard}>Discard</button>
+        <LeaveWarning when={state.status === 'unknown'} message="No result yet." />
+      </main>
+    );
+  }
+  const router = createMemoryRouter([
+    { path: '/', element: <Page /> },
+    { path: '/other', element: <h1>Other</h1> },
+  ]);
+  render(
+    <QueryClientProvider client={cache}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { user: userEvent.setup(), router };
+}
+
+// A browser shows its own warning when the event's default action is prevented.
+function unloadIsHeld() {
+  return !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 }
 
 afterEach(() => {
@@ -111,7 +149,7 @@ describe('useVisitAction', () => {
     // The result is still unknown while the request is sent again.
     expect(result.current.state).toEqual({ status: 'unknown', retrying: true });
     await waitFor(() =>
-      expect(result.current.state).toEqual({ status: 'unknown', retrying: false }),
+      expect(result.current.state).toMatchObject({ status: 'unknown', retrying: false }),
     );
 
     expect(sentKeys()).toHaveLength(2);
@@ -129,13 +167,14 @@ describe('useVisitAction', () => {
         status: 'unknown',
         retrying: false,
         retryAt: expect.any(Number) as number,
+        failure: expect.objectContaining({ code: 'IDEMPOTENCY_IN_PROGRESS' }) as ApiFailure,
       }),
     );
     act(() => result.current.retry());
     expect(sentKeys()).toHaveLength(2);
 
     await act(() => vi.advanceTimersByTimeAsync(30_000));
-    expect(result.current.state).toEqual({ status: 'unknown', retrying: false });
+    expect(result.current.state).toMatchObject({ status: 'unknown', retryAt: undefined });
     act(() => result.current.retry());
     await reaches('confirmed');
 
@@ -168,6 +207,109 @@ describe('useVisitAction', () => {
     const [first, next] = sentKeys();
     expect(next).not.toBe(first);
   });
+
+  it.each([
+    ['an ended session', 401, 'UNAUTHENTICATED', 'unauthenticated', undefined],
+    ['a missing permission', 403, 'ACCESS_DENIED', 'forbidden', undefined],
+    ['an overloaded server', 429, 'RATE_LIMITED', 'rate-limited', 30],
+    ['a key stored for another worker', 409, 'IDEMPOTENCY_KEY_REUSED', 'conflict', undefined],
+  ])('stays unknown when a retry meets %s', async (_, status, code, kind, wait) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const headers: Record<string, string> = wait ? { 'Retry-After': String(wait) } : {};
+    serve(lost, () => refusal(code, headers, status), confirmed);
+    const { result, reaches, send } = setUp();
+    await send();
+
+    act(() => result.current.retry());
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        status: 'unknown',
+        retrying: false,
+        failure: { kind, code },
+      }),
+    );
+    expect(result.current.state).toHaveProperty(
+      'retryAt',
+      wait ? (expect.any(Number) as number) : undefined,
+    );
+    await act(() => vi.advanceTimersByTimeAsync((wait ?? 0) * 1_000));
+
+    act(() => result.current.retry());
+    await reaches('confirmed');
+    expect(sentKeys()).toHaveLength(3);
+    expect(new Set(sentKeys()).size).toBe(1);
+  });
+
+  it.each([
+    [400, 'VALIDATION_FAILED'],
+    [404, 'VISIT_NOT_FOUND'],
+    [409, 'VISIT_STATUS_CONFLICT'],
+    [422, 'VISIT_TIME_INVALID'],
+  ])('ends the action when a retry is judged with %i', async (status, code) => {
+    serve(lost, () => refusal(code, {}, status));
+    const { result, reaches, send } = setUp();
+    await send();
+
+    act(() => result.current.retry());
+    await reaches('refused');
+    act(() => result.current.retry());
+
+    expect(sentKeys()).toHaveLength(2);
+  });
+
+  it('takes a reused key on a first attempt as a refusal', async () => {
+    serve(() => refusal('IDEMPOTENCY_KEY_REUSED'));
+    const { result, send } = setUp();
+    await send();
+
+    expect(result.current.state.status).toBe('refused');
+  });
+
+  it.each(['confirmed', 'refused', 'discarded'])(
+    'holds the page while the result is unknown, and frees it once %s',
+    async (ending) => {
+      let answer: (response: Response) => void = () => {};
+      serve(lost, () => new Promise<Response>((resolve) => (answer = resolve)));
+      const { user, router } = renderPage();
+      const press = (name: string) => user.click(screen.getByRole('button', { name }));
+      const shows = (status: string) =>
+        waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(status));
+      async function expectHeld() {
+        expect(unloadIsHeld()).toBe(true);
+        await act(() => router.navigate('/other'));
+        expect(router.state.location.pathname).toBe('/');
+        await press('Stay');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      }
+
+      await press('Send');
+      await shows('unknown');
+      await expectHeld();
+      await press('Retry');
+      await shows('retrying');
+      await expectHeld();
+      await waitFor(() => expect(sentKeys()).toHaveLength(2));
+      act(() =>
+        answer(
+          ending === 'confirmed'
+            ? confirmed()
+            : ending === 'refused'
+              ? refusal('VISIT_STATUS_CONFLICT')
+              : lost(),
+        ),
+      );
+      if (ending === 'discarded') {
+        await shows('unknown');
+        await expectHeld();
+        await press('Discard');
+      }
+      await shows(ending === 'discarded' ? 'idle' : ending);
+
+      expect(unloadIsHeld()).toBe(false);
+      await act(() => router.navigate('/other'));
+      expect(router.state.location.pathname).toBe('/other');
+    },
+  );
 
   it('says so when a discarded request takes effect late', async () => {
     serve(lost);
