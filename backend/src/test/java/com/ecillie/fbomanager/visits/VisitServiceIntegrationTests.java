@@ -135,7 +135,7 @@ class VisitServiceIntegrationTests {
 				tuple("VISIT_MARK_INBOUND", "success", id, "status"),
 				tuple("VISIT_ARRIVE", "success", id, "parkingSpotCode,status,actualArrivalAt"),
 				tuple("VISIT_ASSIGN_PARKING", "success", id, "parkingSpotCode"),
-				tuple("VISIT_DEPART", "success", id, "parkingSpotCode,status,actualDepartureAt"),
+				tuple("VISIT_DEPART", "success", id, "status,actualDepartureAt"),
 				tuple("VISIT_CREATE", "success", otherId, "tailNumber,status,estimatedArrivalAt,estimatedDepartureAt"),
 				tuple("VISIT_CANCEL", "success", otherId, "status"));
 		assertThat(this.jdbc.sql("""
@@ -187,6 +187,45 @@ class VisitServiceIntegrationTests {
 		long cancelled = createVisit();
 		this.visits.cancel(new CancelVisit(cancelled, null), this.writer, key());
 		assertCancelRefused(cancelled);
+	}
+
+	@Test
+	void aDepartedVisitKeepsItsSpotAndAnotherAircraftCanArriveThereAtOnce() {
+		this.jdbc.sql("""
+				INSERT INTO aircraft (tail_number, manufacturer_name, model_name, aircraft_operation_type_code,
+				    fuel_type_code)
+				VALUES ('N2', 'Cessna', '172', 'GENERAL_AVIATION', 'AVGAS_100LL')
+				""").update();
+		long departing = createVisit();
+		this.visits.markInbound(departing, this.writer, key());
+		this.visits.arrive(new ArriveVisit(departing, "A1", ARRIVAL), this.writer, key());
+
+		var departed = this.visits.depart(new VisitTransition(departing, DEPARTURE), this.writer, key()).value();
+		long next = this.visits.create(new CreateVisit("N2", ARRIVAL, DEPARTURE, null), this.writer, key()).value()
+				.visitId();
+		this.visits.markInbound(next, this.writer, key());
+		var arrived = this.visits.arrive(new ArriveVisit(next, "A1", DEPARTURE), this.writer, key()).value();
+
+		assertThat(departed.parkingSpotCode()).isEqualTo("A1");
+		assertThat(arrived.parkingSpotCode()).isEqualTo("A1");
+		assertThat(status(next)).isEqualTo("ON_RAMP");
+		assertThat(status(departing)).isEqualTo("DEPARTED");
+		assertThat(spot(departing)).isEqualTo("A1");
+	}
+
+	@Test
+	void aMoveToTheSpotAlreadyHeldChangesNothingAndWritesNoRecord() {
+		long visit = createVisit();
+		this.visits.markInbound(visit, this.writer, key());
+		this.visits.arrive(new ArriveVisit(visit, "A1", ARRIVAL), this.writer, key());
+		String row = row(visit);
+		int recorded = events().size();
+
+		var moved = this.visits.assignParking(new AssignParking(visit, "A1"), this.writer, key()).value();
+
+		assertThat(moved.parkingSpotCode()).isEqualTo("A1");
+		assertThat(row(visit)).isEqualTo(row);
+		assertThat(events()).hasSize(recorded);
 	}
 
 	@Test
@@ -283,6 +322,11 @@ class VisitServiceIntegrationTests {
 	private String status(long visit) {
 		return this.jdbc.sql("SELECT status::text FROM aircraft_visits WHERE visit_id = :visit").param("visit", visit)
 				.query(String.class).single();
+	}
+
+	private String spot(long visit) {
+		return this.jdbc.sql("SELECT parking_spot_code FROM aircraft_visits WHERE visit_id = :visit")
+				.param("visit", visit).query(String.class).single();
 	}
 
 	private List<Object> cancellationReasons() {

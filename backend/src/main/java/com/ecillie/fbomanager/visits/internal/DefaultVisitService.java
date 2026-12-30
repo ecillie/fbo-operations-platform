@@ -44,6 +44,9 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	private static final Duration RETENTION = Duration.ofHours(24);
 	private static final String VISIT_TARGET = "AIRCRAFT_VISIT";
 
+	// Allows for a client clock that runs ahead of the server's.
+	private static final Duration ACTUAL_TIME_TOLERANCE = Duration.ofMinutes(5);
+
 	// Named as changed in audit events, but their values are never stored.
 	private static final Set<String> UNSTORED_AUDIT_VALUES = Set.of("notes");
 
@@ -102,6 +105,7 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 		if (command.actualArrivalAt() == null) {
 			throw new DomainValidationException("ARRIVAL_TIME_REQUIRED", "An actual arrival time is required.");
 		}
+		requireNotInFuture(command.actualArrivalAt());
 		return execute("arriveAircraftVisit", key, command, actor, () -> {
 			this.parking.lockAvailableSpot(command.parkingSpotCode());
 			AircraftVisit visit = lock(command.visitId());
@@ -122,6 +126,9 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 			this.parking.lockAvailableSpot(command.parkingSpotCode());
 			AircraftVisit visit = lock(command.visitId());
 			requireState(visit, VisitStatus.ON_RAMP);
+			if (command.parkingSpotCode().equals(visit.parkingSpotCode())) {
+				return visit;
+			}
 			requireSpotUnoccupied(command.parkingSpotCode(), visit.visitId());
 			return save(actor, AuditAction.VISIT_ASSIGN_PARKING, visit, copy(visit, command.parkingSpotCode(),
 					visit.status(), visit.actualArrivalAt(), visit.actualDepartureAt()));
@@ -136,6 +143,7 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 		if (command.occurredAt() == null) {
 			throw new DomainValidationException("DEPARTURE_TIME_REQUIRED", "An actual departure time is required.");
 		}
+		requireNotInFuture(command.occurredAt());
 		return execute("departAircraftVisit", key, command, actor, () -> {
 			AircraftVisit visit = lock(command.visitId());
 			requireState(visit, VisitStatus.ON_RAMP);
@@ -143,8 +151,8 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 				throw new DomainValidationException("VISIT_TIME_ORDER_INVALID",
 						"The departure time cannot precede the arrival time.");
 			}
-			return save(actor, AuditAction.VISIT_DEPART, visit,
-					copy(visit, null, VisitStatus.DEPARTED, visit.actualArrivalAt(), command.occurredAt()));
+			return save(actor, AuditAction.VISIT_DEPART, visit, copy(visit, visit.parkingSpotCode(),
+					VisitStatus.DEPARTED, visit.actualArrivalAt(), command.occurredAt()));
 		});
 	}
 
@@ -256,6 +264,13 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	private static DomainConflictException stateConflict(AircraftVisit visit, String target) {
 		return new DomainConflictException("VISIT_STATE_CONFLICT", "The visit cannot make the requested transition.",
 				Map.of("currentStatus", visit.status().name(), "target", target));
+	}
+
+	private void requireNotInFuture(Instant actualTime) {
+		if (actualTime.isAfter(this.clock.instant().plus(ACTUAL_TIME_TOLERANCE))) {
+			throw new DomainValidationException("ACTUAL_TIME_IN_FUTURE",
+					"An actual time cannot be more than five minutes in the future.");
+		}
 	}
 
 	private static void validateEstimatedTimes(Instant arrival, Instant departure) {

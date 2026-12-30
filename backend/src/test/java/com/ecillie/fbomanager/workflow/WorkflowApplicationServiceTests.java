@@ -33,6 +33,7 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
+import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.OperationalStatus;
@@ -46,6 +47,7 @@ import com.ecillie.fbomanager.visits.VisitModels.AircraftVisit;
 import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import com.ecillie.fbomanager.visits.VisitResourceAccess;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
+import com.ecillie.fbomanager.visits.VisitService.VisitTransition;
 import com.ecillie.fbomanager.visits.internal.DefaultVisitService;
 import com.ecillie.fbomanager.visits.internal.VisitRepository;
 import com.ecillie.fbomanager.workforce.WorkforceModels.WorkerShift;
@@ -54,8 +56,10 @@ import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import com.ecillie.fbomanager.workforce.WorkforceService.ShiftTransition;
 import com.ecillie.fbomanager.workforce.internal.DefaultWorkforceService;
 import com.ecillie.fbomanager.workforce.internal.WorkforceRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
@@ -99,6 +103,35 @@ class WorkflowApplicationServiceTests {
 		assertThatThrownBy(() -> service.arrive(new ArriveVisit(10L, "A1", NOW), actor(Capability.VISITS_WRITE),
 				new IdempotencyKey("workflow-unit-key-0002"))).isInstanceOf(DomainConflictException.class)
 				.hasMessageContaining("transition");
+	}
+
+	@Test
+	void visitActualTimesMoreThanFiveMinutesAheadOfTheClockAreRefused() {
+		VisitRepository repository = mock(VisitRepository.class);
+		var service = new DefaultVisitService(repository,
+				mock(com.ecillie.fbomanager.aircraft.AircraftResourceAccess.class), mock(ParkingResourceAccess.class),
+				this.idempotency, mock(com.ecillie.fbomanager.audit.AuditLog.class), Clock.fixed(NOW, ZoneOffset.UTC));
+		when(repository.findOperationalDetails(any(), any()))
+				.thenReturn(new RepositoryPage<>(java.util.List.of(), 0, 1, 0));
+		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+		ActorContext writer = actor(Capability.VISITS_WRITE);
+		Instant limit = NOW.plus(Duration.ofMinutes(5));
+
+		for (Instant accepted : new Instant[]{NOW.minusSeconds(60), limit}) {
+			when(repository.lock(10L)).thenReturn(Optional.of(visit(10L, VisitStatus.INBOUND)));
+			assertThat(service.arrive(new ArriveVisit(10L, "A1", accepted), writer, KEY).value().actualArrivalAt())
+					.isEqualTo(accepted);
+			when(repository.lock(10L)).thenReturn(Optional.of(visit(10L, VisitStatus.ON_RAMP)));
+			assertThat(service.depart(new VisitTransition(10L, accepted), writer, KEY).value().actualDepartureAt())
+					.isEqualTo(accepted);
+		}
+		Instant tooLate = limit.plusMillis(1);
+		assertThatThrownBy(() -> service.arrive(new ArriveVisit(10L, "A1", tooLate), writer, KEY))
+				.isInstanceOfSatisfying(DomainValidationException.class,
+						failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
+		assertThatThrownBy(() -> service.depart(new VisitTransition(10L, tooLate), writer, KEY)).isInstanceOfSatisfying(
+				DomainValidationException.class,
+				failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
 	}
 
 	@Test
