@@ -1,13 +1,14 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AirportTimeField, type AirportTimeValue } from '../index';
+import { AirportTimeField, type AirportTimeValue, AppTheme } from '../index';
 import { findAxeViolations } from '../testing/axe';
 import { renderThemed } from '../testing/render';
 
 const EMPTY: AirportTimeValue = { utc: null, problem: null };
+const INCOMPLETE: AirportTimeValue = { utc: null, problem: 'Enter a full date and time' };
 const OUTSIDE_YEARS = 'Enter a time in the years 1 to 9999';
 
 function renderField(initial: AirportTimeValue = EMPTY, timeZone = 'America/New_York') {
@@ -28,6 +29,9 @@ function renderField(initial: AirportTimeValue = EMPTY, timeZone = 'America/New_
         />
         <button type="button" onClick={() => setValue(EMPTY)}>
           Reset
+        </button>
+        <button type="button" onClick={() => setValue(INCOMPLETE)}>
+          Ask for a time
         </button>
       </>
     );
@@ -119,11 +123,10 @@ describe('airport time field', () => {
 
   it('reports a half-typed time when the field is left or Enter is pressed', () => {
     const { onChange } = renderField();
-    const incomplete = { utc: null, problem: 'Enter a full date and time' };
 
     setBadInput(true);
     fireEvent.keyDown(input(), { key: 'Enter' });
-    expect(onChange).toHaveBeenLastCalledWith(incomplete);
+    expect(onChange).toHaveBeenLastCalledWith(INCOMPLETE);
 
     setBadInput(false);
     fireEvent.blur(input());
@@ -131,24 +134,40 @@ describe('airport time field', () => {
 
     setBadInput(true);
     fireEvent.blur(input());
-    expect(onChange).toHaveBeenLastCalledWith(incomplete);
-    expect(input()).toHaveAccessibleDescription(incomplete.problem);
+    expect(onChange).toHaveBeenLastCalledWith(INCOMPLETE);
+    expect(input()).toHaveAccessibleDescription('Enter a full date and time');
   });
 
   it('reports an emptied field only for what the person typed, not for a problem the form gave', () => {
-    const incomplete = { utc: null, problem: 'Enter a full date and time' };
-    const { onChange } = renderField(incomplete);
+    const { onChange } = renderField(INCOMPLETE);
 
     fireEvent.blur(input());
     fireEvent.keyDown(input(), { key: 'Enter' });
     expect(onChange).not.toHaveBeenCalled();
-    expect(input()).toHaveAccessibleDescription(incomplete.problem);
+    expect(input()).toHaveAccessibleDescription('Enter a full date and time');
 
     setBadInput(true);
     fireEvent.blur(input());
     setBadInput(false);
     fireEvent.blur(input());
     expect(onChange).toHaveBeenLastCalledWith(EMPTY);
+  });
+
+  it('forgets a half-typed time once the form gives another value', async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderField();
+
+    setBadInput(true);
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenLastCalledWith(INCOMPLETE);
+    setBadInput(false);
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Ask for a time' }));
+    expect(input()).toHaveAccessibleDescription('Enter a full date and time');
+
+    onChange.mockClear();
+    fireEvent.blur(input());
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('does not hand on a year of more than four digits', () => {
@@ -183,13 +202,31 @@ describe('airport time field', () => {
     ['0001-01-01T00:00:00Z', 'America/New_York'],
     ['9999-12-31T23:30:00Z', 'Asia/Tokyo'],
     ['0000-07-01T12:30:00Z', 'America/New_York'],
-  ])('shows an empty input and the reason for the given moment %s in %s', (utc, timeZone) => {
+  ])('shows and reports once that the given moment %s cannot be shown in %s', (utc, timeZone) => {
     const { onChange } = renderField({ utc, problem: null }, timeZone);
 
     expect(input()).toHaveValue('');
     expect(input()).toHaveAccessibleDescription(OUTSIDE_YEARS);
     fireEvent.blur(input());
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange.mock.calls).toEqual([[{ utc: null, problem: OUTSIDE_YEARS }]]);
+  });
+
+  it('reports a given moment it cannot show once to a form that keeps it', () => {
+    const onChange = vi.fn<(value: AirportTimeValue) => void>();
+    // A new function each time, as a form that writes it in place gives.
+    const field = () => (
+      <AirportTimeField
+        id="arrival"
+        label="Arrival"
+        timeZone="America/New_York"
+        value={{ utc: '0001-01-01T00:00:00Z', problem: null }}
+        onChange={(value) => onChange(value)}
+      />
+    );
+    const { rerender } = render(field(), { wrapper: AppTheme });
+    rerender(field());
+
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it.each(['2026-02-30T10:00:00Z', 'tomorrow'])(
@@ -203,10 +240,12 @@ describe('airport time field', () => {
   );
 
   it('shows the problem of a given moment before its own reason', () => {
-    renderField({ utc: '0001-01-01T00:00:00Z', problem: 'Enter the arrival time.' });
+    const problem = 'Enter the arrival time.';
+    const { onChange } = renderField({ utc: '0001-01-01T00:00:00Z', problem });
 
     expect(input()).toHaveValue('');
-    expect(input()).toHaveAccessibleDescription('Enter the arrival time.');
+    expect(input()).toHaveAccessibleDescription(problem);
+    expect(onChange.mock.calls).toEqual([[{ utc: null, problem }]]);
   });
 
   // The input has no seconds, and without them the time falls before the year 1 in UTC.

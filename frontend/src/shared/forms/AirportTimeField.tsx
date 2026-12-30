@@ -4,7 +4,7 @@ import FormLabel from '@mui/material/FormLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Stack from '@mui/material/Stack';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import { AirportTimeError, airportLocalToUtc, utcToAirportLocal } from '../format/airportLocalTime';
 import { FormField } from './FormField';
@@ -19,6 +19,7 @@ export type AirportTimeFieldProps = {
   // The airport's IANA zone, such as "America/New_York".
   timeZone: string;
   value: AirportTimeValue;
+  // Also called once, with a problem, for a given time that the field cannot show.
   onChange: (value: AirportTimeValue) => void;
   // Shown in place of the field's own problem and of helperText.
   error?: string;
@@ -74,6 +75,10 @@ export function AirportTimeField({
   const [typed, setTyped] = useState<{ local: string; value: AirportTimeValue }>();
   const typedIsShown =
     typed && typed.value.utc === value.utc && typed.value.problem === value.problem;
+  // The form gave another value, so a later one with the same content is not what was typed either.
+  if (typed && !typedIsShown) {
+    setTyped(undefined);
+  }
   const converted = typedIsShown
     ? typed.local
     : value.utc
@@ -85,6 +90,18 @@ export function AirportTimeField({
   const problem = value.problem ?? (converted === null ? OUTSIDE_YEARS : undefined);
   // To the minute, because a given value may carry seconds.
   const chosen = moments.find((moment) => moment.slice(0, 16) === value.utc?.slice(0, 16));
+
+  // Without this the form would send a time that the person cannot see. A problem that the form
+  // gave with the time stays. Not through report, because nobody typed this.
+  const notShown = converted === null ? value.utc : null;
+  const reportNotShown = useEffectEvent(() =>
+    onChange({ utc: null, problem: value.problem ?? OUTSIDE_YEARS }),
+  );
+  useEffect(() => {
+    if (notShown) {
+      reportNotShown();
+    }
+  }, [notShown]);
 
   function report(nextLocal: string, next: AirportTimeValue) {
     setTyped({ local: nextLocal, value: next });
