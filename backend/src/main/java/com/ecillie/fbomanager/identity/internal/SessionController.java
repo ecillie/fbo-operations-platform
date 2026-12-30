@@ -1,6 +1,7 @@
 package com.ecillie.fbomanager.identity.internal;
 
 import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiResponse;
@@ -25,19 +26,25 @@ class SessionController {
 			Capability.TASKS_EXECUTE, Capability.DISPATCH_OVERRIDE);
 
 	private final Clock clock;
+	private final AirportTime airportTime;
 
-	SessionController(Clock clock) {
+	SessionController(Clock clock, AirportTime airportTime) {
 		this.clock = clock;
+		this.airportTime = airportTime;
 	}
 
 	@GetMapping
 	ApiResponse<SessionResponse> session(ActorContext actor, HttpServletResponse response) {
 		SignedInSession session = SignedInSession.current();
-		return ApiResponse.of(new SessionResponse(Long.toString(actor.workerId()), session.roleName(),
-				actor.capabilities().stream().filter(capability -> !UNPUBLISHED.contains(capability)).sorted().toList(),
-				session.csrfToken()), this.clock, response);
+		return ApiResponse.of(
+				new SessionResponse(Long.toString(actor.workerId()), session.roleName(),
+						actor.capabilities().stream().filter(capability -> !UNPUBLISHED.contains(capability)).sorted()
+								.toList(),
+						session.csrfToken(), this.airportTime.zoneId().getId()),
+				this.clock, response);
 	}
 
-	record SessionResponse(String workerId, String role, List<Capability> capabilities, String csrfToken) {
+	record SessionResponse(String workerId, String role, List<Capability> capabilities, String csrfToken,
+			String airportTimezone) {
 	}
 }
