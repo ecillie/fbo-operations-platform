@@ -74,6 +74,13 @@ public interface VisitService {
 
 	IdempotentResult<AircraftVisit> cancel(CancelVisit command, ActorContext actor, IdempotencyKey key);
 
+	/**
+	 * Refuses an actor who may not read visits. The reads below check this too; a
+	 * caller that has to parse its input calls this first, so that such an actor is
+	 * refused whatever the input is.
+	 */
+	void requireRead(ActorContext actor);
+
 	VisitDetail detail(long visitId, ActorContext actor);
 
 	OperationalVisitDetail operationalDetail(long visitId, ActorContext actor);

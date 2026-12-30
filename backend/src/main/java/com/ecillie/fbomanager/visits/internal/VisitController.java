@@ -112,6 +112,7 @@ class VisitController {
 					"estimatedDepartureAt",
 					"updatedAt"}, defaultSort = "estimatedArrivalAt,asc", tieBreaker = "visitId") ApiPageRequest page,
 			ActorContext actor, HttpServletResponse response) {
+		this.visits.requireRead(actor);
 		RepositoryPage<VisitDetail> found = this.visits.visits(filter(page), repositoryPage(page, "visitId"), actor);
 		return new ApiCollectionResponse<>(
 				found.items().stream().map(detail -> VisitResponse.of(detail.visit())).toList(),
@@ -142,6 +143,7 @@ class VisitController {
 	@GetMapping("/{visitId}")
 	ApiResponse<VisitDetailResponse> visit(@PathVariable String visitId, ActorContext actor,
 			HttpServletResponse response) {
+		this.visits.requireRead(actor);
 		return ApiResponse.of(VisitDetailResponse.of(this.visits.operationalDetail(id(visitId), actor)), this.clock,
 				response);
 	}

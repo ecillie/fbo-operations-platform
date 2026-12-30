@@ -214,6 +214,22 @@ class VisitReadHttpIntegrationTests {
 		}
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"", "?status=inbound", "?tailNumber=N1&tailNumber=N2", "?parkingSpotCode=-",
+			"?parkingAreaCode=A%20B", "?arrivalDateFrom=2026-02-30",
+			"?departureDateFrom=2026-05-02&departureDateTo=2026-05-01", "/999999", "/0", "/abc",
+			"/9223372036854775808"})
+	void theCapabilityIsCheckedBeforeTheRequestValues(String request) throws Exception {
+		HttpResponse<String> response = get(SignInFixture.sessionHeaders(this.jdbc, this.sessions), VISITS + request);
+
+		assertRefused(response, 403, "CAPABILITY_REQUIRED");
+		assertThat(this.jdbc.sql("""
+				SELECT action, outcome, reason, error_code FROM audit_events WHERE request_id = :request
+				""").param("request", response.headers().firstValue("X-Request-Id").orElseThrow()).query().listOfRows())
+				.containsExactly(Map.of("action", "CAPABILITY_CHECK", "outcome", "denied", "reason",
+						"Missing capability VISITS_READ", "error_code", "CAPABILITY_REQUIRED"));
+	}
+
 	private void area(String code, String parent) {
 		this.jdbc.sql("INSERT INTO parking_areas (area_code, parent_area_code, name) VALUES (:code, :parent, :code)")
 				.param("code", code).param("parent", parent).update();

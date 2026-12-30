@@ -197,6 +197,11 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	}
 
 	@Override
+	public void requireRead(ActorContext actor) {
+		actor.require(Capability.VISITS_READ);
+	}
+
+	@Override
 	@Transactional(readOnly = true)
 	public VisitDetail detail(long visitId, ActorContext actor) {
 		actor.require(Capability.VISITS_READ);
