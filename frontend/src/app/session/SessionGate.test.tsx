@@ -80,6 +80,7 @@ describe('SessionGate', () => {
       workerId: '7',
       role: 'DISPATCHER',
       capabilities: ['OPERATIONS_READ'],
+      airportTimezone: 'UTC',
     });
   });
 
