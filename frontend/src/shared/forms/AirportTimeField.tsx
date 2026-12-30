@@ -55,12 +55,13 @@ export function AirportTimeField({
 }: AirportTimeFieldProps) {
   // What the person last typed. A time with no single moment cannot be rebuilt from the value.
   const [typed, setTyped] = useState<{ local: string; value: AirportTimeValue }>();
-  const local =
-    typed && typed.value.utc === value.utc && typed.value.problem === value.problem
-      ? typed.local
-      : value.utc
-        ? utcToAirportLocal(value.utc, timeZone)
-        : '';
+  const typedIsShown =
+    typed && typed.value.utc === value.utc && typed.value.problem === value.problem;
+  const local = typedIsShown
+    ? typed.local
+    : value.utc
+      ? utcToAirportLocal(value.utc, timeZone)
+      : '';
   const moments = FOUR_DIGIT_YEAR.test(local) ? airportLocalToUtc(local, timeZone) : [];
   // To the minute, because a given value may carry seconds.
   const chosen = moments.find((moment) => moment.slice(0, 16) === value.utc?.slice(0, 16));
@@ -89,9 +90,11 @@ export function AirportTimeField({
   }
 
   // A half-typed time leaves the input's value empty, so no change event announces it.
+  // The form can set the same problem itself, so only what the person typed counts as reported.
   function readIfHalfTyped(input: HTMLInputElement) {
     const halfTyped = input.validity.badInput;
-    if (halfTyped ? value.problem !== INCOMPLETE : !input.value && value.problem === INCOMPLETE) {
+    const reported = typedIsShown && value.problem === INCOMPLETE;
+    if (halfTyped ? !reported : !input.value && reported) {
       read(input);
     }
   }

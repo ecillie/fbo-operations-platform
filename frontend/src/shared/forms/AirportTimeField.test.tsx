@@ -129,6 +129,22 @@ describe('airport time field', () => {
     expect(input()).toHaveAccessibleDescription(incomplete.problem);
   });
 
+  it('reports an emptied field only for what the person typed, not for a problem the form gave', () => {
+    const incomplete = { utc: null, problem: 'Enter a full date and time' };
+    const { onChange } = renderField(incomplete);
+
+    fireEvent.blur(input());
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input()).toHaveAccessibleDescription(incomplete.problem);
+
+    setBadInput(true);
+    fireEvent.blur(input());
+    setBadInput(false);
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY);
+  });
+
   it('does not hand on a year of more than four digits', () => {
     const { onChange } = renderField();
 
