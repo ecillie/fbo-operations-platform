@@ -132,8 +132,9 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 			AircraftVisit visit = lock(command.visitId());
 			requireState(visit, VisitStatus.INBOUND);
 			requireSpotUnoccupied(command.parkingSpotCode(), visit.visitId());
-			return save(actor, AuditAction.VISIT_ARRIVE, visit,
-					copy(visit, command.parkingSpotCode(), VisitStatus.ON_RAMP, command.actualArrivalAt(), null));
+			return place(actor, AuditAction.VISIT_ARRIVE, visit,
+					copy(visit, command.parkingSpotCode(), VisitStatus.ON_RAMP, command.actualArrivalAt(), null),
+					command.overrideReason());
 		});
 	}
 
@@ -151,8 +152,10 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 				return visit;
 			}
 			requireSpotUnoccupied(command.parkingSpotCode(), visit.visitId());
-			return save(actor, AuditAction.VISIT_ASSIGN_PARKING, visit, copy(visit, command.parkingSpotCode(),
-					visit.status(), visit.actualArrivalAt(), visit.actualDepartureAt()));
+			return place(
+					actor, AuditAction.VISIT_ASSIGN_PARKING, visit, copy(visit, command.parkingSpotCode(),
+							visit.status(), visit.actualArrivalAt(), visit.actualDepartureAt()),
+					command.overrideReason());
 		});
 	}
 
@@ -228,6 +231,28 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 	private IdempotentResult<AircraftVisit> execute(String operation, IdempotencyKey key, Object command,
 			ActorContext actor, Supplier<AircraftVisit> action) {
 		return this.idempotency.execute(operation, key, command, actor, 200, RETENTION, AircraftVisit.class, action);
+	}
+
+	// Passing over a preferred spot is an override: it needs its own permission and
+	// a reason, which is kept in a record of its own.
+	private AircraftVisit place(ActorContext actor, AuditAction action, AircraftVisit previous, AircraftVisit next,
+			String overrideReason) {
+		String category = this.repository.findDetail(previous.visitId()).orElseThrow(() -> notFound(previous.visitId()))
+				.categoryCode();
+		boolean override = this.parking.passesOverPreferredSpot(next.parkingSpotCode(), category,
+				previous.parkingSpotCode());
+		if (override) {
+			actor.require(Capability.DISPATCH_OVERRIDE);
+			if (overrideReason == null) {
+				throw new DomainValidationException("PARKING_OVERRIDE_REASON_REQUIRED",
+						"A reason is required to pass over a preferred parking spot.");
+			}
+		}
+		AircraftVisit saved = save(actor, action, previous, next);
+		if (override) {
+			record(actor, AuditAction.PARKING_OVERRIDE, auditValues(previous), saved, overrideReason);
+		}
+		return saved;
 	}
 
 	private AircraftVisit lock(long visitId) {

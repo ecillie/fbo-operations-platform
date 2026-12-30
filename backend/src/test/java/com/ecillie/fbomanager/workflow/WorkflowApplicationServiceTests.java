@@ -44,6 +44,7 @@ import com.ecillie.fbomanager.tasks.TaskService.DispatchTask;
 import com.ecillie.fbomanager.tasks.internal.DefaultTaskService;
 import com.ecillie.fbomanager.tasks.internal.TaskRepository;
 import com.ecillie.fbomanager.visits.VisitModels.AircraftVisit;
+import com.ecillie.fbomanager.visits.VisitModels.VisitDetail;
 import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import com.ecillie.fbomanager.visits.VisitResourceAccess;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
@@ -87,6 +88,7 @@ class WorkflowApplicationServiceTests {
 		AircraftVisit inbound = visit(10L, VisitStatus.INBOUND);
 		when(parking.lockAvailableSpot("A1")).thenReturn(spot);
 		when(repository.lock(10L)).thenReturn(Optional.of(inbound));
+		when(repository.findDetail(10L)).thenReturn(Optional.of(detail(inbound)));
 		when(repository.findOperationalDetails(any(), any()))
 				.thenReturn(new RepositoryPage<>(java.util.List.of(), 0, 1, 0));
 		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -114,6 +116,7 @@ class WorkflowApplicationServiceTests {
 		when(repository.findOperationalDetails(any(), any()))
 				.thenReturn(new RepositoryPage<>(java.util.List.of(), 0, 1, 0));
 		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+		when(repository.findDetail(10L)).thenReturn(Optional.of(detail(visit(10L, VisitStatus.INBOUND))));
 		ActorContext writer = actor(Capability.VISITS_WRITE);
 		Instant limit = NOW.plus(Duration.ofMinutes(5));
 
@@ -259,6 +262,10 @@ class WorkflowApplicationServiceTests {
 	private static AircraftVisit visit(long id, VisitStatus status) {
 		return new AircraftVisit(id, "N123AB", null, status, NOW.minusSeconds(600), null, NOW.plusSeconds(3600), null,
 				null, null);
+	}
+
+	private static VisitDetail detail(AircraftVisit visit) {
+		return new VisitDetail(visit, "Cessna", "172", "PISTON", "GENERAL_AVIATION", "AVGAS_100LL", null, null);
 	}
 
 	private static FixedPrecisionQuantity quantity(String value) {
