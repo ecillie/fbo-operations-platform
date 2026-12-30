@@ -12,8 +12,8 @@ import {
   type FormError,
   formatDatedInstant,
   FormField,
-  UnknownOutcomeState,
 } from '../../shared';
+import { UnknownActionResult } from './UnknownActionResult';
 import type { useVisitAction } from './useVisitAction';
 
 type Visit = Schemas['AircraftVisit'];
@@ -102,22 +102,7 @@ function EndVisitDialog<Variables>({
         <ErrorSummary errors={errors} attempt={answer.count + failedSubmits} />
         <Typography>{warning}</Typography>
         {children(errors.find((error) => error.fieldId === fieldId)?.message)}
-        {state.status === 'unknown' && (
-          <>
-            <UnknownOutcomeState
-              // Left out until the time the server asked to wait for has passed.
-              onRetry={state.retryAt === undefined ? action.retry : undefined}
-              onDiscard={action.discard}
-              retrying={state.retrying}
-            />
-            {state.failure && (
-              <Typography>The last retry did not get through: {state.failure.message}</Typography>
-            )}
-            {state.retryAt !== undefined && (
-              <Typography>Retry will be offered after a short wait.</Typography>
-            )}
-          </>
-        )}
+        <UnknownActionResult action={action} />
         <Box>
           <Button
             type="submit"
