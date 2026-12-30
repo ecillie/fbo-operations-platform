@@ -1149,7 +1149,7 @@ export interface components {
             data: components["schemas"]["ParkingArea"][];
             meta: components["schemas"]["ResponseMeta"];
         };
-        /** @description Surrounding whitespace is ignored in every value. */
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingAreaCreateRequest: {
             /** @description Stored in uppercase. */
             code: string;
@@ -1160,7 +1160,7 @@ export interface components {
             /** @description Must be sent; null when there are none. */
             notes: string | null;
         };
-        /** @description Surrounding whitespace is ignored in every value. */
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingAreaUpdateRequest: {
             /** @description Must be sent; null for a root area. */
             parentAreaCode: string | null;
@@ -1169,6 +1169,7 @@ export interface components {
             /** @description Must be sent; null when there are none. */
             notes: string | null;
         };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingAreaDeactivateRequest: {
             /** @description Why the area closes, 1 to 500 characters without surrounding whitespace. */
             reason?: string | null;
@@ -1212,7 +1213,7 @@ export interface components {
             page: components["schemas"]["PageMetadata"];
             meta: components["schemas"]["ResponseMeta"];
         };
-        /** @description Surrounding whitespace is ignored in every value. */
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingSpotCreateRequest: {
             /** @description Stored in uppercase. */
             code: string;
@@ -1222,7 +1223,7 @@ export interface components {
             /** @description Must be sent; null when there are none. */
             notes: string | null;
         };
-        /** @description Surrounding whitespace is ignored in every value. */
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingSpotUpdateRequest: {
             areaCode: string;
             /** @description 1 to 120 characters, unique among the spots of the area in any letter case. */
@@ -1230,6 +1231,7 @@ export interface components {
             /** @description Must be sent; null when there are none. */
             notes: string | null;
         };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ParkingSpotTakeOutOfServiceRequest: {
             /** @description Why the spot closes, 1 to 500 characters without surrounding whitespace. */
             reason?: string | null;
@@ -5303,17 +5305,6 @@ export interface operations {
             };
             413: components["responses"]["RequestTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
-            /** @description DOMAIN_RULE_VIOLATION when the database refuses the change. */
-            422: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    "Set-Cookie": components["headers"]["RotatedSession"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
         };
@@ -5467,7 +5458,7 @@ export interface operations {
                 };
             };
             406: components["responses"]["NotAcceptable"];
-            /** @description PARKING_CONFLICT when a spot of the same area has the name in any letter case. PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when an occupied spot would move from an open area into a closed one. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            /** @description PARKING_CONFLICT when a spot of the same area has the name in any letter case. PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when an occupied spot would move into another area that is closed, whether its present area is open or closed. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
             409: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
@@ -5480,17 +5471,6 @@ export interface operations {
             };
             413: components["responses"]["RequestTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
-            /** @description DOMAIN_RULE_VIOLATION when the database refuses the change. */
-            422: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    "Set-Cookie": components["headers"]["RotatedSession"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
         };
@@ -5805,17 +5785,6 @@ export interface operations {
             };
             413: components["responses"]["RequestTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
-            /** @description DOMAIN_RULE_VIOLATION when the database refuses the change. */
-            422: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    "Set-Cookie": components["headers"]["RotatedSession"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
         };
@@ -5894,17 +5863,6 @@ export interface operations {
                 };
             };
             413: components["responses"]["RequestTooLarge"];
-            /** @description DOMAIN_RULE_VIOLATION when the database refuses the change. */
-            422: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    "Set-Cookie": components["headers"]["RotatedSession"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
         };

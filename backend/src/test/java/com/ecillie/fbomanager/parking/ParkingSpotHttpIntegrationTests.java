@@ -300,25 +300,6 @@ class ParkingSpotHttpIntegrationTests {
 	}
 
 	@Test
-	void aChangeTheDatabaseRefusesAsAgainstARuleIsUnprocessable() throws Exception {
-		assertMatches(post(this.writer, SPOTS, json(fields("\"A1\"", "\"APRON\"", "\"Refused\""))), 201);
-		// No request the API accepts breaks a rule of the schema, so the test adds one.
-		this.jdbc.sql("ALTER TABLE parking_spots ADD CONSTRAINT test_rule CHECK (name <> 'Refused') NOT VALID")
-				.update();
-		try {
-			for (HttpResponse<String> response : List.of(
-					post(this.writer, SPOTS, json(fields("\"A2\"", "\"ROW\"", "\"Refused\""))),
-					put(this.writer, SPOTS + "/A1", json(replacement("\"APRON\"", "\"Refused\""))),
-					post(this.writer, SPOTS + "/A1/take-out-of-service", ""),
-					post(this.writer, SPOTS + "/A1/return-to-service", ""))) {
-				assertRefused(response, 422, "DOMAIN_RULE_VIOLATION");
-			}
-		} finally {
-			this.jdbc.sql("ALTER TABLE parking_spots DROP CONSTRAINT test_rule").update();
-		}
-	}
-
-	@Test
 	void aViewerCannotWrite() throws Exception {
 		Map<String, String> viewer = headersFor("VIEWER");
 

@@ -4369,18 +4369,6 @@ paths:
           $ref: '#/components/responses/RequestTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
-        '422':
-          description: >-
-            DOMAIN_RULE_VIOLATION when the database refuses the change.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-            Set-Cookie:
-              $ref: '#/components/headers/RotatedSession'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -4552,7 +4540,7 @@ paths:
           description: >-
             PARKING_CONFLICT when a spot of the same area has the name in any letter case.
             PARKING_SPOT_OCCUPIED, with the spot code in details.parkingSpotCode, when an occupied spot would move
-            from an open area into a closed one.
+            into another area that is closed, whether its present area is open or closed.
             CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
           headers:
             X-Request-Id:
@@ -4567,18 +4555,6 @@ paths:
           $ref: '#/components/responses/RequestTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
-        '422':
-          description: >-
-            DOMAIN_RULE_VIOLATION when the database refuses the change.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-            Set-Cookie:
-              $ref: '#/components/headers/RotatedSession'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -4949,18 +4925,6 @@ paths:
           $ref: '#/components/responses/RequestTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
-        '422':
-          description: >-
-            DOMAIN_RULE_VIOLATION when the database refuses the change.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-            Set-Cookie:
-              $ref: '#/components/headers/RotatedSession'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -5048,18 +5012,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '413':
           $ref: '#/components/responses/RequestTooLarge'
-        '422':
-          description: >-
-            DOMAIN_RULE_VIOLATION when the database refuses the change.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-            Set-Cookie:
-              $ref: '#/components/headers/RotatedSession'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -6231,7 +6183,7 @@ components:
       type: object
       additionalProperties: false
       required: [code, parentAreaCode, name, notes]
-      description: Surrounding whitespace is ignored in every value.
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
       properties:
         code:
           type: string
@@ -6255,7 +6207,7 @@ components:
       type: object
       additionalProperties: false
       required: [parentAreaCode, name, notes]
-      description: Surrounding whitespace is ignored in every value.
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
       properties:
         parentAreaCode:
           type: string
@@ -6274,6 +6226,7 @@ components:
     ParkingAreaDeactivateRequest:
       type: object
       additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
       properties:
         reason:
           type: string
@@ -6360,7 +6313,7 @@ components:
       type: object
       additionalProperties: false
       required: [code, areaCode, name, notes]
-      description: Surrounding whitespace is ignored in every value.
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
       properties:
         code:
           type: string
@@ -6382,7 +6335,7 @@ components:
       type: object
       additionalProperties: false
       required: [areaCode, name, notes]
-      description: Surrounding whitespace is ignored in every value.
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
       properties:
         areaCode:
           type: string
@@ -6399,6 +6352,7 @@ components:
     ParkingSpotTakeOutOfServiceRequest:
       type: object
       additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
       properties:
         reason:
           type: string

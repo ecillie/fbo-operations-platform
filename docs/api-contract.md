@@ -295,7 +295,7 @@ Saving needs the `ADMINISTRATION_WRITE` capability, which only the `ADMINISTRATO
 - Areas nest. `GET /parking-areas` returns every root area with its descendants. Neither it nor the preference lists are paged.
 - An area is open when it and every area above it are active. Deactivating an area closes it and everything beneath it, and leaves the spots' own status alone. An activated area stays closed while an area above it is inactive.
 - A spot is available when it is in service (`operationalStatus` is `AVAILABLE`), not occupied, and in an open area. It is occupied while a visit on the ramp holds it.
-- A change that would close an occupied spot is refused: deactivating an area or moving it under a closed one, moving the spot from an open area into a closed one, or taking it out of service.
+- A change that would close an occupied spot is refused: deactivating an area or moving it under a closed one, or taking the spot out of service. An occupied spot also cannot move into another area that is closed, whether its present area is open or closed. An update that keeps its area is never refused for occupancy.
 - The reason for deactivating an area or taking a spot out of service is optional and kept in the audit record.
 - `GET /parking-spots` is [paged](#4-bounded-collections-filtering-and-sorting), by `spotCode` unless sorted otherwise. It filters by `areaCode` (that area and the areas beneath it), `operationalStatus`, `occupied`, `available`, and `preferredForCategory`.
 - A preference ranks an aircraft category for an area or a spot, and a lower rank is stronger. The nearest preference wins: the spot's own, then its area's, then that of the closest area above. A preference list shows only what that area or spot itself holds.
@@ -312,6 +312,7 @@ Saving needs the `ADMINISTRATION_WRITE` capability, which only the `ADMINISTRATO
 | `PARKING_SPOT_OCCUPIED` | `409` | An occupied spot blocks the change. `details.parkingSpotCode` names it; a refused area change lists them in `details.parkingSpotCodes`, separated by commas. |
 | `PARKING_AREA_CYCLE` | `422` | The new parent is the area itself or lies beneath it. |
 | `PARKING_AREA_CLOSED` | `422` | A visit arrival or reassignment named a spot in a closed area. These commands have no HTTP route yet. |
+| `PARKING_SPOT_OUT_OF_SERVICE` | `422` | A visit arrival or reassignment named a spot that is out of service. These commands have no HTTP route yet. |
 
 ## 6. Idempotency and explicit retries
 
