@@ -7,7 +7,6 @@ import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
-import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -35,12 +34,9 @@ class SessionController {
 	@GetMapping
 	ApiResponse<SessionResponse> session(ActorContext actor, HttpServletResponse response) {
 		SignedInSession session = SignedInSession.current();
-		// The correlation filter has already put the request ID on the response.
-		ApiMeta meta = new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
 		return new ApiResponse<>(new SessionResponse(Long.toString(actor.workerId()), session.roleName(),
 				actor.capabilities().stream().filter(capability -> !UNPUBLISHED.contains(capability)).sorted().toList(),
-				session.csrfToken()), meta);
+				session.csrfToken()), ApiMeta.of(this.clock, response));
 	}
 
 	record SessionResponse(String workerId, String role, List<Capability> capabilities, String csrfToken) {

@@ -1,8 +1,8 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
 import static com.ecillie.fbomanager.web.RequestText.code;
-import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.aircraft.AircraftModels.AircraftCategory;
@@ -37,7 +37,6 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -241,19 +240,13 @@ class AircraftCatalogController {
 	}
 
 	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		return new ApiResponse<>(data, meta(response));
+		return new ApiResponse<>(data, ApiMeta.of(this.clock, response));
 	}
 
 	private <S, T> ApiCollectionResponse<T> collection(RepositoryPage<S> found, Function<S, T> mapper,
 			ApiPageRequest page, HttpServletResponse response) {
 		return new ApiCollectionResponse<>(found.items().stream().map(mapper).toList(),
-				ApiPageMetadata.of(page, found.total()), meta(response));
-	}
-
-	// The correlation filter has already put the request ID on the response.
-	private ApiMeta meta(HttpServletResponse response) {
-		return new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
+				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
 
 	private static <T> ResponseEntity<T> created(String collection, String key, T body) {
@@ -296,11 +289,11 @@ class AircraftCatalogController {
 	}
 
 	private static String categoryCode(String path) {
-		return pathCode(path, "AIRCRAFT_CATEGORY_NOT_FOUND", "The aircraft category was not found.");
+		return pathCode(path, CODE_FORMAT, "AIRCRAFT_CATEGORY_NOT_FOUND", "The aircraft category was not found.");
 	}
 
 	private static String operationTypeCode(String path) {
-		return pathCode(path, "OPERATION_TYPE_NOT_FOUND", "The operation type was not found.");
+		return pathCode(path, CODE_FORMAT, "OPERATION_TYPE_NOT_FOUND", "The operation type was not found.");
 	}
 
 	private static String manufacturerName(String path) {
@@ -319,16 +312,6 @@ class AircraftCatalogController {
 			throw new ApiException(HttpStatus.NOT_FOUND, errorCode, message);
 		}
 		return path;
-	}
-
-	// No record can have a code of another form, and the service fails on a blank
-	// one.
-	private static String pathCode(String path, String errorCode, String message) {
-		String code = normalizedCode(path);
-		if (!code.matches(CODE_FORMAT)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, errorCode, message);
-		}
-		return code;
 	}
 
 	/** A new category or operation type, trimmed, with its code uppercased. */

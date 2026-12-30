@@ -1,9 +1,9 @@
 package com.ecillie.fbomanager.parking.internal;
 
 import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
-import static com.ecillie.fbomanager.parking.internal.ParkingResponses.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.parking.ParkingAreaService;

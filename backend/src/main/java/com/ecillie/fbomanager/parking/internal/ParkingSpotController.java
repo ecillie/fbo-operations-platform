@@ -1,11 +1,10 @@
 package com.ecillie.fbomanager.parking.internal;
 
 import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
-import static com.ecillie.fbomanager.parking.internal.ParkingResponses.meta;
-import static com.ecillie.fbomanager.parking.internal.ParkingResponses.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.code;
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpot;
@@ -22,6 +21,7 @@ import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
+import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
@@ -109,7 +109,7 @@ class ParkingSpotController {
 		}
 		RepositoryPage<SpotView> found = this.spots.spots(filter, repositoryPage(page), actor);
 		return new ApiCollectionResponse<>(found.items().stream().map(SpotResponse::of).toList(),
-				ApiPageMetadata.of(page, found.total()), meta(this.clock, response));
+				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.

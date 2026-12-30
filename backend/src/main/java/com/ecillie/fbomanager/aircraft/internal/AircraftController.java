@@ -6,6 +6,7 @@ import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController
 import static com.ecillie.fbomanager.web.RequestText.code;
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
+import static com.ecillie.fbomanager.web.RequestText.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.administration.AdministrationModels.CustomerSummary;
@@ -39,7 +40,6 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -112,7 +112,7 @@ class AircraftController {
 				codeFilter(page, "categoryCode"), textFilter(page));
 		RepositoryPage<Aircraft> found = this.aircraft.aircraft(filter, repositoryPage(page), actor);
 		return new ApiCollectionResponse<>(found.items().stream().map(AircraftResponse::of).toList(),
-				ApiPageMetadata.of(page, found.total()), meta(response));
+				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -158,23 +158,11 @@ class AircraftController {
 	}
 
 	private <T> ApiResponse<T> envelope(T data, HttpServletResponse response) {
-		return new ApiResponse<>(data, meta(response));
+		return new ApiResponse<>(data, ApiMeta.of(this.clock, response));
 	}
 
-	// The correlation filter has already put the request ID on the response.
-	private ApiMeta meta(HttpServletResponse response) {
-		return new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
-	}
-
-	// No aircraft has a tail number of another form, and the service fails on a
-	// blank one.
 	private static String tailNumber(String path) {
-		String tailNumber = normalizedCode(path);
-		if (!tailNumber.matches(STORED_TAIL_NUMBER)) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "AIRCRAFT_NOT_FOUND", "The aircraft was not found.");
-		}
-		return tailNumber;
+		return pathCode(path, STORED_TAIL_NUMBER, "AIRCRAFT_NOT_FOUND", "The aircraft was not found.");
 	}
 
 	// The body's format admits 19 digits, some of which no BIGINT holds, so no

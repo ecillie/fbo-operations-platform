@@ -23,7 +23,6 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -60,7 +59,7 @@ class CustomerController {
 		CustomerFilter filter = new CustomerFilter(activeFilter(page), nameFilter(page));
 		RepositoryPage<Customer> found = this.administration.customers(filter, repositoryPage(page), actor);
 		return new ApiCollectionResponse<>(found.items().stream().map(CustomerResponse::of).toList(),
-				ApiPageMetadata.of(page, found.total()), meta(response));
+				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -103,13 +102,7 @@ class CustomerController {
 	}
 
 	private ApiResponse<CustomerResponse> envelope(Customer customer, HttpServletResponse response) {
-		return new ApiResponse<>(CustomerResponse.of(customer), meta(response));
-	}
-
-	// The correlation filter has already put the request ID on the response.
-	private ApiMeta meta(HttpServletResponse response) {
-		return new ApiMeta(response.getHeader(ApiConstants.REQUEST_ID_HEADER),
-				this.clock.instant().truncatedTo(ChronoUnit.MICROS));
+		return new ApiResponse<>(CustomerResponse.of(customer), ApiMeta.of(this.clock, response));
 	}
 
 	// No customer has an ID of another form.

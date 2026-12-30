@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.web;
 
 import com.ecillie.fbomanager.shared.NaturalKey;
 import java.util.Optional;
+import org.springframework.http.HttpStatus;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -55,5 +56,17 @@ public final class RequestText {
 		// throws.
 		String stripped = value.strip();
 		return stripped.matches("\\p{ASCII}+") ? NaturalKey.code(stripped) : stripped;
+	}
+
+	/**
+	 * The normalized code, or a 404 with this error and message: nothing stored has
+	 * a code of another form, and the services fail on a blank one.
+	 */
+	public static String pathCode(String path, String format, String error, String message) {
+		String code = normalizedCode(path);
+		if (!code.matches(format)) {
+			throw new ApiException(HttpStatus.NOT_FOUND, error, message);
+		}
+		return code;
 	}
 }
