@@ -12,7 +12,6 @@ import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
-import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.NaturalKey;
 import java.time.Clock;
@@ -112,7 +111,7 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 			Map<String, ParkingArea> areas = byCode(this.repository.lockAreas());
 			ParkingArea previous = areas.get(areaCode);
 			if (previous == null) {
-				throw areaNotFound(areaCode);
+				throw ParkingFailures.areaNotFound(areaCode);
 			}
 			ParkingArea next = change.apply(previous);
 			requireParent(next, areas);
@@ -150,7 +149,7 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 			}
 		}
 		if (parent != null && !areas.containsKey(parent)) {
-			throw areaNotFound(parent);
+			throw ParkingFailures.areaNotFound(parent);
 		}
 	}
 
@@ -166,7 +165,7 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 	private AreaNode subtree(String areaCode) {
 		List<AreaState> states = this.repository.findAreaWithDescendants(areaCode);
 		if (states.isEmpty()) {
-			throw areaNotFound(areaCode);
+			throw ParkingFailures.areaNotFound(areaCode);
 		}
 		return node(states.getFirst(), childrenByParent(states));
 	}
@@ -187,11 +186,6 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 
 	private static ParkingArea withActive(ParkingArea area, boolean active) {
 		return new ParkingArea(area.areaCode(), area.parentAreaCode(), area.name(), area.notes(), active, area.audit());
-	}
-
-	private static DomainNotFoundException areaNotFound(String areaCode) {
-		return new DomainNotFoundException("PARKING_AREA_NOT_FOUND", "The parking area was not found.",
-				Map.of("parkingAreaCode", areaCode));
 	}
 
 	private void record(ActorContext actor, AuditAction action, String areaCode, Map<String, String> previous,

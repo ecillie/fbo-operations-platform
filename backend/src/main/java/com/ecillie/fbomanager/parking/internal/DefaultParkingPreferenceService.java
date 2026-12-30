@@ -110,7 +110,7 @@ public class DefaultParkingPreferenceService implements ParkingPreferenceService
 		String categoryCode = preference.aircraftCategoryCode();
 		return translateSave("parking_spot_preferences_category_fk", categoryCode, () -> {
 			// Locked first for the same reason as the area of an area preference.
-			this.spots.lockSpot(spotCode).orElseThrow(() -> spotNotFound(spotCode));
+			this.spots.lockSpot(spotCode).orElseThrow(() -> ParkingFailures.spotNotFound(spotCode));
 			Short previous = this.preferences.lockSpotPreference(spotCode, categoryCode)
 					.map(ParkingSpotPreference::preferenceRank).orElse(null);
 			ParkingSpotPreference saved = this.preferences.saveSpotPreference(preference);
@@ -139,30 +139,20 @@ public class DefaultParkingPreferenceService implements ParkingPreferenceService
 
 	private void requireArea(String areaCode) {
 		if (this.areas.findAreaWithDescendants(areaCode).isEmpty()) {
-			throw areaNotFound(areaCode);
+			throw ParkingFailures.areaNotFound(areaCode);
 		}
 	}
 
 	private void lockArea(String areaCode) {
 		if (this.areas.lockAreas().stream().noneMatch(area -> area.areaCode().equals(areaCode))) {
-			throw areaNotFound(areaCode);
+			throw ParkingFailures.areaNotFound(areaCode);
 		}
 	}
 
 	private void requireSpot(String spotCode) {
 		if (this.spots.findSpot(spotCode).isEmpty()) {
-			throw spotNotFound(spotCode);
+			throw ParkingFailures.spotNotFound(spotCode);
 		}
-	}
-
-	private static DomainNotFoundException areaNotFound(String areaCode) {
-		return new DomainNotFoundException("PARKING_AREA_NOT_FOUND", "The parking area was not found.",
-				Map.of("parkingAreaCode", NaturalKey.code(areaCode)));
-	}
-
-	private static DomainNotFoundException spotNotFound(String spotCode) {
-		return new DomainNotFoundException("PARKING_SPOT_NOT_FOUND", "The parking spot was not found.",
-				Map.of("parkingSpotCode", NaturalKey.code(spotCode)));
 	}
 
 	// The parking module may not depend on the aircraft module, so an unknown

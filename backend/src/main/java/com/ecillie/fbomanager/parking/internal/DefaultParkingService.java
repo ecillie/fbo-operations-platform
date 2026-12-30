@@ -2,7 +2,6 @@ package com.ecillie.fbomanager.parking.internal;
 
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpot;
 import com.ecillie.fbomanager.parking.ParkingResourceAccess;
-import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import java.util.Map;
@@ -45,9 +44,7 @@ public class DefaultParkingService implements ParkingResourceAccess {
 	}
 
 	private ParkingSpot required(String spotCode) {
-		return this.repository.lockSpot(spotCode)
-				.orElseThrow(() -> new DomainNotFoundException("PARKING_SPOT_NOT_FOUND",
-						"The parking spot was not found.", Map.of("parkingSpotCode", spotCode)));
+		return this.repository.lockSpot(spotCode).orElseThrow(() -> ParkingFailures.spotNotFound(spotCode));
 	}
 
 }

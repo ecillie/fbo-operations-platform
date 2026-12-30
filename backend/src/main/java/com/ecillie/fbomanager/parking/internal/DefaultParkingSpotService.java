@@ -14,8 +14,6 @@ import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
-import com.ecillie.fbomanager.shared.DomainNotFoundException;
-import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
@@ -95,7 +93,7 @@ public class DefaultParkingSpotService implements ParkingSpotService {
 			Map<String, Boolean> open = this.areas.findAreas().stream()
 					.collect(Collectors.toMap(state -> state.area().areaCode(), AreaState::open));
 			if (!open.containsKey(spot.parkingAreaCode())) {
-				throw areaNotFound(spot.parkingAreaCode());
+				throw ParkingFailures.areaNotFound(spot.parkingAreaCode());
 			}
 			// An update in place closes nothing, so it is allowed in a closed area too.
 			boolean moves = !spot.parkingAreaCode().equals(previous.parkingAreaCode());
@@ -144,16 +142,16 @@ public class DefaultParkingSpotService implements ParkingSpotService {
 
 	private SpotView view(String spotCode) {
 		return this.repository.findSpotView(spotCode, this.occupancy.occupiedSpotCodes())
-				.orElseThrow(() -> spotNotFound(spotCode));
+				.orElseThrow(() -> ParkingFailures.spotNotFound(spotCode));
 	}
 
 	private ParkingSpot lockedSpot(String spotCode) {
-		return this.repository.lockSpot(spotCode).orElseThrow(() -> spotNotFound(spotCode));
+		return this.repository.lockSpot(spotCode).orElseThrow(() -> ParkingFailures.spotNotFound(spotCode));
 	}
 
 	private void requireArea(String areaCode) {
 		if (this.areas.findAreaWithDescendants(areaCode).isEmpty()) {
-			throw areaNotFound(areaCode);
+			throw ParkingFailures.areaNotFound(areaCode);
 		}
 	}
 
@@ -167,16 +165,6 @@ public class DefaultParkingSpotService implements ParkingSpotService {
 	private static ParkingSpot withStatus(ParkingSpot spot, OperationalStatus status) {
 		return new ParkingSpot(spot.spotCode(), spot.parkingAreaCode(), spot.name(), status, spot.notes(),
 				spot.audit());
-	}
-
-	private static DomainNotFoundException spotNotFound(String spotCode) {
-		return new DomainNotFoundException("PARKING_SPOT_NOT_FOUND", "The parking spot was not found.",
-				Map.of("parkingSpotCode", NaturalKey.code(spotCode)));
-	}
-
-	private static DomainNotFoundException areaNotFound(String areaCode) {
-		return new DomainNotFoundException("PARKING_AREA_NOT_FOUND", "The parking area was not found.",
-				Map.of("parkingAreaCode", areaCode));
 	}
 
 	private void record(ActorContext actor, AuditAction action, String spotCode, Map<String, String> previous,
