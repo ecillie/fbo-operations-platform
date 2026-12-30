@@ -65,19 +65,45 @@ export function StaleDataState({
   );
 }
 
-export function UnknownOutcomeState({ onRetry }: { onRetry?: () => void }) {
+export function UnknownOutcomeState({
+  onRetry,
+  onDiscard,
+  retrying = false,
+}: {
+  onRetry?: () => void;
+  onDiscard?: () => void;
+  retrying?: boolean;
+}) {
+  const hasActions = Boolean(onRetry || onDiscard);
+  const busy = hasActions && retrying;
+  const advice = busy
+    ? 'The request is being sent again.'
+    : 'Check the current record before trying again.';
+  const discardWarning = onDiscard
+    ? ' If you discard it, the first request can still take effect.'
+    : '';
+
   return (
     <OutcomeAlert
       severity="warning"
       action={
-        onRetry && (
-          <Button color="inherit" onClick={onRetry}>
-            Retry
-          </Button>
+        hasActions && (
+          <>
+            {onRetry && (
+              <Button color="inherit" disabled={busy} onClick={onRetry}>
+                Retry
+              </Button>
+            )}
+            {onDiscard && (
+              <Button color="inherit" disabled={busy} onClick={onDiscard}>
+                Discard
+              </Button>
+            )}
+          </>
         )
       }
     >
-      The change may or may not have happened. Check the current record before trying again.
+      {`The change may or may not have happened. ${advice}${discardWarning}`}
     </OutcomeAlert>
   );
 }

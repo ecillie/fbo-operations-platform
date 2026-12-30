@@ -145,8 +145,38 @@ describe('UnknownOutcomeState', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('offers retry and discard and warns that a discarded request can still take effect', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const onDiscard = vi.fn();
+    renderThemed(<UnknownOutcomeState onRetry={onRetry} onDiscard={onDiscard} />);
+
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+    expect(onDiscard).toHaveBeenCalledOnce();
+    expect(onRetry).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'the first request can still take effect',
+      ),
+    );
+  });
+
+  it('disables both buttons and says the request is being sent again while retrying', async () => {
+    renderThemed(<UnknownOutcomeState onRetry={() => {}} onDiscard={() => {}} retrying />);
+
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('The request is being sent again.'),
+    );
+  });
+
   it('passes the axe check', async () => {
-    const { container } = renderThemed(<UnknownOutcomeState onRetry={() => {}} />);
+    const { container } = renderThemed(
+      <UnknownOutcomeState onRetry={() => {}} onDiscard={() => {}} />,
+    );
     await screen.findByText(/may or may not/);
 
     await expect(findAxeViolations(container)).resolves.toEqual([]);
