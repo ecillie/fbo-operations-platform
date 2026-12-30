@@ -14,7 +14,8 @@ type ComparedField<Body> = {
 
 /**
  * Saving a record from a form that reads it once. Save reads the record again first, and when a
- * field of the form changed since the form opened, nothing is sent until the person has chosen.
+ * field of the form changed since the form opened, nothing is sent until the person has chosen. A
+ * change that the person's own save made, although its answer was lost, is not asked about.
  */
 export function useCheckedSave<
   Body extends { [Field in keyof Body]: string | null },
@@ -43,6 +44,8 @@ export function useCheckedSave<
   const [checking, setChecking] = useState(false);
   const [readFailure, setReadFailure] = useState<ApiFailure>();
   const [conflict, setConflict] = useState<{ current: Item; body: Body }>();
+  // What the last save sent, when its answer was lost and it may have taken effect.
+  const [unanswered, setUnanswered] = useState<Body>();
 
   if (!opened && record) {
     setOpened({ record, version: 0 });
@@ -65,7 +68,15 @@ export function useCheckedSave<
 
   function send(body: Body) {
     setConflict(undefined);
-    save.mutate(variables(body), { onSuccess: open });
+    setUnanswered(undefined);
+    save.mutate(variables(body), {
+      onSuccess: open,
+      onError: (error) => {
+        if (error instanceof ApiFailure && error.kind === 'unknown-outcome') {
+          setUnanswered(body);
+        }
+      },
+    });
   }
 
   async function submit(body: Body) {
@@ -85,11 +96,15 @@ export function useCheckedSave<
     if (!mounted.current) {
       return;
     }
-    const before = opened!.record;
-    if (compared.some(({ field }) => before[field] !== current[field])) {
-      setConflict({ current, body });
-    } else {
+    const holds = (values: Body) => compared.every(({ field }) => values[field] === current[field]);
+    if (holds(opened!.record)) {
       send(body);
+    } else if (unanswered && holds(unanswered)) {
+      // The save whose answer was lost took effect, so this change is the person's own.
+      setOpened((now) => ({ record: current, version: now!.version }));
+      send(body);
+    } else {
+      setConflict({ current, body });
     }
   }
 

@@ -53,8 +53,8 @@ function serve(changes: Partial<Area> = {}) {
   return state;
 }
 
-/** Records each save and answers it with the area as saved, unless `answer` is given. */
-function serveSave(answer?: () => Response) {
+/** Records each save and answers it with the area as saved, unless `answer` gives another answer. */
+function serveSave(answer?: () => Response | undefined) {
   const bodies: unknown[] = [];
   server.use(
     offContractHandler(AREA, 'put', async (request) => {
@@ -254,6 +254,47 @@ describe('AreaPage', () => {
 
     expect(await screen.findByText(/may or may not have happened/)).toBeInTheDocument();
     expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
+
+  it('saves again without asking when the save with the lost answer took effect', async () => {
+    const state = serve();
+    const bodies = serveSave(() => {
+      if (bodies.length > 1) {
+        return undefined;
+      }
+      state.area = { ...state.area, ...typed };
+      return HttpResponse.error();
+    });
+    const { user } = await edit();
+    await user.click(saveButton());
+    await screen.findByText(/may or may not have happened/);
+
+    await user.type(nameField(), ' 2');
+    await user.click(saveButton());
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(bodies).toEqual([typed, { ...typed, name: 'North apron 2' }]);
+
+    // The area still answers with the first save, as if someone had put those values back.
+    await user.click(saveButton());
+
+    expect(await screen.findByRole('button', { name: 'Save anyway' })).toBeInTheDocument();
+    expect(bodies).toHaveLength(2);
+  });
+
+  it('asks after a lost answer when the area holds something other than what was sent', async () => {
+    const state = serve();
+    const bodies = serveSave(() => HttpResponse.error());
+    const { user } = await edit();
+    await user.click(saveButton());
+    await screen.findByText(/may or may not have happened/);
+    state.area = { ...state.area, ...typed, notes: 'Resurfaced' };
+
+    await user.click(saveButton());
+
+    const row = await screen.findByRole('row', { name: /^Notes/ });
+    expect(within(row).getByText('Resurfaced')).toBeInTheDocument();
+    expect(bodies).toEqual([typed]);
   });
 
   it('closes and reopens on one click, showing the new state once confirmed', async () => {
