@@ -141,6 +141,7 @@ Each rule below is enforced in the database by a constraint, a partial unique in
 - An aircraft has at most one active visit (`EXPECTED`, `INBOUND`, or `ON_RAMP`). Partial unique index `aircraft_visits_one_active_per_aircraft_uq`.
 - A spot holds at most one `ON_RAMP` visit. Partial unique index `aircraft_visits_one_on_ramp_per_spot_uq`.
 - A visit can go `ON_RAMP` only at an existing spot that is `AVAILABLE`. Trigger `validate_visit_parking`.
+- A visit needs a spot in an open area: the area and every area above it are active. The backend service enforces this when a visit arrives at or moves to a spot, not a constraint or trigger.
 - A spot with an `ON_RAMP` visit cannot be marked `OUT_OF_SERVICE`. Trigger `prevent_occupied_spot_shutdown`.
 - Parking areas cannot form a cycle. Trigger `prevent_parking_area_cycle` walks the ancestors with a recursive query. Sibling area names and spot names within an area are unique, ignoring case.
 

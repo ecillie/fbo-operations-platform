@@ -26,8 +26,11 @@ public class DefaultParkingService implements ParkingService, ParkingResourceAcc
 
 	private final ParkingRepository repository;
 
-	public DefaultParkingService(ParkingRepository repository) {
+	private final ParkingAreaRepository areas;
+
+	public DefaultParkingService(ParkingRepository repository, ParkingAreaRepository areas) {
 		this.repository = repository;
+		this.areas = areas;
 	}
 
 	@Override
@@ -97,7 +100,20 @@ public class DefaultParkingService implements ParkingService, ParkingResourceAcc
 			throw new DomainValidationException("PARKING_SPOT_OUT_OF_SERVICE", "The parking spot is out of service.",
 					Map.of("parkingSpotCode", spot.spotCode()));
 		}
+		requireOpenArea(spot);
 		return spot;
+	}
+
+	// The caller holds the spot, and this later statement sees a closure that held
+	// it first. Take no area lock here: a closure locks areas before spots, so an
+	// arrival holding its spot and waiting for an area would deadlock with it.
+	private void requireOpenArea(ParkingSpot spot) {
+		boolean open = this.areas.findAreas().stream()
+				.anyMatch(state -> state.open() && state.area().areaCode().equals(spot.parkingAreaCode()));
+		if (!open) {
+			throw new DomainValidationException("PARKING_AREA_CLOSED", "The parking area is closed.",
+					Map.of("parkingSpotCode", spot.spotCode()));
+		}
 	}
 
 	private ParkingSpot required(String spotCode, boolean lock) {
