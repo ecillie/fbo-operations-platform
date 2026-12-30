@@ -82,6 +82,11 @@ public class DefaultAdministrationService implements AdministrationService {
 	}
 
 	@Override
+	public void requireAdministrationRead(ActorContext actor) {
+		actor.require(Capability.ADMINISTRATION_READ);
+	}
+
+	@Override
 	@Transactional(readOnly = true)
 	public Customer customer(long customerId, ActorContext actor) {
 		actor.require(Capability.ADMINISTRATION_READ);

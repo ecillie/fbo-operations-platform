@@ -376,7 +376,7 @@ class ParkingSpotServiceTests {
 	}
 
 	private void arrive(long visitId, String spotCode) {
-		this.visits.arrive(new ArriveVisit(visitId, spotCode, Instant.now()), this.writer,
+		this.visits.arrive(new ArriveVisit(visitId, spotCode, Instant.now(), null), this.writer,
 				new IdempotencyKey(UUID.randomUUID().toString()));
 	}
 

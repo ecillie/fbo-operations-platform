@@ -96,10 +96,10 @@ Every role holds the general reads: `AIRCRAFT_READ`, `PARKING_READ`, `VISITS_REA
 | `TASKS_WRITE` | Create, dispatch, and cancel tasks, and complete any task. |
 | `TASKS_EXECUTE` | Complete a task assigned to the signed-in worker. Dispatch is what starts a task. |
 | `SECURITY_WRITE` | Save roles, create workers, change a worker's role or active state, and link or disable identities. |
-| `DISPATCH_OVERRIDE` | Not delivered. Intended for overriding a documented parking or dispatch preference with a reason; it never bypasses database safety constraints. |
+| `DISPATCH_OVERRIDE` | Pass over a preferred parking spot, with a reason; it never bypasses database safety constraints. |
 | `AUDIT_READ` | Not delivered. Intended for bounded search and export of audit events. |
 
-`GET /api/v1/session` omits `SECURITY_WRITE`, `FUEL_ADJUST`, and `TASKS_EXECUTE`, because the published `v1` contract closes its capability list. The server still enforces them.
+`GET /api/v1/session` omits `SECURITY_WRITE`, `FUEL_ADJUST`, `TASKS_EXECUTE`, and `DISPATCH_OVERRIDE`, because the published `v1` contract closes its capability list. The server still enforces them.
 
 ### 4.2 Initial role/capability matrix
 
@@ -129,7 +129,7 @@ Every role holds the general reads: `AIRCRAFT_READ`, `PARKING_READ`, `VISITS_REA
 | `TASKS_WRITE` | ✓ | ✓ |  | ✓ |  |  |
 | `TASKS_EXECUTE` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
 | `SECURITY_WRITE` | ✓ |  |  |  |  |  |
-| `DISPATCH_OVERRIDE` (not delivered) |  |  |  |  |  |  |
+| `DISPATCH_OVERRIDE` | ✓ | ✓ |  |  |  |  |
 | `AUDIT_READ` (not delivered) |  |  |  |  |  |  |
 
 `OPERATOR` covers line-service and fueling work for the MVP. Narrower site-specific roles, for example to separate fuel duties, need a migration that grants their capabilities. When `AUDIT_READ` is delivered, `ADMINISTRATOR` and `FUEL_MANAGER` are meant to hold it, with `FUEL_MANAGER` limited to inventory-related event categories. Only `ADMINISTRATOR` holds `SECURITY_WRITE`. At least two administrators are recommended after bootstrap so loss of one identity does not prevent recovery.
@@ -236,6 +236,13 @@ Issue #16 delivers the [parking routes](api-contract.md#57-parking), and audit e
 
 Deactivating an area and taking a spot out of service record the reason when one is given. Notes are never stored in an audit event; a change to them is only named.
 
+Issue #17 delivers `DISPATCH_OVERRIDE`, and audit events for every successful visit change:
+
+- visits: `VISIT_CREATE`, `VISIT_UPDATE`, `VISIT_MARK_INBOUND`, `VISIT_ARRIVE`, `VISIT_ASSIGN_PARKING`, `VISIT_DEPART`, and `VISIT_CANCEL`; and
+- parking overrides: `PARKING_OVERRIDE`, written with the reason next to the arrival or parking event.
+
+Cancelling a visit records the reason when one is given.
+
 These are not delivered:
 
 | Deferred | Current behavior |
@@ -243,7 +250,6 @@ These are not delivered:
 | A worker viewing and revoking their own sessions, and administrator "revoke sessions" | No endpoint. Sessions end through logout, deactivation, identity disablement, the limit, or expiry. |
 | Cleanup of expired and revoked session rows | The rows are refused but kept. |
 | Auditing of denied CSRF attempts | Refused with `403` and not recorded in `audit_events`. |
-| `DISPATCH_OVERRIDE` and its audit events | No capability or override command exists. |
 | `AUDIT_READ`, audit search and export | No capability or interface exists. |
 | Changing capability mappings in the application | Grants change only by migration, which is recorded as `MIGRATION_APPLY`. A role saved by a service has no capabilities. |
 | Audit events for fuel movements, and for other reference configuration, such as service types, vehicles, and fuel tanks | The changes are not recorded in `audit_events`. |

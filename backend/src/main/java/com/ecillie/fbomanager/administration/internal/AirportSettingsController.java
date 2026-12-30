@@ -4,7 +4,6 @@ import com.ecillie.fbomanager.administration.AdministrationModels.AirportSetting
 import com.ecillie.fbomanager.administration.AdministrationService;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,7 +33,8 @@ class AirportSettingsController {
 
 	@GetMapping
 	ApiResponse<AirportSettingsResponse> airportSettings(ActorContext actor, HttpServletResponse response) {
-		return envelope(this.administration.airportSettings(actor), response);
+		return ApiResponse.of(AirportSettingsResponse.of(this.administration.airportSettings(actor)), this.clock,
+				response);
 	}
 
 	// produces refuses an unacceptable Accept header before anything is saved.
@@ -43,18 +43,17 @@ class AirportSettingsController {
 			ActorContext actor, HttpServletResponse response) {
 		AirportSettings settings = new AirportSettings(request.icaoCode(), request.name(),
 				request.iataCode().orElse(null), ZoneId.of(request.timezone()), null);
-		return envelope(this.administration.saveAirportSettings(settings, request.reason(), actor), response);
-	}
-
-	private ApiResponse<AirportSettingsResponse> envelope(AirportSettings settings, HttpServletResponse response) {
-		return new ApiResponse<>(
-				new AirportSettingsResponse(settings.icaoCode(), settings.name(), settings.iataCode(),
-						settings.timezone().getId(), settings.audit().createdAt(), settings.audit().updatedAt()),
-				ApiMeta.of(this.clock, response));
+		AirportSettings saved = this.administration.saveAirportSettings(settings, request.reason(), actor);
+		return ApiResponse.of(AirportSettingsResponse.of(saved), this.clock, response);
 	}
 
 	record AirportSettingsResponse(String icaoCode, String name,
 			@JsonInclude(JsonInclude.Include.ALWAYS) String iataCode, String timezone, Instant createdAt,
 			Instant updatedAt) {
+
+		static AirportSettingsResponse of(AirportSettings settings) {
+			return new AirportSettingsResponse(settings.icaoCode(), settings.name(), settings.iataCode(),
+					settings.timezone().getId(), settings.audit().createdAt(), settings.audit().updatedAt());
+		}
 	}
 }

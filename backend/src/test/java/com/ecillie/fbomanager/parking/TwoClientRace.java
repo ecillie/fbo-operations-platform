@@ -17,12 +17,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Runs two operations against each other, as two clients would. It sees every
  * lock wait on the database server, so nothing else may wait there meanwhile.
  */
-class TwoClientRace {
+public class TwoClientRace {
 
 	private final PlatformTransactionManager transactions;
 	private final JdbcClient jdbc;
 
-	TwoClientRace(PlatformTransactionManager transactions, JdbcClient jdbc) {
+	public TwoClientRace(PlatformTransactionManager transactions, JdbcClient jdbc) {
 		this.transactions = transactions;
 		this.jdbc = jdbc;
 	}
@@ -32,7 +32,7 @@ class TwoClientRace {
 	 * commits the first and returns the second, which may still be running. Its
 	 * failure shows only when the caller gets it.
 	 */
-	Future<?> race(Runnable first, Runnable second) throws Exception {
+	public Future<?> race(Runnable first, Runnable second) throws Exception {
 		CountDownLatch firstDone = new CountDownLatch(1);
 		CountDownLatch commitFirst = new CountDownLatch(1);
 		ExecutorService executor = Executors.newFixedThreadPool(2);

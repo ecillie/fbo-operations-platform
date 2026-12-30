@@ -125,7 +125,7 @@ Fuel balances are operational estimates. A balance can go negative or exceed nom
 
 | Entity | Normal path | Alternate terminal state | Field rules the database enforces |
 | --- | --- | --- | --- |
-| Aircraft visit | `EXPECTED` → `INBOUND` → `ON_RAMP` → `DEPARTED` | `CANCELLED` before departure | `ON_RAMP` requires a spot and an actual arrival time. `DEPARTED` requires actual arrival and departure times. Departure cannot precede arrival, for both estimated and actual times. |
+| Aircraft visit | `EXPECTED` → `INBOUND` → `ON_RAMP` → `DEPARTED`, which keeps its last spot | `CANCELLED` before arrival | `ON_RAMP` requires a spot and an actual arrival time. `DEPARTED` requires actual arrival and departure times. Departure cannot precede arrival, for both estimated and actual times. |
 | Service request | `REQUESTED` → `IN_PROGRESS` → `COMPLETED` | `CANCELLED` | `completed_at` is set if and only if the status is `COMPLETED`. |
 | Task | `PENDING` → `IN_PROGRESS` → `COMPLETED` | `CANCELLED` | `IN_PROGRESS` requires an assigned worker and `started_at`. `COMPLETED` requires `completed_at`, which cannot precede `started_at`. |
 | Worker shift | `SCHEDULED` → `IN_PROGRESS` → `COMPLETED` | `ABSENT` or `CANCELLED` | The scheduled end must follow the scheduled start. `IN_PROGRESS` requires an actual start and no actual end. `COMPLETED` requires both. An actual end requires an actual start. |

@@ -1,6 +1,8 @@
 package com.ecillie.fbomanager.parking.internal;
 
-import static com.ecillie.fbomanager.parking.internal.ParkingResponses.envelope;
+import static com.ecillie.fbomanager.web.ApiQuery.invalid;
+import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
+import static com.ecillie.fbomanager.web.ApiQuery.single;
 import static com.ecillie.fbomanager.web.RequestText.code;
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
@@ -18,15 +20,12 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.OperationalStatus;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
-import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiException;
 import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
-import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
 import com.ecillie.fbomanager.web.RequestText;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -40,9 +39,7 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,9 +55,6 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequestMapping(ApiConstants.V1_PATH + "/parking-spots")
 class ParkingSpotController {
-
-	// The repository breaks ties by ascending spot code only.
-	private static final ApiSort TIE_BREAKER = new ApiSort("spotCode", ApiSort.Direction.ASC);
 
 	// The form of a stored spot or area code.
 	private static final String CODE_FORMAT = "[A-Z0-9][A-Z0-9_-]{0,31}";
@@ -108,7 +102,7 @@ class ParkingSpotController {
 		if (filter.preferredForCategory() != null && request.getParameter("sort") != null) {
 			throw invalid("sort cannot be combined with preferredForCategory.");
 		}
-		RepositoryPage<SpotView> found = this.spots.spots(filter, repositoryPage(page), actor);
+		RepositoryPage<SpotView> found = this.spots.spots(filter, spotPage(page), actor);
 		return new ApiCollectionResponse<>(found.items().stream().map(SpotResponse::of).toList(),
 				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
 	}
@@ -121,12 +115,12 @@ class ParkingSpotController {
 				OperationalStatus.AVAILABLE, request.notes().orElse(null), null), actor);
 		// A stored spot code needs no encoding.
 		return ResponseEntity.created(URI.create(ApiConstants.V1_PATH + "/parking-spots/" + created.spot().spotCode()))
-				.body(envelope(SpotResponse.of(created), this.clock, response));
+				.body(ApiResponse.of(SpotResponse.of(created), this.clock, response));
 	}
 
 	@GetMapping("/{spotCode}")
 	ApiResponse<SpotResponse> spot(@PathVariable String spotCode, ActorContext actor, HttpServletResponse response) {
-		return envelope(SpotResponse.of(this.spots.spot(spotCode(spotCode), actor)), this.clock, response);
+		return ApiResponse.of(SpotResponse.of(this.spots.spot(spotCode(spotCode), actor)), this.clock, response);
 	}
 
 	@PutMapping(path = "/{spotCode}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -134,7 +128,7 @@ class ParkingSpotController {
 			ActorContext actor, HttpServletResponse response) {
 		SpotUpdate update = new SpotUpdate(spotCode(spotCode), request.areaCode(), request.name(),
 				request.notes().orElse(null));
-		return envelope(SpotResponse.of(this.spots.updateSpot(update, actor)), this.clock, response);
+		return ApiResponse.of(SpotResponse.of(this.spots.updateSpot(update, actor)), this.clock, response);
 	}
 
 	@PostMapping(path = "/{spotCode}/take-out-of-service", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -142,32 +136,27 @@ class ParkingSpotController {
 			@Valid @RequestBody(required = false) TakeOutOfServiceRequest request, ActorContext actor,
 			HttpServletResponse response) {
 		String reason = request == null ? null : request.reason();
-		return envelope(SpotResponse.of(this.spots.takeOutOfService(spotCode(spotCode), reason, actor)), this.clock,
-				response);
+		return ApiResponse.of(SpotResponse.of(this.spots.takeOutOfService(spotCode(spotCode), reason, actor)),
+				this.clock, response);
 	}
 
 	@PostMapping(path = "/{spotCode}/return-to-service", produces = MediaType.APPLICATION_JSON_VALUE)
 	ApiResponse<SpotResponse> returnToService(@PathVariable String spotCode, ActorContext actor,
 			HttpServletResponse response) {
-		return envelope(SpotResponse.of(this.spots.returnToService(spotCode(spotCode), actor)), this.clock, response);
+		return ApiResponse.of(SpotResponse.of(this.spots.returnToService(spotCode(spotCode), actor)), this.clock,
+				response);
 	}
 
 	private static String spotCode(String path) {
 		return pathCode(path, CODE_FORMAT, "PARKING_SPOT_NOT_FOUND", "The parking spot was not found.");
 	}
 
-	private static RepositoryPageRequest repositoryPage(ApiPageRequest page) {
-		ApiSort first = page.sort().getFirst();
-		List<ApiSort> rest = page.sort().subList(1, page.sort().size());
-		if (!rest.isEmpty() && !rest.equals(List.of(TIE_BREAKER))) {
-			throw invalid("Only one sort field is supported, optionally followed by spotCode,asc.");
-		}
-		long offset = (long) page.page() * page.size();
-		if (offset > Integer.MAX_VALUE) {
-			throw invalid("page is outside the allowed range.");
-		}
-		String field = first.field().equals("areaCode") ? "parkingAreaCode" : first.field();
-		return new RepositoryPageRequest((int) offset, page.size(), field, Direction.valueOf(first.direction().name()));
+	// The repository calls the area code of a spot parkingAreaCode.
+	private static RepositoryPageRequest spotPage(ApiPageRequest page) {
+		RepositoryPageRequest sent = repositoryPage(page, "spotCode");
+		return sent.sortBy().equals("areaCode")
+				? new RepositoryPageRequest(sent.offset(), sent.limit(), "parkingAreaCode", sent.direction())
+				: sent;
 	}
 
 	// An area that cannot exist is refused as one that does not.
@@ -211,21 +200,6 @@ class ParkingSpotController {
 			throw invalid(filter + " must be true or false.");
 		}
 		return Boolean.valueOf(value);
-	}
-
-	private static String single(ApiPageRequest page, String filter) {
-		List<String> values = page.filters().get(filter);
-		if (values == null) {
-			return null;
-		}
-		if (values.size() != 1) {
-			throw invalid(filter + " may be supplied only once.");
-		}
-		return values.getFirst();
-	}
-
-	private static ApiException invalid(String message) {
-		return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_QUERY", message);
 	}
 
 	/** A new spot, trimmed, with its codes uppercased. */
