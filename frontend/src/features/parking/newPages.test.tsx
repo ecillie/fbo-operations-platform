@@ -112,6 +112,8 @@ describe.each(pages)('New $noun page', ({ noun, Page, base, api, created }) => {
     const { user, container } = await send();
 
     expect(await screen.findByText(/may or may not have happened/)).toBeInTheDocument();
+    expect(screen.getByText(`The ${noun} NEW-1 may already exist.`)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was saved/)).not.toBeInTheDocument();
     const link = screen.getByRole('link', { name: `Look for ${noun} NEW-1` });
     expect(link).toHaveAttribute('href', `${base}/NEW-1`);
     expect(screen.queryByRole('button', { name: /Retry|Discard/ })).not.toBeInTheDocument();

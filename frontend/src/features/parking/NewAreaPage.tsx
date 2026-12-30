@@ -1,6 +1,7 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
+import Typography from '@mui/material/Typography';
 import {
   useMutation,
   type UseMutationOptions,
@@ -82,17 +83,16 @@ export function NewRecordPage<Answer extends { code: string }, Body extends { co
       return (
         <>
           <UnknownOutcomeState />
+          <Typography sx={{ mt: 1 }}>
+            The {noun} {code} may already exist.
+          </Typography>
           <Link component={RouterLink} to={`${path}/${encodeURIComponent(code)}`}>
             Look for {noun} {code}
           </Link>
         </>
       );
     }
-    if (
-      failure?.kind === 'network' ||
-      failure?.kind === 'timeout' ||
-      failure?.code === 'CONCURRENT_MODIFICATION'
-    ) {
+    if (failure?.code === 'CONCURRENT_MODIFICATION') {
       return <Alert severity="warning">Nothing was saved. You can send the form again.</Alert>;
     }
     return null;
