@@ -493,7 +493,7 @@ The conventions are exercised by `ApiConventionHttpIntegrationTests` through a t
 | `FBO_MIGRATION_DATABASE_USERNAME` / `FBO_MIGRATION_DATABASE_PASSWORD` | `fbo_app` / no safe default in `.env.example`; application credential if unset | Schema-owner credential for migrations; also the Compose container's owner account |
 | `FBO_APPLICATION_DATABASE_ROLE` | `fbo_runtime` in `.env.example`; `FBO_DATABASE_USERNAME` if unset | Existing PostgreSQL role that receives application grants |
 | `FBO_MIGRATIONS_ENABLED` | `false` | Emergency/test override; ordinary API startup never runs migrations |
-| `FBO_AIRPORT_TIMEZONE` | `America/New_York` | IANA airport timezone exposed as a `ZoneId` bean |
+| `FBO_AIRPORT_TIMEZONE` | `America/New_York` | IANA airport timezone exposed as a `ZoneId` bean; [must match the airport settings](#airport-timezone) |
 | `FBO_LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARN`, or `ERROR` |
 | `FBO_ALLOWED_ORIGIN` | `http://localhost:5173` | Exact HTTP(S) browser origin without credentials or a path |
 | `FBO_MAXIMUM_BODY_SIZE` | `256KB` | Maximum API request body; validated between 1 KiB and 1 MiB |
@@ -512,6 +512,16 @@ The conventions are exercised by `ApiConventionHttpIntegrationTests` through a t
 The sign-in and session settings have no default, are required only by the web application, and are not needed to migrate. A session moves to the current key when it is rotated, at least every four hours while in use. Removing the previous key ends the sessions that have not moved.
 
 Runtime business timestamps use the injected UTC `Clock`; local display and operating-day rules use the airport `ZoneId`. Do not use the host's default timezone for business logic.
+
+### Airport timezone
+
+`FBO_AIRPORT_TIMEZONE` and the `timezone` saved in the [airport settings](#save-the-airport-settings) must name the same zone. Nothing compares them, so keep them equal by hand. When they differ:
+
+- The session's `airportTimezone`, and with it the visit and parking screens that show and read times, follows `FBO_AIRPORT_TIMEZONE`.
+- So do the visit date filters, and the operating day of the operations overview, which no route serves yet.
+- The airport settings screen shows the saved zone, and formats its own "Last updated" times in it.
+
+Changing the saved zone alone therefore moves no time outside the airport settings screen.
 
 ## Logging and correlation IDs
 

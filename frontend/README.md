@@ -1,6 +1,6 @@
 # FBO Manager frontend
 
-The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), the API client (#54), sign-in and the session (#55), and airport settings (#56): the toolchain, the source boundaries, the navigation shell with ten route families, nine of them placeholders, the airport settings screen under Administration, the shared primitives, the generated API types and typed client, the server-state defaults, the sign-in screen, capability gating, sign-out, tests, and CI. The rest of this guide is the design that later issues build.
+The MVP frontend is an authenticated React and TypeScript single-page application for airport operations. What exists today is the scaffold (#52), the app shell (#53), the API client (#54), sign-in and the session (#55), airport settings (#56), and the visit and parking screens (#57): the toolchain, the source boundaries, the navigation shell with eleven sections, Visits among them and eight of them placeholders, the pages of the Visits and Parking sections, the airport settings screen under Administration, the shared primitives, the generated API types and typed client, the server-state defaults, the sign-in screen, capability gating, sign-out, tests, and CI. The rest of this guide is the design that later issues build.
 
 The HTTP contract, idempotency, and dashboard polling are in the [API contract](../docs/api-contract.md). The session, CSRF, capability, and browser-storage rules are in [security](../docs/security.md). Frontend test layers are in [testing](../docs/testing.md).
 
@@ -44,6 +44,7 @@ Run these from `frontend/`:
 | `pnpm coverage` | Runs the tests with a coverage report, and fails below 80% line or 75% branch coverage |
 | `pnpm e2e` | Runs the [browser tests](#browser-tests). **Deletes the local development database** |
 | `pnpm verify` | Runs `pnpm coverage`, then `pnpm e2e` only if it passed. **Deletes the local development database** |
+| `pnpm demo:data` | Fills the running local app with [demo data](#demo-data) |
 | `pnpm api:generate` | Regenerates the API types from the contract |
 
 After a frozen-lockfile install, CI regenerates the API types and fails if they differ from the committed ones (the drift check), then runs `typecheck`, `lint`, `format:check`, `coverage` and `build`. A separate workflow runs `pnpm e2e`; see [CI and release promotion](../docs/ci-promotion.md).
@@ -178,7 +179,7 @@ Factories take the `data` of a success with `unwrapEnvelope(result, { unsafe })`
 
 - Reads retry at most twice on transient failures (network loss, which includes a timeout; 408; 429; 5xx) with capped, jittered backoff that never waits less than `Retry-After`.
 - Mutations never retry automatically. A save made offline is attempted and fails at once; it is not held and sent on reconnect.
-- The client sends `Idempotency-Key` only to operations the contract marks idempotent, and refuses it on any other with `idempotency-key-not-allowed`. The contract marks none today. For those it will, `createIdempotentAction` makes one key for one user intent, and a user's retry of an unknown outcome sends the same action again.
+- The client sends `Idempotency-Key` only to operations the contract marks idempotent, and refuses it on any other with `idempotency-key-not-allowed`. The contract marks six, all of them visit operations: create, inbound, arrival, change of the spot, departure, and cancellation. Changing the estimates takes no key. For the six, `createIdempotentAction` makes one key for one user intent, and a user's retry of an unknown outcome sends the same action again.
 
 ### Caching
 
@@ -231,9 +232,29 @@ FBO_DATABASE_PORT=5433 pnpm verify
 
 The script stops without changing anything when a port it needs is in use by something else, so stop `pnpm dev` and a locally running API first. After the run the API and the preview stop, and the containers keep running. A failed browser test leaves a report in `playwright-report/`. A failed test is not retried.
 
+## Demo data
+
+`pnpm demo:data` fills the running local app with demo customers, a manufacturer and its models, aircraft, parking areas, spots and preferences, and visits in every status. It writes through the API, signed in as the administrator in a Chromium browser. Unlike the [browser tests](#browser-tests), it starts nothing and deletes nothing.
+
+It needs:
+
+- the local app running: the backend, the sign-in service, and the frontend's `pnpm dev`, as in [Quick start](#quick-start) and the [backend guide](../backend/README.md#start-locally);
+- the local test administrator, `fbo-test-user`, [created as the first administrator](../backend/README.md#create-the-first-administrator);
+- Chromium for Playwright, installed once with `pnpm exec playwright install chromium`.
+
+Then, from `frontend/`:
+
+```bash
+pnpm demo:data
+```
+
+It goes to `http://localhost:5173`. `FBO_DEMO_URL` names another local address (`localhost`, `127.0.0.1`, or `[::1]`; any other host is refused). It has to be the same as the server's `FBO_ALLOWED_ORIGIN`, or the server refuses the first write.
+
+It creates only what is missing and leaves everything else as it is, so it can be run again. An aircraft that already has a visit, in any status, gets no other. A visit is skipped, and the output says so, when its aircraft is not active or it needs a spot and no demo spot is free.
+
 ## Presentation rules
 
-- Route families are `/operations`, `/aircraft`, `/customers`, `/parking`, `/services`, `/fleet`, `/fuel`, `/workforce`, `/tasks`, and `/administration`, with no hash routing. Shareable view state goes in validated search parameters; sensitive values and unsaved form data stay out of the URL. Route guards explain unavailable capabilities, but the backend authorizes.
+- Route families are `/operations`, `/visits`, `/aircraft`, `/customers`, `/parking`, `/services`, `/fleet`, `/fuel`, `/workforce`, `/tasks`, and `/administration`, with no hash routing. Shareable view state goes in validated search parameters; sensitive values and unsaved form data stay out of the URL. Route guards explain unavailable capabilities, but the backend authorizes.
 - Loading, empty, filtered-empty, forbidden, stale, conflict, and error are distinct states. Background refresh keeps confirmed content visible, a conflict keeps the user's context and offers a refresh, and a missing permission is never shown as an empty list. Client-visible errors never contain SQL, tokens, stack traces, or raw response bodies.
 - Accessibility targets WCAG 2.2 AA, tested with axe plus manual keyboard and screen-reader review.
 - The layout is responsive at MUI's breakpoints and verified at 390, 768, and 1280 px.
@@ -243,7 +264,7 @@ The script stops without changing anything when a port it needs is in use by som
 
 ### Shell and routes
 
-[`src/app/router.tsx`](src/app/router.tsx) defines the routes. [`src/app/shell/navigation.ts`](src/app/shell/navigation.ts) lists the ten route families in menu order, and each entry becomes a route. Add a route family there. A route renders a placeholder page unless `sectionPages` in the router names something else for its path. Today only `/administration` has an entry: it replaces itself with `/administration/airport-settings`, the airport settings page, which needs `ADMINISTRATION_READ`.
+[`src/app/router.tsx`](src/app/router.tsx) defines the routes. [`src/app/shell/navigation.ts`](src/app/shell/navigation.ts) lists the eleven route families in menu order, and each entry becomes a route. Add a route family there. A route renders a placeholder page unless the router names something else for its path, in `sectionRoutes` or `sectionPages`. `sectionRoutes` gives `/visits` and `/parking` pages of their own, at the section's address and the addresses below it. `sectionPages` has an entry for `/administration` only: it replaces itself with `/administration/airport-settings`, the airport settings page, which needs `ADMINISTRATION_READ`.
 
 - `/` replaces itself with the first section the worker may open, or asks a signed-out visitor to sign in with `/` as the return route. It sits outside the shell, so the shell first mounts on the destination.
 - `AppShell` is the layout for every route family and for the forbidden and not-found pages (`*`). All of them need a session. `/sign-in-required` is outside the shell and brings its own `main`.
@@ -302,7 +323,7 @@ Formatters, in [`src/shared/format`](src/shared/format):
 | Export | Use it for |
 | --- | --- |
 | `formatCalendarDate` | A `YYYY-MM-DD` date as the same calendar day in any zone, such as `Aug 9, 2026`. |
-| `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in; `airportSettingsQuery` reads the airport settings, as the airport settings page does. |
+| `formatInstant` | An RFC 3339 UTC instant as airport time with its zone, and Zulu beside it, such as `14:05 EST / 19:05Z`. It adds `(+1 day)` or `(-1 day)` when the dates differ. Pass the airport's IANA zone in: `app/` gives the visit and parking pages the session's `airportTimezone`, while the airport settings page uses the zone saved in the settings. |
 | `formatDatedInstant` | `formatInstant` with the airport date first, for a time that may be days old, such as `Aug 9, 2026, 22:03 EDT / 02:03Z (+1 day)`. |
 | `formatQuantity` | A quantity string with unit `US_GALLON`, grouped with three decimals, such as `12,500.000 gal`. Any other unit throws. |
 | `formatIdentifier` | A generated ID or natural identifier, such as a tail number, exactly as received. |

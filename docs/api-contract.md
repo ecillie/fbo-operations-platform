@@ -211,7 +211,8 @@ If a logout cannot be stored, the response is a `409`, `500`, or `503` error env
     "workerId": "1",
     "role": "ADMINISTRATOR",
     "capabilities": ["WORKFORCE_READ", "WORKFORCE_WRITE"],
-    "csrfToken": "<64 hexadecimal characters>"
+    "csrfToken": "<64 hexadecimal characters>",
+    "airportTimezone": "America/New_York"
   },
   "meta": {
     "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
@@ -221,6 +222,8 @@ If a logout cannot be stored, the response is a `409`, `500`, or `503` error env
 ```
 
 `capabilities` comes in a fixed order and is shortened in this example. They are those the [role matrix](security.md#42-initial-rolecapability-matrix) gives the worker's current role, read on each request. The list never contains `SECURITY_WRITE`, `FUEL_ADJUST`, or `TASKS_EXECUTE`: the server enforces them, but the `v1` contract closes its capability list.
+
+`airportTimezone` is the IANA name of the airport's time zone, taken from the backend's `FBO_AIRPORT_TIMEZONE` setting. The [visit date filters](#58-aircraft-visits) read their dates in the same zone. Neither uses the `timezone` saved with the [airport settings](#55-airport-settings-and-the-contract).
 
 **CSRF rule.** Every method other than `GET`, `HEAD`, `OPTIONS`, and `TRACE` needs both:
 
