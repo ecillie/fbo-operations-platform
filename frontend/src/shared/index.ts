@@ -22,6 +22,11 @@ export {
   UnknownOutcomeState,
 } from './states/OutcomeStates';
 export { ChangedRecordState, type ChangedField } from './states/ChangedRecordState';
-export { formatCalendarDate, formatDatedInstant, formatInstant } from './format/dateTime';
+export {
+  formatCalendarDate,
+  formatDatedInstant,
+  formatInstant,
+  isCalendarDate,
+} from './format/dateTime';
 export { formatIdentifier, formatQuantity } from './format/quantity';
 export { CapabilitiesProvider, useCan, type Capability } from './capabilities/capabilities';

@@ -2,22 +2,27 @@
 // roll an impossible day over, or read a zoneless time in the machine's own zone.
 
 const INSTANT = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d):[0-5]\d(?:\.\d{1,6})?Z$/;
-const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const midnightUtc = (date: string) => new Date(`${date}T00:00:00Z`);
+
+// Whether a text is a real day written as YYYY-MM-DD. Never throws.
+export function isCalendarDate(value: string): boolean {
+  // Intl would show the year 0 as the year 1.
+  if (!CALENDAR_DATE.test(value) || value.startsWith('0000')) {
+    return false;
+  }
+  const midnight = midnightUtc(value);
+  // An impossible day such as February 30 is an invalid Date or rolls over to another day.
+  return !Number.isNaN(midnight.getTime()) && midnight.toISOString().startsWith(value);
+}
 
 // Midnight UTC of a YYYY-MM-DD date.
 function parseDate(date: string): Date {
-  const match = CALENDAR_DATE.exec(date);
-  if (match) {
-    const [, year, month, day] = match.map(Number);
-    const parsed = new Date(0);
-    // Unlike Date.UTC, this does not read the years 0 to 99 as 1900 to 1999.
-    parsed.setUTCFullYear(year, month - 1, day);
-    // An impossible month or day rolls over, and Intl would show the year 0 as the year 1.
-    if (year > 0 && parsed.toISOString().startsWith(date)) {
-      return parsed;
-    }
+  if (!isCalendarDate(date)) {
+    throw new RangeError(`Not a calendar date: "${date}"`);
   }
-  throw new RangeError(`Not a calendar date: "${date}"`);
+  return midnightUtc(date);
 }
 
 // A UTC instant as airport time with Zulu beside it, such as "14:05 EST / 19:05Z".

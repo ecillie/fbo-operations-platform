@@ -16,6 +16,7 @@ import {
   formatIdentifier,
   formatInstant,
   FormField,
+  isCalendarDate,
   LoadingState,
   PageLayout,
   pageNumber,
@@ -55,15 +56,6 @@ const RANGES = [
 const isStatus = (value: string): value is NonNullable<VisitHistoryFilters['status']> =>
   value === 'DEPARTED' || value === 'CANCELLED';
 
-function isDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) {
-    return false;
-  }
-  const date = new Date(`${value}T00:00:00Z`);
-  // An impossible day such as February 30 rolls over to another date.
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-}
-
 /** What the filter fields hold for an address. A status or date that is not one is left out. */
 function readFields(params: URLSearchParams): Fields {
   const read = (name: keyof Fields, accepts: (value: string) => boolean) => {
@@ -73,10 +65,10 @@ function readFields(params: URLSearchParams): Fields {
   return {
     tailNumber: (params.get('tailNumber') ?? '').trim(),
     status: read('status', isStatus),
-    arrivalDateFrom: read('arrivalDateFrom', isDate),
-    arrivalDateTo: read('arrivalDateTo', isDate),
-    departureDateFrom: read('departureDateFrom', isDate),
-    departureDateTo: read('departureDateTo', isDate),
+    arrivalDateFrom: read('arrivalDateFrom', isCalendarDate),
+    arrivalDateTo: read('arrivalDateTo', isCalendarDate),
+    departureDateFrom: read('departureDateFrom', isCalendarDate),
+    departureDateTo: read('departureDateTo', isCalendarDate),
   };
 }
 

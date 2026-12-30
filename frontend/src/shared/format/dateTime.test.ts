@@ -1,11 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { formatCalendarDate, formatDatedInstant, formatInstant } from '../index';
+import { formatCalendarDate, formatDatedInstant, formatInstant, isCalendarDate } from '../index';
 
 const NEW_YORK = 'America/New_York';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe('isCalendarDate', () => {
+  it.each(['2026-08-09', '2028-02-29', '0001-01-01'])('accepts "%s"', (value) => {
+    expect(isCalendarDate(value)).toBe(true);
+  });
+
+  it.each([
+    '2026-02-30',
+    '2026-02-29',
+    '2026-13-01',
+    '2026-01-00',
+    '0000-01-01',
+    '2026-08-09T00:00:00Z',
+    'yesterday',
+    '',
+  ])('refuses "%s"', (value) => {
+    expect(isCalendarDate(value)).toBe(false);
+  });
 });
 
 describe('formatInstant', () => {
