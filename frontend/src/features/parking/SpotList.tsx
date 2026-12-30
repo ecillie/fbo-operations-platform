@@ -44,7 +44,7 @@ export function SpotList({
   renderOccupant,
   timeZone,
 }: SpotListProps) {
-  const { data, dataUpdatedAt, error, isPending, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isPending, isPlaceholderData, refetch } = useQuery({
     ...parkingSpotPageQuery(client, areaCode, page),
     // The last page stays while the next one loads, so the page controls keep the focus. Another
     // area's spots never stand in.
@@ -118,6 +118,7 @@ export function SpotList({
         page={page}
         size={data.page.size}
         total={data.page.totalElements}
+        loading={isPlaceholderData}
         onPageChange={onPageChange}
       />
     </Box>

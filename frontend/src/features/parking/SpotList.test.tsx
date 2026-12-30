@@ -26,11 +26,12 @@ function spot(code: string, changes: Partial<ParkingSpot> = {}): ParkingSpot {
 const occupied = { occupied: true, available: false };
 const outOfService = { operationalStatus: 'OUT_OF_SERVICE', available: false } as const;
 
-/** An API whose spots a test can change or fail between reads, two to a page. */
+/** An API whose spots a test can change, hold back or fail between reads, two to a page. */
 function fakeApi(spots: ParkingSpot[]) {
-  const api = { spots, failing: false };
+  const api = { spots, failing: false, held: Promise.resolve() };
   server.use(
-    offContractHandler(SPOTS, 'get', (request) => {
+    offContractHandler(SPOTS, 'get', async (request) => {
+      await api.held;
       if (api.failing) {
         return contractResponse(SPOTS, 'get', 503, refusal(503, 'DATABASE_UNAVAILABLE'))();
       }
@@ -158,6 +159,30 @@ describe('SpotList', () => {
     expect(next).toHaveFocus();
     const queries = receivedRequests().map(({ url }) => new URL(url).search);
     expect(queries).toEqual(['?areaCode=APRON-1&page=0', '?areaCode=APRON-1&page=1']);
+  });
+
+  it('says that the next page is loading until its spots are there', async () => {
+    const api = fakeApi([spot('A1'), spot('A2'), spot('A3')]);
+    const { user } = show();
+    await screen.findByRole('link', { name: 'A1' });
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('1 to 2 of 3');
+
+    let release = () => {};
+    api.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const next = screen.getByRole('button', { name: 'Next' });
+    await user.click(next);
+
+    expect(status).toHaveTextContent('Loading page 2');
+    expect(screen.getByRole('link', { name: 'A1' })).toBeInTheDocument();
+    expect(next).toHaveFocus();
+
+    release();
+    expect(await screen.findByRole('link', { name: 'A3' })).toBeInTheDocument();
+    expect(status).toHaveTextContent('3 to 3 of 3');
+    expect(next).toHaveFocus();
   });
 
   it.each([

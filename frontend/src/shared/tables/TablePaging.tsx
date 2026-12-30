@@ -37,12 +37,15 @@ export function TablePaging({
   page,
   size,
   total,
+  loading = false,
   onPageChange,
 }: {
   label: string;
   page: number;
   size: number;
   total: number;
+  // True while the rows on screen are still those of the page before.
+  loading?: boolean;
   onPageChange: (page: number) => void;
 }) {
   // The page that uses this shows its own empty state.
@@ -70,7 +73,7 @@ export function TablePaging({
       }}
     >
       <Typography role="status" variant="body2">
-        {range}
+        {loading ? `Loading page ${page + 1}` : range}
       </Typography>
       <PageButton disabled={page === 0} onClick={() => onPageChange(Math.min(page - 1, lastPage))}>
         Previous

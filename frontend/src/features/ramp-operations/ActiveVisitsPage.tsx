@@ -147,7 +147,7 @@ export function ActiveVisitsPage({ client, canEdit, timeZone }: ActiveVisitsPage
   const page = pageNumber(params.get('page'));
   const valid = Object.keys(errors).length === 0;
 
-  const { data, dataUpdatedAt, error, isPending, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isPending, isPlaceholderData, refetch } = useQuery({
     ...activeVisitsQuery(client, filters, page),
     enabled: valid,
     // The last page stays while the next one loads, so the page controls keep the focus. The visits
@@ -265,6 +265,7 @@ export function ActiveVisitsPage({ client, canEdit, timeZone }: ActiveVisitsPage
           page={page}
           size={data.page.size}
           total={data.page.totalElements}
+          loading={isPlaceholderData}
           onPageChange={changePage}
         />
       </Box>

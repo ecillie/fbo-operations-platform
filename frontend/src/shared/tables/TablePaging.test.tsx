@@ -6,7 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppTheme, TablePaging } from '../index';
 import { findAxeViolations } from '../testing/axe';
 
-function view(page: number, total: number, onPageChange: (page: number) => void = () => {}) {
+function view(
+  page: number,
+  total: number,
+  onPageChange: (page: number) => void = () => {},
+  loading?: boolean,
+) {
   return (
     <AppTheme>
       <main>
@@ -15,6 +20,7 @@ function view(page: number, total: number, onPageChange: (page: number) => void 
           page={page}
           size={25}
           total={total}
+          loading={loading}
           onPageChange={onPageChange}
         />
       </main>
@@ -111,6 +117,23 @@ describe('TablePaging', () => {
     expect(screen.getByRole('status')).toBe(status);
     expect(status).toHaveTextContent('26 to 50 of 131');
     observer.disconnect();
+  });
+
+  it('names the page that is loading in place of the range, with the buttons still usable', async () => {
+    const user = userEvent.setup();
+    const onPageChange = vi.fn();
+    const { rerender } = render(view(1, 130, onPageChange, true));
+    const status = screen.getByRole('status');
+
+    expect(status).toHaveTextContent(/^Loading page 2$/);
+    await user.click(previous());
+    await user.click(next());
+    expect(onPageChange.mock.calls).toEqual([[0], [2]]);
+
+    rerender(view(1, 130, onPageChange, false));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent(/^26 to 50 of 130$/);
+    expect(next()).toHaveFocus();
   });
 
   it('leads from a page past the end to the last page that exists', async () => {
