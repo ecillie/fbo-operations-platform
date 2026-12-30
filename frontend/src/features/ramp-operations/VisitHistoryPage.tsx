@@ -24,9 +24,9 @@ import {
   UnavailableState,
 } from '../../shared';
 import { type VisitHistoryFilters, visitHistoryQuery } from './queries';
-import { parseTailNumber } from './tailNumber';
 import { checkTailNumber, VisitFilterForm } from './VisitFilterForm';
 import { hasEnded, STATUSES } from './visitList';
+import { withFilters, withPage } from './visitListAddress';
 
 type Visit = Schemas['AircraftVisit'];
 
@@ -36,16 +36,14 @@ export interface VisitHistoryPageProps {
   timeZone: string;
 }
 
-const FIELDS = [
-  'tailNumber',
-  'status',
-  'arrivalDateFrom',
-  'arrivalDateTo',
-  'departureDateFrom',
-  'departureDateTo',
-] as const;
-
-type Fields = Record<(typeof FIELDS)[number], string>;
+interface Fields {
+  tailNumber: string;
+  status: string;
+  arrivalDateFrom: string;
+  arrivalDateTo: string;
+  departureDateFrom: string;
+  departureDateTo: string;
+}
 
 const RANGES = [
   { legend: 'Arrival dates', from: 'arrivalDateFrom', to: 'arrivalDateTo' },
@@ -117,30 +115,12 @@ export function VisitHistoryPage({ client, timeZone }: VisitHistoryPageProps) {
   });
 
   const applyFilters = (next: Fields) => {
-    setParams((current) => {
-      const search = new URLSearchParams(current);
-      for (const name of FIELDS) {
-        const value = next[name].trim();
-        if (value === '' || (name === 'status' && !hasEnded(value))) {
-          search.delete(name);
-        } else if (name === 'tailNumber') {
-          const tail = parseTailNumber(value);
-          search.set(name, tail.valid ? tail.value : value);
-        } else {
-          search.set(name, value);
-        }
-      }
-      search.delete('page');
-      return search;
-    });
+    const status = hasEnded(next.status) ? next.status : '';
+    setParams((current) => withFilters(current, { ...next, status }));
   };
 
   const changePage = (to: number) => {
-    setParams((current) => {
-      const search = new URLSearchParams(current);
-      search.set('page', String(to));
-      return search;
-    });
+    setParams((current) => withPage(current, to));
   };
 
   const columns: DataTableColumn<Visit>[] = [

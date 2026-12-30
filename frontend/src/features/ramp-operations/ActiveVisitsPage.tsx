@@ -21,9 +21,9 @@ import {
   UnavailableState,
 } from '../../shared';
 import { type ActiveVisitFilters, activeVisitsQuery } from './queries';
-import { parseTailNumber } from './tailNumber';
 import { checkTailNumber, VisitFilterForm } from './VisitFilterForm';
 import { STATUSES } from './visitList';
+import { withFilters, withPage } from './visitListAddress';
 
 type Visit = Schemas['AircraftVisit'];
 
@@ -79,31 +79,12 @@ export function ActiveVisitsPage({ client, canEdit, timeZone }: ActiveVisitsPage
   });
 
   const applyFilters = (next: Fields) => {
-    setParams((current) => {
-      const search = new URLSearchParams(current);
-      const tailNumber = next.tailNumber.trim();
-      if (tailNumber === '') {
-        search.delete('tailNumber');
-      } else {
-        const tail = parseTailNumber(tailNumber);
-        search.set('tailNumber', tail.valid ? tail.value : tailNumber);
-      }
-      if (isStatus(next.status)) {
-        search.set('status', next.status);
-      } else {
-        search.delete('status');
-      }
-      search.delete('page');
-      return search;
-    });
+    const status = isStatus(next.status) ? next.status : '';
+    setParams((current) => withFilters(current, { ...next, status }));
   };
 
   const changePage = (to: number) => {
-    setParams((current) => {
-      const search = new URLSearchParams(current);
-      search.set('page', String(to));
-      return search;
-    });
+    setParams((current) => withPage(current, to));
   };
 
   const time = (utc: string | null) =>
