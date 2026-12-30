@@ -3,7 +3,6 @@ package com.ecillie.fbomanager.parking.internal;
 import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
-import com.ecillie.fbomanager.audit.AuditOutcome;
 import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.parking.ParkingAreaService;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingArea;
@@ -20,7 +19,6 @@ import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -198,18 +196,8 @@ public class DefaultParkingAreaService implements ParkingAreaService {
 
 	private void record(ActorContext actor, AuditAction action, String areaCode, Map<String, String> previous,
 			Map<String, String> current, String reason) {
-		List<String> changed = current.keySet().stream()
-				.filter(field -> !Objects.equals(previous.get(field), current.get(field))).toList();
-		Map<String, String> before = new LinkedHashMap<>();
-		Map<String, String> after = new LinkedHashMap<>();
-		changed.stream().filter(field -> !UNSTORED_AUDIT_VALUES.contains(field)).forEach(field -> {
-			if (!previous.isEmpty()) {
-				before.put(field, previous.get(field));
-			}
-			after.put(field, current.get(field));
-		});
-		this.auditLog.record(actor, new AuditEvent(action, AuditOutcome.SUCCESS, this.clock.instant(), null, null, null,
-				AREA_TARGET, areaCode, null, changed, before, after, reason, null));
+		this.auditLog.record(actor, AuditEvent.change(action, this.clock.instant(), AREA_TARGET, areaCode, previous,
+				current, UNSTORED_AUDIT_VALUES, reason));
 	}
 
 	// The allowlist of the values an audit event may store.

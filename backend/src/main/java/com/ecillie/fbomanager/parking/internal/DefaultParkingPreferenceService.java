@@ -3,7 +3,6 @@ package com.ecillie.fbomanager.parking.internal;
 import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
-import com.ecillie.fbomanager.audit.AuditOutcome;
 import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingAreaPreference;
 import com.ecillie.fbomanager.parking.ParkingModels.ParkingSpotPreference;
@@ -172,10 +171,9 @@ public class DefaultParkingPreferenceService implements ParkingPreferenceService
 	// A null previous rank is a new preference; a null current rank is a removal.
 	private void record(ActorContext actor, AuditAction action, String targetType, String ownerCode,
 			String categoryCode, Short previous, Short current) {
-		List<String> changed = Objects.equals(previous, current) ? List.of() : List.of(RANK);
 		Map<String, String> before = previous == null ? Map.of() : Map.of(RANK, previous.toString());
 		Map<String, String> after = Collections.singletonMap(RANK, Objects.toString(current, null));
-		this.auditLog.record(actor, new AuditEvent(action, AuditOutcome.SUCCESS, this.clock.instant(), null, null, null,
-				targetType, ownerCode + "/" + categoryCode, null, changed, before, after, null, null));
+		this.auditLog.record(actor, AuditEvent.changeWithAllValues(action, this.clock.instant(), targetType,
+				ownerCode + "/" + categoryCode, before, after, null));
 	}
 }

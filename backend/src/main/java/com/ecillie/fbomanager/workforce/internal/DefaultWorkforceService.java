@@ -3,7 +3,6 @@ package com.ecillie.fbomanager.workforce.internal;
 import com.ecillie.fbomanager.audit.AuditAction;
 import com.ecillie.fbomanager.audit.AuditEvent;
 import com.ecillie.fbomanager.audit.AuditLog;
-import com.ecillie.fbomanager.audit.AuditOutcome;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.persistence.IdempotentCommandExecutor;
 import com.ecillie.fbomanager.persistence.IdempotentResult;
@@ -30,7 +29,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -313,10 +311,8 @@ public class DefaultWorkforceService implements WorkforceService, WorkforceResou
 
 	private void record(ActorContext actor, AuditAction action, String targetType, String targetId,
 			Map<String, String> before, Map<String, String> after, String reason) {
-		List<String> changed = after.keySet().stream()
-				.filter(field -> !Objects.equals(before.get(field), after.get(field))).toList();
-		this.auditLog.record(actor, new AuditEvent(action, AuditOutcome.SUCCESS, this.clock.instant(), null, null, null,
-				targetType, targetId, null, changed, before, after, reason, null));
+		this.auditLog.record(actor, AuditEvent.changeWithAllValues(action, this.clock.instant(), targetType, targetId,
+				before, after, reason));
 	}
 
 	// Allowlist of the role values an audit event may store.
