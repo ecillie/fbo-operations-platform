@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { changeRole, resetDatabase, revokeSessions, seedWorker } from './support/db';
+import { heading } from './support/locators';
 import { administrator, changingWorker, nonAdministrator, signIn } from './support/users';
 
 const airportSettings = '/administration/airport-settings';
@@ -8,8 +9,6 @@ const airportSettings = '/administration/airport-settings';
 test.beforeEach(() => {
   resetDatabase();
 });
-
-const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 
 const administrationLink = (page: Page) => page.getByRole('link', { name: 'Administration' });
 

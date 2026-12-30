@@ -5,17 +5,8 @@ import { type APIRequestContext, expect, type Page, test } from '@playwright/tes
 
 import { writeHeaders } from './support/catalog';
 import { resetDatabase, seedWorker } from './support/db';
-import {
-  button,
-  chooseSpot,
-  dialog,
-  follow,
-  heading,
-  link,
-  park,
-  signInDispatcher,
-  value,
-} from './support/ramp';
+import { button, dialog, heading, link, value } from './support/locators';
+import { chooseSpot, follow, park, signInDispatcher } from './support/ramp';
 import { changingWorker, signInApart } from './support/users';
 
 const tail = 'N100TA';

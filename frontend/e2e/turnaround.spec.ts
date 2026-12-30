@@ -2,20 +2,15 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 
 import { resetDatabase } from './support/db';
+import { button, dialog, field, heading, link, value } from './support/locators';
 import {
-  button,
   chooseSpot,
   createArea,
   createInboundVisit,
   createSpot,
-  dialog,
-  field,
   follow,
-  heading,
-  link,
   park,
   signInDispatcher,
-  value,
 } from './support/ramp';
 
 const tail = 'N100TA';

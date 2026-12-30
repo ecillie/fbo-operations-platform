@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { changeRole, resetDatabase, seedWorker } from './support/db';
+import { field, heading } from './support/locators';
 import { administrator, changingWorker, nonAdministrator, signIn } from './support/users';
 
 const airportSettings = '/administration/airport-settings';
@@ -9,9 +10,6 @@ const api = '/api/v1/airport-settings';
 test.beforeEach(() => {
   resetDatabase();
 });
-
-const heading = (page: Page) => page.getByRole('heading', { name: 'Airport settings' });
-const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
 async function chooseTimezone(page: Page, zone: string) {
   await page.getByRole('combobox', { name: 'Timezone' }).fill(zone);
@@ -36,7 +34,7 @@ async function setUpAirport(page: Page) {
   await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  await expect(heading(page)).toBeFocused();
+  await expect(heading(page, 'Airport settings')).toBeFocused();
 }
 
 const firstSettings = ['KTST', 'Test Field', 'TST', 'America/Chicago'];
@@ -63,7 +61,7 @@ test('an administrator sets up the airport and updates it, and both survive a re
 
   const updated = ['KTST', 'Renamed Field', 'None', 'America/Denver'];
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-  await expect(heading(page)).toBeFocused();
+  await expect(heading(page, 'Airport settings')).toBeFocused();
   await expectSettings(page, updated);
 
   await page.reload();
@@ -85,7 +83,7 @@ test('loading the administration address leaves Tab and Back working', async ({ 
   // The redirect replaced its own history entry, so Back does not bounce forward again.
   await page.goBack();
   await expect(page).toHaveURL('/operations');
-  await expect(page.getByRole('heading', { name: 'Operations' })).toBeVisible();
+  await expect(heading(page, 'Operations')).toBeVisible();
 });
 
 test('a worker without access cannot read or save the settings', async ({ page }) => {
@@ -94,8 +92,8 @@ test('a worker without access cannot read or save the settings', async ({ page }
   await signIn(page, nonAdministrator);
 
   await page.goto(airportSettings);
-  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
-  await expect(heading(page)).toBeHidden();
+  await expect(heading(page, 'Access denied')).toBeVisible();
+  await expect(heading(page, 'Airport settings')).toBeHidden();
 
   // The screen offers no way to save, so the request is made as the app would make it: with this
   // session's token and the app's origin, leaving the role as the only reason to refuse.
@@ -134,7 +132,7 @@ test('a save by a worker who has just lost access changes nothing', async ({ pag
   const refusal = await save;
   expect(refusal.status()).toBe(403);
   expect(await refusal.json()).toMatchObject({ error: { code: 'CAPABILITY_REQUIRED' } });
-  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  await expect(heading(page, 'Access denied')).toBeVisible();
   await expect(field(page, 'Name')).toBeHidden();
 
   changeRole(changingWorker, 'ADMINISTRATOR');

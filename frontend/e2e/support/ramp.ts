@@ -1,22 +1,10 @@
-// The steps of a dispatcher's work on the ramp, made on screen, and the locators they share with the
-// specs.
+// The steps of a dispatcher's work on the ramp, made on screen.
 import { type Browser, expect, type Locator, type Page } from '@playwright/test';
 
 import { type NewAircraft, signInAndCreateAircraft } from './catalog';
 import { seedWorker } from './db';
+import { button, dialog, field, heading, link, value } from './locators';
 import { nonAdministrator, signInApart } from './users';
-
-export const heading = (page: Page, name: string) =>
-  page.getByRole('heading', { name, level: 1, exact: true });
-export const button = (scope: Page | Locator, name: string) =>
-  scope.getByRole('button', { name, exact: true });
-export const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
-export const field = (scope: Page | Locator, name: string) =>
-  scope.getByRole('textbox', { name, exact: true });
-export const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
-/** A value of a visit's or a spot's data list. */
-export const value = (page: Page, text: string) =>
-  page.getByRole('definition').filter({ hasText: new RegExp(`^${text}$`) });
 
 /**
  * Follows a link and waits for the level-1 heading of the page it opens. Pages share the names of
