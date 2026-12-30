@@ -34,6 +34,19 @@ async function openVisit(page: Page, visitId: string, tailNumber: string) {
   await expect(heading(page, `Visit of ${tailNumber}`)).toBeVisible();
 }
 
+/** Keeps the matching requests from the server until the returned function is called. */
+async function holdRequests(page: Page, address: RegExp) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(address, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
+
 test('a dispatcher is told that the chosen spot was just taken', async ({ page, browser }) => {
   const first = await signInDispatcher(page, browser, [turboprop(tail), turboprop(otherTail)]);
   seedWorker(changingWorker, 'DISPATCHER');
@@ -48,14 +61,7 @@ test('a dispatcher is told that the chosen spot was just taken', async ({ page, 
   await chooseSpot(second, arrival, 'A1');
 
   // The picker polls and would clear a taken spot before it is sent, so its reads wait.
-  let release = () => {};
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await second.route(SPOT_LISTS, async (route) => {
-    await released;
-    await route.continue();
-  });
+  const release = await holdRequests(second, SPOT_LISTS);
 
   await park(first, tail, 'A1');
 
@@ -108,8 +114,14 @@ test('retrying an arrival whose answer was lost parks the aircraft once', async 
   expect(countArrivals(visitId)).toBe(1);
   await expect(button(arrival, 'Park aircraft')).toBeDisabled();
 
+  const release = await holdRequests(dispatcher, ARRIVAL);
   const retried = dispatcher.waitForResponse(ARRIVAL);
-  await button(arrival, 'Retry').click();
+  const retry = button(arrival, 'Retry');
+  await retry.click();
+  // Checked here because jsdom, unlike a browser, keeps the focus on a disabled button.
+  await expect(retry).toHaveAttribute('aria-disabled', 'true');
+  await expect(retry).toBeFocused();
+  release();
   expect((await retried).headers()['idempotency-replayed']).toBe('true');
   expect(countArrivals(visitId)).toBe(1);
   await expect(arrival).toBeHidden();

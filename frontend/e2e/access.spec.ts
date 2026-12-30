@@ -30,7 +30,7 @@ test('a worker without access is told they cannot use administration', async ({ 
     await expect(heading(page, 'Access denied')).toBeVisible();
     await expect(page.getByText('You do not have permission to see this page.')).toBeVisible();
     await expect(page).toHaveURL(address);
-    await expect(heading(page, 'Airport settings')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Airport settings' })).toBeHidden();
   }
   expect((await page.request.get('/api/v1/airport-settings')).status()).toBe(403);
 });

@@ -94,7 +94,7 @@ test('a worker without access cannot read or save the settings', async ({ page }
 
   await page.goto(airportSettings);
   await expect(heading(page, 'Access denied')).toBeVisible();
-  await expect(heading(page, 'Airport settings')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Airport settings' })).toBeHidden();
 
   // The screen offers no way to save, so the request is made as the app would make it: with this
   // session's token and the app's origin, leaving the role as the only reason to refuse.
