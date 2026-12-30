@@ -10,6 +10,7 @@ import {
   formatInstant,
   LoadingState,
   PageLayout,
+  pageNumber,
   StaleDataState,
   UnavailableState,
 } from '../../shared';
@@ -33,12 +34,6 @@ function findArea(areas: ParkingArea[], code: string): ParkingArea | undefined {
     }
   }
   return undefined;
-}
-
-/** The page of the list an address names, or the first page when it names none. */
-function pageNumber(value: string | null) {
-  const page = /^\d+$/.test(value ?? '') ? Number(value) : 0;
-  return Number.isSafeInteger(page) ? page : 0;
 }
 
 export function ParkingPage({ client, canEdit, timeZone, renderOccupant }: ParkingPageProps) {

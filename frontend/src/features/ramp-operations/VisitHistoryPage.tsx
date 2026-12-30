@@ -18,6 +18,7 @@ import {
   FormField,
   LoadingState,
   PageLayout,
+  pageNumber,
   StaleDataState,
   StatusChip,
   TablePaging,
@@ -25,7 +26,7 @@ import {
 } from '../../shared';
 import { type VisitHistoryFilters, visitHistoryQuery } from './queries';
 import { parseTailNumber } from './tailNumber';
-import { pageNumber, STATUSES, TAIL_NUMBER_ERROR } from './visitList';
+import { STATUSES, TAIL_NUMBER_ERROR } from './visitList';
 
 type Visit = Schemas['AircraftVisit'];
 
