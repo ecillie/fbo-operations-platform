@@ -6,7 +6,7 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Stack from '@mui/material/Stack';
 import { useState } from 'react';
 
-import { airportLocalToUtc, utcToAirportLocal } from '../format/airportLocalTime';
+import { AirportTimeError, airportLocalToUtc, utcToAirportLocal } from '../format/airportLocalTime';
 import { FormField } from './FormField';
 
 // A form must not send while problem is set. Both null means the field is empty.
@@ -30,9 +30,26 @@ export type AirportTimeFieldProps = {
 const INCOMPLETE = 'Enter a full date and time';
 const SKIPPED = 'This time does not exist at the airport: the clocks skip it';
 const REPEATED = 'This time occurs twice at the airport: choose which one you mean';
+const OUTSIDE_YEARS = 'Enter a time in the years 1 to 9999';
 
 // A datetime-local input also accepts years of five and six digits.
 const FOUR_DIGIT_YEAR = /^\d{4}-/;
+
+// Null for a time that cannot be converted, because an error while rendering breaks the page.
+function convertOrNull<T>(
+  convert: (time: string, timeZone: string) => T,
+  time: string,
+  timeZone: string,
+): T | null {
+  try {
+    return convert(time, timeZone);
+  } catch (error) {
+    if (error instanceof AirportTimeError) {
+      return null;
+    }
+    throw error;
+  }
+}
 
 // The offset at which the airport's clocks show `local` at the moment `utc`, such as "UTC-04:00".
 function offsetName(local: string, utc: string): string {
@@ -57,12 +74,15 @@ export function AirportTimeField({
   const [typed, setTyped] = useState<{ local: string; value: AirportTimeValue }>();
   const typedIsShown =
     typed && typed.value.utc === value.utc && typed.value.problem === value.problem;
-  const local = typedIsShown
+  const converted = typedIsShown
     ? typed.local
     : value.utc
-      ? utcToAirportLocal(value.utc, timeZone)
+      ? convertOrNull(utcToAirportLocal, value.utc, timeZone)
       : '';
-  const moments = FOUR_DIGIT_YEAR.test(local) ? airportLocalToUtc(local, timeZone) : [];
+  const local = converted ?? '';
+  const moments =
+    (FOUR_DIGIT_YEAR.test(local) && convertOrNull(airportLocalToUtc, local, timeZone)) || [];
+  const problem = value.problem ?? (converted === null ? OUTSIDE_YEARS : undefined);
   // To the minute, because a given value may carry seconds.
   const chosen = moments.find((moment) => moment.slice(0, 16) === value.utc?.slice(0, 16));
 
@@ -78,8 +98,11 @@ export function AirportTimeField({
     } else if (!next) {
       report(next, { utc: null, problem: null });
     } else {
-      const [first, second] = airportLocalToUtc(next, timeZone);
-      if (!first) {
+      const found = convertOrNull(airportLocalToUtc, next, timeZone);
+      const [first, second] = found ?? [];
+      if (!found) {
+        report(next, { utc: null, problem: OUTSIDE_YEARS });
+      } else if (!first) {
         report(next, { utc: null, problem: SKIPPED });
       } else if (second) {
         report(next, { utc: null, problem: REPEATED });
@@ -114,7 +137,7 @@ export function AirportTimeField({
             readIfHalfTyped(event.target as HTMLInputElement);
           }
         }}
-        error={error || (value.problem ?? undefined)}
+        error={error || problem}
         helperText={helperText}
         required={required}
         disabled={disabled}

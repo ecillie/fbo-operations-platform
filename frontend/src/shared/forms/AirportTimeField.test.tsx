@@ -8,8 +8,9 @@ import { findAxeViolations } from '../testing/axe';
 import { renderThemed } from '../testing/render';
 
 const EMPTY: AirportTimeValue = { utc: null, problem: null };
+const OUTSIDE_YEARS = 'Enter a time in the years 1 to 9999';
 
-function renderField(initial: AirportTimeValue = EMPTY) {
+function renderField(initial: AirportTimeValue = EMPTY, timeZone = 'America/New_York') {
   const onChange = vi.fn<(value: AirportTimeValue) => void>();
   function Form() {
     const [value, setValue] = useState(initial);
@@ -18,7 +19,7 @@ function renderField(initial: AirportTimeValue = EMPTY) {
         <AirportTimeField
           id="arrival"
           label="Arrival"
-          timeZone="America/New_York"
+          timeZone={timeZone}
           value={value}
           onChange={(next) => {
             onChange(next);
@@ -34,7 +35,7 @@ function renderField(initial: AirportTimeValue = EMPTY) {
   return { onChange, ...renderThemed(<Form />) };
 }
 
-const input = () => screen.getByLabelText<HTMLInputElement>('Arrival (America/New_York)');
+const input = () => screen.getByLabelText<HTMLInputElement>(/^Arrival \(/);
 const type = (local: string) => fireEvent.change(input(), { target: { value: local } });
 const radio = (name: string) => screen.getByRole('radio', { name });
 
@@ -46,6 +47,7 @@ function setBadInput(badInput: boolean) {
 describe('airport time field', () => {
   it('names the airport zone and hands the form a UTC moment', () => {
     const { onChange } = renderField();
+    expect(input()).toHaveAccessibleName('Arrival (America/New_York)');
     expect(onChange).not.toHaveBeenCalled();
 
     type('2026-07-01T12:30');
@@ -154,6 +156,50 @@ describe('airport time field', () => {
       utc: null,
       problem: 'Enter a full date and time',
     });
+  });
+
+  it.each([
+    ['9999-12-31T23:30', 'America/New_York'],
+    ['0001-01-01T00:00', 'Asia/Tokyo'],
+  ])('asks for another year when %s is typed in %s', (local, timeZone) => {
+    const { onChange } = renderField(EMPTY, timeZone);
+
+    type(local);
+
+    expect(onChange).toHaveBeenLastCalledWith({ utc: null, problem: OUTSIDE_YEARS });
+    expect(input()).toHaveValue(local);
+    expect(input()).toHaveAccessibleDescription(OUTSIDE_YEARS);
+
+    type('2026-07-01T12:30');
+    expect(onChange.mock.lastCall?.[0].problem).toBeNull();
+    expect(input()).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it.each([
+    ['0001-01-01T00:00:00Z', 'America/New_York'],
+    ['9999-12-31T23:30:00Z', 'Asia/Tokyo'],
+  ])('shows an empty input and the reason for the given moment %s in %s', (utc, timeZone) => {
+    const { onChange } = renderField({ utc, problem: null }, timeZone);
+
+    expect(input()).toHaveValue('');
+    expect(input()).toHaveAccessibleDescription(OUTSIDE_YEARS);
+    fireEvent.blur(input());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows the problem of a given moment before its own reason', () => {
+    renderField({ utc: '0001-01-01T00:00:00Z', problem: 'Enter the arrival time.' });
+
+    expect(input()).toHaveValue('');
+    expect(input()).toHaveAccessibleDescription('Enter the arrival time.');
+  });
+
+  // The input has no seconds, and without them the time falls before the year 1 in UTC.
+  it('shows a given moment whose time to the minute cannot be converted back', () => {
+    renderField({ utc: '0001-01-01T00:00:00Z', problem: null }, 'Asia/Tokyo');
+
+    expect(input()).toHaveValue('0001-01-01T09:18');
+    expect(input()).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('works with the keyboard alone and passes axe', async () => {

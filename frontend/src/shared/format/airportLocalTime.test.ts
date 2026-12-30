@@ -80,6 +80,26 @@ describe('airportLocalToUtc', () => {
   it.each(['', 'Mars/Olympus_Mons', '+05:00', '-0500'])('rejects the time zone "%s"', (zone) => {
     expect(() => airportLocalToUtc('2026-08-09T14:03', zone)).toThrow(RangeError);
   });
+
+  it.each([
+    ['9999-12-31T19:00', NEW_YORK],
+    ['0001-01-01T09:00', 'Asia/Tokyo'],
+  ])('rejects %s in %s, whose instant is outside the years 1 to 9999', (local, zone) => {
+    const convert = () => airportLocalToUtc(local, zone);
+
+    expect(convert).toThrow(RangeError);
+    expect(convert).toThrow(`Shifted out of the years 1 to 9999: "${local}"`);
+  });
+
+  // In the year 1 the zones have their local mean time, with seconds.
+  it.each([
+    ['9999-12-31T18:59', NEW_YORK, '9999-12-31T23:59:00Z'],
+    ['9999-12-31T23:59', 'Asia/Tokyo', '9999-12-31T14:59:00Z'],
+    ['0001-01-01T00:00', NEW_YORK, '0001-01-01T04:56:02Z'],
+    ['0001-01-01T09:19', 'Asia/Tokyo', '0001-01-01T00:00:01Z'],
+  ])('reads %s in %s, at an end of the years 1 to 9999', (local, zone, utc) => {
+    expect(airportLocalToUtc(local, zone)).toEqual([utc]);
+  });
 });
 
 describe('utcToAirportLocal', () => {
@@ -118,5 +138,24 @@ describe('utcToAirportLocal', () => {
 
   it.each(['', 'Mars/Olympus_Mons', '+05:00'])('rejects the time zone "%s"', (zone) => {
     expect(() => utcToAirportLocal('2026-08-09T14:03:27Z', zone)).toThrow(RangeError);
+  });
+
+  it.each([
+    ['0001-01-01T04:56:01Z', NEW_YORK],
+    ['9999-12-31T15:00:00Z', 'Asia/Tokyo'],
+  ])('rejects %s in %s, whose local time is outside the years 1 to 9999', (utc, zone) => {
+    const convert = () => utcToAirportLocal(utc, zone);
+
+    expect(convert).toThrow(RangeError);
+    expect(convert).toThrow(`Shifted out of the years 1 to 9999: "${utc}"`);
+  });
+
+  it.each([
+    ['0001-01-01T04:56:02Z', NEW_YORK, '0001-01-01T00:00'],
+    ['0001-01-01T00:00:00Z', 'Asia/Tokyo', '0001-01-01T09:18'],
+    ['9999-12-31T23:59:59Z', NEW_YORK, '9999-12-31T18:59'],
+    ['9999-12-31T14:59:59Z', 'Asia/Tokyo', '9999-12-31T23:59'],
+  ])('shows %s in %s as %s, at an end of the years 1 to 9999', (utc, zone, local) => {
+    expect(utcToAirportLocal(utc, zone)).toBe(local);
   });
 });
