@@ -27,6 +27,20 @@ export interface CreatedCatalog {
 }
 
 /**
+ * The headers that a write of the request context's session needs.
+ *
+ * @param request the request context of a signed-in worker, such as `page.request`
+ */
+export async function writeHeaders(request: APIRequestContext) {
+  const session = await request.get('/api/v1/session');
+  if (!session.ok()) {
+    throw new Error(`Reading the session answered ${session.status()}`);
+  }
+  const { csrfToken } = ((await session.json()) as { data: { csrfToken: string } }).data;
+  return { 'X-CSRF-Token': csrfToken, Origin: new URL(session.url()).origin };
+}
+
+/**
  * Creates one customer and the aircraft it owns, with a manufacturer and models of their own, so
  * that nothing has to be absent from the database but the tail numbers. None of these operations
  * takes an Idempotency-Key.
@@ -37,12 +51,7 @@ export async function createAircraft(
   request: APIRequestContext,
   aircraft: NewAircraft[],
 ): Promise<CreatedCatalog> {
-  const session = await request.get('/api/v1/session');
-  if (!session.ok()) {
-    throw new Error(`Reading the session answered ${session.status()}`);
-  }
-  const { csrfToken } = ((await session.json()) as { data: { csrfToken: string } }).data;
-  const headers = { 'X-CSRF-Token': csrfToken, Origin: new URL(session.url()).origin };
+  const headers = await writeHeaders(request);
 
   async function create<Created>(path: string, data: object): Promise<Created> {
     const response = await request.post(path, { headers, data });

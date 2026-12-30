@@ -14,6 +14,7 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "e2e": "playwright test",
+    "demo:data": "playwright test --config e2e/demo/demo.config.ts",
     "verify": "corepack pnpm run coverage && corepack pnpm run e2e",
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings 0",
