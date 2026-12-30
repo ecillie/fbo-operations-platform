@@ -33,12 +33,26 @@ function change(statements: string, variables: Record<string, string>, failure: 
 }
 
 /**
- * The known state: the bootstrapped administrator is the only worker, nobody has a session and
- * no airport is set up. Audit events stay, because the table is append-only.
+ * The known state: the bootstrapped administrator is the only worker, nobody has a session, no
+ * airport is set up and there are no visits, spots, areas, aircraft or customers. The reference
+ * lists stay. So do audit events, because the table is append-only. Tasks and service requests are
+ * not deleted, so the reset fails on a visit that has one.
  */
 export function resetDatabase(): void {
+  // An area cannot be deleted while another names it as parent. Its code becomes its name, because
+  // two top-level areas cannot share a name.
   change(
-    `DELETE FROM idempotency_records;
+    `DELETE FROM aircraft_visits;
+     DELETE FROM parking_spot_preferences;
+     DELETE FROM parking_spots;
+     DELETE FROM parking_area_preferences;
+     UPDATE parking_areas SET parent_area_code = NULL, name = area_code;
+     DELETE FROM parking_areas;
+     DELETE FROM aircraft;
+     DELETE FROM aircraft_models;
+     DELETE FROM aircraft_manufacturers;
+     DELETE FROM customers;
+     DELETE FROM idempotency_records;
      DELETE FROM airport_settings;
      DELETE FROM application_sessions;
      DELETE FROM worker_identities WHERE subject <> :'subject';
