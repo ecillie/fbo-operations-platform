@@ -87,7 +87,7 @@ Every role holds the general reads: `AIRCRAFT_READ`, `PARKING_READ`, `VISITS_REA
 | `AIRCRAFT_WRITE` | Manage aircraft, models, manufacturers, categories, and operation types. |
 | `PARKING_WRITE` | Manage parking areas, spots, spot status, and preferences. |
 | `VISITS_WRITE` | Create and transition aircraft visits, including parking assignment. |
-| `SERVICES_WRITE` | Manage service types, and create, start, complete, and cancel service requests. |
+| `SERVICES_WRITE` | Manage service types, and create, edit, start, complete, and cancel service requests. |
 | `FLEET_WRITE` | Manage vehicle types, service vehicles, and fuel trucks. |
 | `FUEL_WRITE` | Record receipts, paired transfers, and dispenses against the signed-in worker, and manage fuel types and tanks. |
 | `FUEL_ADJUST` | Record a compensating inventory adjustment with required notes; never update or delete ledger history. |
@@ -243,6 +243,13 @@ Issue #17 delivers `DISPATCH_OVERRIDE`, and audit events for every successful vi
 
 Cancelling a visit records the reason when one is given.
 
+Issue #18 delivers the [service routes](api-contract.md#59-services), and audit events for every successful service change:
+
+- service types: `SERVICE_TYPE_CREATE`, `SERVICE_TYPE_UPDATE`, `SERVICE_TYPE_DEACTIVATE`, and `SERVICE_TYPE_ACTIVATE`; and
+- service requests: `SERVICE_REQUEST_CREATE`, `SERVICE_REQUEST_UPDATE`, `SERVICE_REQUEST_START`, `SERVICE_REQUEST_COMPLETE`, and `SERVICE_REQUEST_CANCEL`.
+
+An attempt refused for a missing capability is recorded under the name of its action. A request that a task moves is recorded with the person who acted on the task. Deactivating a type and cancelling a request directly record the reason when one is given. Notes are never stored in an audit event; a change to them is only named.
+
 These are not delivered:
 
 | Deferred | Current behavior |
@@ -252,7 +259,7 @@ These are not delivered:
 | Auditing of denied CSRF attempts | Refused with `403` and not recorded in `audit_events`. |
 | `AUDIT_READ`, audit search and export | No capability or interface exists. |
 | Changing capability mappings in the application | Grants change only by migration, which is recorded as `MIGRATION_APPLY`. A role saved by a service has no capabilities. |
-| Audit events for fuel movements, and for other reference configuration, such as service types, vehicles, and fuel tanks | The changes are not recorded in `audit_events`. |
+| Audit events for fuel movements, and for other reference configuration, such as vehicles and fuel tanks | The changes are not recorded in `audit_events`. |
 | Rate limiting (#86) | No limits are applied. |
 | Provider logout link | Logout ends only the application session. |
 | Administration workflows for roles, workers, identity links, and further administrators | No HTTP route exists, so the second administrator of section 9 cannot yet be added through the application. |

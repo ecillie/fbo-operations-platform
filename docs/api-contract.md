@@ -348,6 +348,52 @@ These rules apply across the routes:
 - Every successful change is [audited](security.md#7-security-audit-events).
 - `GET /aircraft-visits` is [paged](#4-bounded-collections-filtering-and-sorting), by `estimatedArrivalAt` unless sorted otherwise. It filters by `status` (repeatable), `tailNumber`, `parkingSpotCode`, `parkingAreaCode` (that area and the areas beneath it), and the four [airport date](#4-bounded-collections-filtering-and-sorting) filters. Either end of a date window may be sent alone. The arrival window goes by the actual arrival, or the estimated one when there is no actual one, and the departure window does the same with the departure times.
 
+### 5.9 Services
+
+| Route under `/api/v1` | Capability | `Idempotency-Key` | Success | Errors of its own |
+| --- | --- | --- | --- | --- |
+| `GET /service-types` | `SERVICES_READ` | Not used | `200`, one page | `400 INVALID_QUERY` |
+| `POST /service-types` | `SERVICES_WRITE` | Not used | `201` with `Location` | `409 SERVICE_TYPE_CONFLICT` |
+| `GET /service-types/{code}` | `SERVICES_READ` | Not used | `200` | `404 SERVICE_TYPE_NOT_FOUND` |
+| `PUT /service-types/{code}` | `SERVICES_WRITE` | Not used | `200` | `404 SERVICE_TYPE_NOT_FOUND`; `409 SERVICE_TYPE_IN_USE` |
+| `POST /service-types/{code}/deactivate` | `SERVICES_WRITE` | Not used | `200` | `404 SERVICE_TYPE_NOT_FOUND` |
+| `POST /service-types/{code}/activate` | `SERVICES_WRITE` | Not used | `200` | `404 SERVICE_TYPE_NOT_FOUND` |
+| `GET /aircraft-visits/{visitId}/service-requests` | `SERVICES_READ` | Not used | `200`, one page | `400 INVALID_QUERY`; `404 VISIT_NOT_FOUND` |
+| `POST /aircraft-visits/{visitId}/service-requests` | `SERVICES_WRITE` | Required | `201` with `Location` | `404 VISIT_NOT_FOUND`, `404 SERVICE_TYPE_NOT_FOUND`, or `404 FUEL_TYPE_NOT_FOUND`; `409 SERVICE_REQUEST_CONFLICT`; `422 VISIT_CANCELLED`, `422 SERVICE_TYPE_INACTIVE`, `422 FUEL_TYPE_INACTIVE`, `422 FUEL_TYPE_MISMATCH`, `422 FUEL_REQUEST_INVALID`, or `422 SERVICE_QUANTITY_INVALID` |
+| `GET /service-requests` | `SERVICES_READ` | Not used | `200`, one page | `400 INVALID_QUERY` |
+| `GET /service-requests/{serviceRequestId}` | `SERVICES_READ` | Not used | `200` | `404 SERVICE_REQUEST_NOT_FOUND` |
+| `PUT /service-requests/{serviceRequestId}` | `SERVICES_WRITE` | Not used | `200` | `404 SERVICE_REQUEST_NOT_FOUND` or `404 FUEL_TYPE_NOT_FOUND`; `409 SERVICE_REQUEST_STATE_CONFLICT`, `409 SERVICE_REQUEST_FUEL_RECORDED`, or `409 SERVICE_REQUEST_CONFLICT`; `422 VISIT_CANCELLED`, `422 FUEL_TYPE_INACTIVE`, `422 FUEL_TYPE_MISMATCH`, `422 FUEL_REQUEST_INVALID`, or `422 SERVICE_QUANTITY_INVALID` |
+| `POST /service-requests/{serviceRequestId}/start` | `SERVICES_WRITE` | Required | `200` | `404 SERVICE_REQUEST_NOT_FOUND`; `409 SERVICE_REQUEST_STATE_CONFLICT` or `409 SERVICE_REQUEST_CONFLICT`; `422 VISIT_CANCELLED` |
+| `POST /service-requests/{serviceRequestId}/completion` | `SERVICES_WRITE` | Required | `200` | `404 SERVICE_REQUEST_NOT_FOUND`; `409 SERVICE_REQUEST_STATE_CONFLICT` or `409 SERVICE_REQUEST_CONFLICT`; `422 ACTUAL_TIME_IN_FUTURE` or `422 TASK_TIME_ORDER_INVALID` |
+| `POST /service-requests/{serviceRequestId}/cancellation` | `SERVICES_WRITE` | Required | `200` | `404 SERVICE_REQUEST_NOT_FOUND`; `409 SERVICE_REQUEST_STATE_CONFLICT`, `409 SERVICE_REQUEST_FUEL_RECORDED`, or `409 SERVICE_REQUEST_CONFLICT` |
+
+[`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) holds the fields, examples, and errors of each operation. Besides the errors in its row and the [shared ones](#54-authentication-sessions-and-csrf):
+
+- Every route answers `401 AUTHENTICATION_REQUIRED`, `403 CAPABILITY_REQUIRED` (with `details.capability`), and the retryable `503 AUTHENTICATION_UNAVAILABLE`, `503 DATABASE_UNAVAILABLE`, or `503 DATABASE_OPERATION_TIMEOUT`.
+- Every `POST` and `PUT` needs the [CSRF rule](#54-authentication-sessions-and-csrf)'s `Origin` and `X-CSRF-Token` headers, and answers `403 CSRF_ORIGIN_DENIED` or `403 CSRF_TOKEN_INVALID` without them. It can also answer the retryable `409 CONCURRENT_MODIFICATION`.
+- Every route that takes a body (all but the `GET` routes, `/activate`, and `/start`) answers `400 REQUEST_VALIDATION_FAILED` or `400 INVALID_REQUEST`, and `415 UNSUPPORTED_MEDIA_TYPE`.
+- Every route that requires a [key](#6-idempotency-and-explicit-retries) answers `400 IDEMPOTENCY_KEY_REQUIRED` or `400 INVALID_IDEMPOTENCY_KEY`, `409 IDEMPOTENCY_KEY_REUSED`, or the retryable `409 IDEMPOTENCY_IN_PROGRESS`.
+
+These rules apply to service types:
+
+- A new type is active. Its code is stored in uppercase and never changes.
+- `PUT` replaces the name, the fuel flag (`fuelService`), and the default unit, which is sent as `null` when there is none. Saves are not versioned, so the last save wins. The fuel flag cannot change once a service request uses the type.
+- A deactivated type is refused for a new request, and the requests that already have it keep it. The reason for deactivating is optional and kept in the audit record.
+- `GET /service-types` returns active and inactive types unless `active` filters them.
+
+These rules apply to service requests:
+
+- A request is created as `REQUESTED`, together with a `PENDING` task that holds the `dueAt`. The response holds the request alone. `/start` moves it from `REQUESTED` to `IN_PROGRESS`, `/completion` from `IN_PROGRESS` to `COMPLETED`, and `/cancellation` from either of the first two to `CANCELLED`.
+- A fuel service needs the fuel type the aircraft takes, a quantity greater than zero, and a unit. The unit is [not compared with the aircraft's fuel](architecture.md#4-core-workflows) at this point. A fuel type is checked in this order: unknown, inactive, not the aircraft's.
+- Another service takes no fuel type. Its quantity is optional, and a quantity without a unit takes the type's default unit.
+- `PUT` replaces the fuel type, the quantity, the unit, and the notes of a request that is not `COMPLETED` or `CANCELLED`. The checks of a new request apply, except that the service type may now be inactive and an unchanged fuel type is accepted even if it is now inactive. The fuel type of a request `IN_PROGRESS` cannot change. Saves are not versioned, so the last save wins.
+- **Late entry.** A request can be created, edited, or started, and a task dispatched for it, on a visit in any status but `CANCELLED`, so work can be entered after the aircraft has departed. `/completion` and `/cancellation` do not look at the visit.
+- **Recorded fuel.** A request with fuel recorded against it in the ledger cannot be cancelled, and its fuel type and unit cannot change. Both refusals are `409 SERVICE_REQUEST_FUEL_RECORDED`, and a task cancellation that would cancel the request is refused the same way. Its quantity and notes can still change, and it can still be completed.
+- **Linked tasks.** `/completion` completes a task in progress at the same time as the request and cancels a task not yet started. `/cancellation` cancels every unfinished task. `/start` leaves the tasks as they are. `actualCompletionAt` is optional and is the server's time when absent. It cannot be more than five minutes in the future, or precede the start of a task in progress.
+- **Several tasks.** A request can have more than one task. [Task routes](#72-service-creation-and-task-dispatch) are planned; the rules the backend applies to them are these. Completing a task completes the request only when every other task of it is completed or cancelled. Cancelling a task cancels the request only when every other task of it is cancelled, so a request with a completed task stays as it is.
+- Both lists are [paged](#4-bounded-collections-filtering-and-sorting), by `createdAt` unless sorted otherwise. They filter by `status` (repeatable) and `serviceTypeCode`, and `GET /service-requests` also by `aircraftVisitId`. Each item carries the visit's aircraft, status, and parking spot. A cancelled visit's requests are still listed.
+- Every successful change is [audited](security.md#7-security-audit-events).
+
 ## 6. Idempotency and explicit retries
 
 The browser does not automatically retry mutations. A user may explicitly retry an unknown outcome only when OpenAPI marks the operation idempotent, reusing the original `Idempotency-Key`. A new user intent always gets a new key.
@@ -359,13 +405,16 @@ The header is required for operations that can create a duplicate operational or
 | Create an aircraft visit | Required | Takes the key: `createAircraftVisit` |
 | Mark a visit inbound, arrive/depart/cancel it, or assign/reassign parking | Required | Takes the key: `markAircraftVisitInbound`, `arriveAircraftVisit`, `departAircraftVisit`, `cancelAircraftVisit`, `assignAircraftVisitParking` |
 | Update an aircraft visit | Not used: the route takes no key, and the last save wins | Takes no key |
-| Create a service request or task | Required | Planned |
-| Dispatch/start/complete a task or transition a service request | Required | Planned |
+| Create a service request | Required | Takes the key: `createServiceRequest` |
+| Start, complete, or cancel a service request | Required | Takes the key: `startServiceRequest`, `completeServiceRequest`, `cancelServiceRequest` |
+| Update a service request | Not used: the route takes no key, and the last save wins | Takes no key |
+| Create a task | Required | Planned |
+| Dispatch, start, or complete a task | Required | Planned |
 | Record a fuel receipt, tank-to-truck transfer, aircraft dispense, or adjustment | Required and retained with the ledger evidence | Planned |
 | Ordinary idempotent read | Not used | Takes no key |
 | Configuration update with an explicit target state | Optional unless its OpenAPI operation requires it | Takes no key |
 
-The six visit operations named in the table are the only ones that take the key in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) today. The operations marked planned are not in the contract yet.
+The ten visit and service request operations named in the table are the only ones that take the key in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) today. The operations marked planned are not in the contract yet.
 
 Keys are opaque values of 16 through 128 ASCII characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `:`, and `-`; UUIDv4 or UUIDv7 is the recommended client format. The server namespaces a key by API major version and OpenAPI operation ID, then fingerprints the validated canonical command including trusted actor context.
 
@@ -427,9 +476,9 @@ If two dispatchers choose the same spot, the second transaction waits for the co
 
 ### 7.2 Service creation and task dispatch
 
-The service and task routes in this sequence are planned and not in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) yet.
+Only the task route in this sequence is planned and not in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) yet. [Creating a service request](#59-services) answers `201` with the request alone, not with its task.
 
-For a requested service that requires field work, service creation also creates its linked `PENDING` task in the same transaction. Dispatching starts that task and transitions the linked service to `IN_PROGRESS` atomically; it does not expose a moment when the task claims resources but the service remains requested.
+Creating a service request also creates its linked `PENDING` task in the same transaction. Dispatching starts that task and transitions a `REQUESTED` service to `IN_PROGRESS` atomically; it does not expose a moment when the task claims resources but the service remains requested. A task of a request that was started directly can be dispatched, and the request then stays `IN_PROGRESS`.
 
 ```mermaid
 sequenceDiagram
@@ -441,18 +490,18 @@ sequenceDiagram
     participant Tasks as Tasks application service
     participant DB as PostgreSQL
 
-    Dispatcher->>UI: Add service to active visit
+    Dispatcher->>UI: Add service to a visit that is not cancelled
     UI->>API: POST /api/v1/aircraft-visits/{visitId}/service-requests<br/>Idempotency-Key + service fields
     API->>Services: createRequest(command, actor, key)
     Services->>DB: BEGIN T1
-    Services->>DB: Claim key; lock visit; validate active visit and service compatibility
+    Services->>DB: Claim key, lock visit, refuse a cancelled one, validate service type and fuel
     Services->>DB: Insert REQUESTED service
     Services->>Tasks: createPendingTask(linked service command)
     Tasks->>DB: Insert linked PENDING task
     Services->>DB: Store completed key outcome
     alt All inserts succeed
         Services->>DB: COMMIT T1
-        API-->>UI: 201 service plus linked task
+        API-->>UI: 201 service request
     else Validation, state, or persistence conflict
         Services->>DB: ROLLBACK T1
         API-->>UI: 422 domain error or 409 conflict; neither record exists
@@ -462,11 +511,11 @@ sequenceDiagram
     UI->>API: POST /api/v1/tasks/{taskId}/dispatch<br/>Idempotency-Key + workerId + optional vehicleIdentifier
     API->>Tasks: dispatchAndStart(command, actor, key)
     Tasks->>DB: BEGIN T2
-    Tasks->>DB: Claim key; lock workers by ID, vehicles by identifier, then task
+    Tasks->>DB: Claim key, lock worker, vehicle, visit, request, then task
     DB-->>Tasks: Locked shift, availability, task, and linked service state
     alt Resources eligible and unclaimed
         Tasks->>DB: Set assignments, startedAt, and task IN_PROGRESS
-        Tasks->>DB: Set linked service IN_PROGRESS and store key outcome
+        Tasks->>DB: Set a REQUESTED service IN_PROGRESS and store key outcome
         Tasks->>DB: COMMIT T2
         API-->>UI: 200 task and service summaries
     else Worker, vehicle, task, or service changed concurrently
@@ -476,7 +525,7 @@ sequenceDiagram
     UI->>UI: Invalidate service, task, workforce, fleet, and dashboard queries
 ```
 
-The service/task creation transaction and dispatch transaction are deliberately separate user intents. A dispatch conflict leaves the task `PENDING`, the service `REQUESTED`, and both resources unclaimed. Partial unique indexes for in-progress worker and vehicle assignments remain database backstops.
+The service/task creation transaction and dispatch transaction are deliberately separate user intents. A dispatch conflict leaves the task `PENDING`, the service in its earlier status, and both resources unclaimed. Partial unique indexes for in-progress worker and vehicle assignments remain database backstops.
 
 ### 7.3 Tank-to-truck-to-aircraft fuel movement
 
@@ -535,8 +584,8 @@ Every movement records the signed-in worker; no fuel command accepts a worker fr
 | Use case | Atomic unit | Locks and authoritative checks | Failed outcome |
 | --- | --- | --- | --- |
 | Arrive and park | Visit status, spot, arrival time, audit/idempotency outcome | Target spots, then visits | `409`; visit and spot remain unchanged |
-| Create field service (planned, not in the contract yet) | Service request, linked pending task, idempotency outcome | Visit and relevant reference state | `422`/`409`; neither service nor task exists |
-| Dispatch and start (planned, not in the contract yet) | Worker/vehicle assignment, task start, linked service start, idempotency outcome | Workers, vehicles, then tasks in deterministic order | `409`; task/service/resources remain in prior state |
+| Create field service | Service request, linked pending task, idempotency outcome | Visit and relevant reference state | `422`/`409`; neither service nor task exists |
+| Dispatch and start (planned, not in the contract yet) | Worker/vehicle assignment, task start, linked service start, idempotency outcome | Worker, vehicle, visit, request, then task | `409`; task/service/resources remain in prior state |
 | Tank-to-truck transfer (planned, not in the contract yet) | Two opposite ledger entries, shared transfer group, idempotency outcome | Both holders in canonical order | `422`/`409`; neither ledger entry exists |
 | Aircraft dispense (planned, not in the contract yet) | Truck ledger entry, service link, actor evidence, idempotency outcome | Truck, service request, linked task | replay, `422`, or `409`; never a duplicate entry |
 
