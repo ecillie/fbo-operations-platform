@@ -183,7 +183,7 @@ class WorkflowApplicationServiceTests {
 	}
 
 	@Test
-	void taskDispatchClaimsWorkerThenVehicleThenTaskAndStartsLinkedService() {
+	void taskDispatchClaimsWorkerThenVehicleThenRequestThenTaskAndStartsLinkedService() {
 		TaskRepository repository = mock(TaskRepository.class);
 		WorkforceResourceAccess workforce = mock(WorkforceResourceAccess.class);
 		FleetResourceAccess fleet = mock(FleetResourceAccess.class);
@@ -191,6 +191,7 @@ class WorkflowApplicationServiceTests {
 		var service = new DefaultTaskService(repository, workforce, fleet, services, this.idempotency);
 		AirportTask pending = new AirportTask(30L, 10L, 20L, null, null, "GPU", null, TaskStatus.PENDING, null, null,
 				null, null);
+		when(repository.find(30L)).thenReturn(Optional.of(pending));
 		when(repository.lockForAssignment(30L)).thenReturn(Optional.of(pending));
 		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -202,6 +203,7 @@ class WorkflowApplicationServiceTests {
 		InOrder order = inOrder(workforce, fleet, repository, services);
 		order.verify(workforce).lockAssignableWorker(40L);
 		order.verify(fleet).lockAssignableVehicle("GPU_1");
+		order.verify(services).lockForDispatch(20L);
 		order.verify(repository).lockForAssignment(30L);
 		order.verify(services).startForTask(20L);
 		order.verify(repository).save(any());

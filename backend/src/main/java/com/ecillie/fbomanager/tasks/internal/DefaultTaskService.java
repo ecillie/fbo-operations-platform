@@ -23,6 +23,7 @@ import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -52,10 +53,13 @@ public class DefaultTaskService implements TaskService {
 	@Transactional
 	public IdempotentResult<AirportTask> create(CreateTask command, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.TASKS_WRITE);
-		return this.idempotency.execute("createTask", key, command, actor, 201, RETENTION, AirportTask.class,
-				() -> save(new AirportTask(null, command.aircraftVisitId(), command.serviceRequestId(), null, null,
-						command.title(), command.description(), TaskStatus.PENDING, command.dueAt(), null, null,
-						null)));
+		return this.idempotency.execute("createTask", key, command, actor, 201, RETENTION, AirportTask.class, () -> {
+			if (command.serviceRequestId() != null) {
+				this.services.lockForWork(command.serviceRequestId());
+			}
+			return save(new AirportTask(null, command.aircraftVisitId(), command.serviceRequestId(), null, null,
+					command.title(), command.description(), TaskStatus.PENDING, command.dueAt(), null, null, null));
+		});
 	}
 
 	@EventListener
@@ -78,7 +82,7 @@ public class DefaultTaskService implements TaskService {
 			if (command.serviceVehicleIdentifier() != null) {
 				this.fleet.lockAssignableVehicle(command.serviceVehicleIdentifier());
 			}
-			AirportTask task = lock(command.taskId());
+			AirportTask task = lockAfterRequest(command.taskId(), this.services::lockForDispatch);
 			requireState(task, TaskStatus.PENDING, TaskStatus.IN_PROGRESS);
 			if (task.serviceRequestId() != null) {
 				this.services.startForTask(task.serviceRequestId());
@@ -100,7 +104,7 @@ public class DefaultTaskService implements TaskService {
 					"An actual task completion time is required.");
 		}
 		return execute("completeTask", command, actor, key, () -> {
-			AirportTask task = lock(command.taskId());
+			AirportTask task = lockAfterRequest(command.taskId(), this.services::lockForTask);
 			// Before the state check, so another worker's task reveals nothing about it.
 			if (!completesAnyTask && !isAssignee(actor, task)) {
 				actor.require(Capability.TASKS_WRITE);
@@ -123,7 +127,7 @@ public class DefaultTaskService implements TaskService {
 	public IdempotentResult<AirportTask> cancel(long taskId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.TASKS_WRITE);
 		return execute("cancelTask", taskId, actor, key, () -> {
-			AirportTask task = lock(taskId);
+			AirportTask task = lockAfterRequest(taskId, this.services::lockForTask);
 			if (task.status() == TaskStatus.COMPLETED || task.status() == TaskStatus.CANCELLED) {
 				throw stateConflict(task, TaskStatus.CANCELLED);
 			}
@@ -158,7 +162,12 @@ public class DefaultTaskService implements TaskService {
 		return this.repository.find(taskId).orElseThrow(() -> notFound(taskId));
 	}
 
-	private AirportTask lock(long taskId) {
+	// The request is locked before the task, so the unlocked read comes first.
+	private AirportTask lockAfterRequest(long taskId, LongConsumer lockRequest) {
+		Long serviceRequestId = find(taskId).serviceRequestId();
+		if (serviceRequestId != null) {
+			lockRequest.accept(serviceRequestId);
+		}
 		return this.repository.lockForAssignment(taskId).orElseThrow(() -> notFound(taskId));
 	}
 

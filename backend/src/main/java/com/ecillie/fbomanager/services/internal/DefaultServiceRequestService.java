@@ -113,9 +113,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	public ServiceRequest update(UpdateServiceRequest command, ActorContext actor) {
 		actor.require(Capability.SERVICES_WRITE);
 		long id = command.serviceRequestId();
-		// The visit is locked before the request, so the unlocked read comes first.
-		this.visits.lockUncancelledVisit(find(id).aircraftVisitId());
-		ServiceRequest request = lock(id);
+		ServiceRequest request = lockWithVisit(id);
 		if (finished(request)) {
 			throw stateConflict(request, request.status());
 		}
@@ -148,9 +146,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	public IdempotentResult<ServiceRequest> start(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
 		return execute("startServiceRequest", serviceRequestId, actor, key, () -> {
-			// The visit is locked before the request, so the unlocked read comes first.
-			this.visits.lockUncancelledVisit(find(serviceRequestId).aircraftVisitId());
-			ServiceRequest request = lock(serviceRequestId);
+			ServiceRequest request = lockWithVisit(serviceRequestId);
 			return record(actor, AuditAction.SERVICE_REQUEST_START, auditValues(request),
 					transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS, null));
 		});
@@ -217,9 +213,24 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
+	public ServiceRequest lockForTask(long serviceRequestId) {
+		return lock(serviceRequestId);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public ServiceRequest lockForDispatch(long serviceRequestId) {
+		return lockWithVisit(serviceRequestId);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest startForTask(long serviceRequestId) {
-		return transition(lock(serviceRequestId), ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS,
-				null);
+		ServiceRequest request = lock(serviceRequestId);
+		if (request.status() == ServiceRequestStatus.IN_PROGRESS) {
+			return request;
+		}
+		return transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS, null);
 	}
 
 	@Override
@@ -302,6 +313,12 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 
 	private ServiceRequest lock(long id) {
 		return this.repository.lockRequest(id).orElseThrow(() -> notFound(id));
+	}
+
+	// The visit is locked before the request, so the unlocked read comes first.
+	private ServiceRequest lockWithVisit(long id) {
+		this.visits.lockUncancelledVisit(find(id).aircraftVisitId());
+		return lock(id);
 	}
 
 	private ServiceRequest save(ServiceRequest request) {
