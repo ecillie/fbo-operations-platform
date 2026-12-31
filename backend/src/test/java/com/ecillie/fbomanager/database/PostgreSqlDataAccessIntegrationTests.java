@@ -605,7 +605,7 @@ class PostgreSqlDataAccessIntegrationTests {
 	}
 
 	@Test
-	void reseedingKeepsOperatorEditsToSeededAircraftCategoriesAndOperationTypes() throws Exception {
+	void reseedingKeepsOperatorEditsToSeededCatalogsAndAddsMissingServiceTypes() throws Exception {
 		TestDatabase database = createDatabase("reseed");
 		flyway(database, false).migrate();
 
@@ -620,11 +620,20 @@ class PostgreSqlDataAccessIntegrationTests {
 			assertThat(statement.executeUpdate("UPDATE aircraft_operation_types "
 					+ "SET name = 'Air Ambulance', description = NULL, is_active = FALSE WHERE code = 'MEDICAL'"))
 					.isOne();
+			assertThat(statement.executeUpdate("UPDATE service_types SET name = 'Toilet Service', "
+					+ "default_unit = 'US_GALLON', is_active = FALSE WHERE code = 'LAVATORY'")).isOne();
 			Map<String, String> edited = referenceDataSnapshot(owner);
 
 			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
 
 			assertThat(referenceDataSnapshot(owner)).isEqualTo(edited);
+
+			assertThat(statement.executeUpdate("DELETE FROM service_types WHERE code = 'GPU'")).isOne();
+
+			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
+
+			assertThat(string(owner, "SELECT name FROM service_types WHERE code = 'GPU'"))
+					.isEqualTo("Ground Power Unit");
 		}
 	}
 
