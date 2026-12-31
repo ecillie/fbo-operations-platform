@@ -48,15 +48,19 @@ public enum AuditAction {
 																																																																																	AuditCategory.CATALOG), PARKING_AREA_PREFERENCE_REMOVE(
 																																																																																			AuditCategory.CATALOG), PARKING_SPOT_PREFERENCE_SAVE(
 																																																																																					AuditCategory.CATALOG), PARKING_SPOT_PREFERENCE_REMOVE(
-																																																																																							AuditCategory.CATALOG), VISIT_CREATE(
-																																																																																									AuditCategory.OPERATIONS), VISIT_UPDATE(
-																																																																																											AuditCategory.OPERATIONS), VISIT_MARK_INBOUND(
-																																																																																													AuditCategory.OPERATIONS), VISIT_ARRIVE(
-																																																																																															AuditCategory.OPERATIONS), VISIT_ASSIGN_PARKING(
-																																																																																																	AuditCategory.OPERATIONS), VISIT_DEPART(
-																																																																																																			AuditCategory.OPERATIONS), VISIT_CANCEL(
-																																																																																																					AuditCategory.OPERATIONS), PARKING_OVERRIDE(
-																																																																																																							AuditCategory.OPERATIONS);
+																																																																																							AuditCategory.CATALOG), SERVICE_TYPE_CREATE(
+																																																																																									AuditCategory.CATALOG), SERVICE_TYPE_UPDATE(
+																																																																																											AuditCategory.CATALOG), SERVICE_TYPE_DEACTIVATE(
+																																																																																													AuditCategory.CATALOG), SERVICE_TYPE_ACTIVATE(
+																																																																																															AuditCategory.CATALOG), VISIT_CREATE(
+																																																																																																	AuditCategory.OPERATIONS), VISIT_UPDATE(
+																																																																																																			AuditCategory.OPERATIONS), VISIT_MARK_INBOUND(
+																																																																																																					AuditCategory.OPERATIONS), VISIT_ARRIVE(
+																																																																																																							AuditCategory.OPERATIONS), VISIT_ASSIGN_PARKING(
+																																																																																																									AuditCategory.OPERATIONS), VISIT_DEPART(
+																																																																																																											AuditCategory.OPERATIONS), VISIT_CANCEL(
+																																																																																																													AuditCategory.OPERATIONS), PARKING_OVERRIDE(
+																																																																																																															AuditCategory.OPERATIONS);
 
 	private final AuditCategory category;
 
