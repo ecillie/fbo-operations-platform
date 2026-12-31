@@ -1004,6 +1004,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the service types
+         * @description Needs the SERVICES_READ capability. No CSRF token is needed. Active and inactive types are listed unless active is sent. The default order is code,asc, which also breaks ties.
+         */
+        get: operations["listServiceTypes"];
+        put?: never;
+        /**
+         * Create a service type
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The type is created active. The code is stored in uppercase and never changes.
+         */
+        post: operations["createServiceType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-types/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one service type
+         * @description Needs the SERVICES_READ capability. No CSRF token is needed.
+         */
+        get: operations["getServiceType"];
+        /**
+         * Replace a service type
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces everything but the code and the active state, so a body holding either is refused. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateServiceType"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-types/{code}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a service type
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The body is optional, as is its reason, which is kept in the audit record. Repeating it succeeds.
+         */
+        post: operations["deactivateServiceType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-types/{code}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate a service type
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         */
+        post: operations["activateServiceType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1543,6 +1631,50 @@ export interface components {
             data: components["schemas"]["AircraftVisitDetail"];
             meta: components["schemas"]["ResponseMeta"];
         };
+        ServiceType: {
+            code: string;
+            name: string;
+            fuelService: boolean;
+            /** @description Always present; null when there is none. */
+            defaultUnit: string | null;
+            active: boolean;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        ServiceTypeResponse: {
+            data: components["schemas"]["ServiceType"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        ServiceTypeCollectionResponse: {
+            data: components["schemas"]["ServiceType"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every text value. No value may hold NUL or an unpaired surrogate. */
+        ServiceTypeCreateRequest: {
+            /** @description Stored in uppercase. */
+            code: string;
+            /** @description 1 to 120 characters. */
+            name: string;
+            /** @description Whether requests of the type are for fuel. */
+            fuelService: boolean;
+            /** @description Must be sent; null when there is none. Stored in uppercase. */
+            defaultUnit: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every text value. No value may hold NUL or an unpaired surrogate. */
+        ServiceTypeUpdateRequest: {
+            /** @description 1 to 120 characters. */
+            name: string;
+            /** @description Whether requests of the type are for fuel. */
+            fuelService: boolean;
+            /** @description Must be sent; null when there is none. Stored in uppercase. */
+            defaultUnit: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ServiceTypeDeactivateRequest: {
+            /** @description Why the type is retired, 1 to 500 characters without surrounding whitespace. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
+            reason?: string | null;
+        };
         Session: {
             workerId: components["schemas"]["GeneratedId"];
             /** @description The worker's role name, for example ADMINISTRATOR, DISPATCHER, FUEL_MANAGER, WORKFORCE_MANAGER, OPERATOR or VIEWER. */
@@ -1715,6 +1847,28 @@ export interface components {
         };
         /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_WRITE, or lacks DISPATCH_OVERRIDE and the placement passes over a preferred spot. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
         VisitPlacementDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks SERVICES_READ. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        ServiceReadDenied: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Set-Cookie": components["headers"]["RotatedSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description CAPABILITY_REQUIRED, with details.capability, when the worker lacks SERVICES_WRITE. CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session. */
+        ServiceWriteDenied: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 "Set-Cookie": components["headers"]["RotatedSession"];
@@ -7344,6 +7498,503 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listServiceTypes: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                /** @description At most 100. */
+                size?: number;
+                /** @description One field, optionally followed by code,asc. */
+                sort?: ("code,asc" | "code,desc" | "name,asc" | "name,desc")[];
+                /** @description Lists only active, or only inactive, types. */
+                active?: boolean;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of service types. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "code": "POTABLE_WATER",
+                     *           "name": "Potable water",
+                     *           "fuelService": false,
+                     *           "defaultUnit": "GALLON",
+                     *           "active": true,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "code,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceTypeCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    createServiceType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "POTABLE_WATER",
+                 *       "name": "Potable water",
+                 *       "fuelService": false,
+                 *       "defaultUnit": "GALLON"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceTypeCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created service type. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "POTABLE_WATER",
+                     *         "name": "Potable water",
+                     *         "fuelService": false,
+                     *         "defaultUnit": "GALLON",
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceTypeResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_TYPE_CONFLICT when the code already exists; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getServiceType: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The service type code, in any letter case. A value that is not a letter followed by up to 31 letters, digits or underscores names no type. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service type. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "POTABLE_WATER",
+                     *         "name": "Potable water",
+                     *         "fuelService": false,
+                     *         "defaultUnit": "GALLON",
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceTypeResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceReadDenied"];
+            /** @description SERVICE_TYPE_NOT_FOUND. No service type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateServiceType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The service type code, in any letter case. A value that is not a letter followed by up to 31 letters, digits or underscores names no type. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Drinking water",
+                 *       "fuelService": false,
+                 *       "defaultUnit": "GALLON"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceTypeUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved service type. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "POTABLE_WATER",
+                     *         "name": "Drinking water",
+                     *         "fuelService": false,
+                     *         "defaultUnit": "GALLON",
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceTypeResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_TYPE_NOT_FOUND. No service type has this code. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_TYPE_IN_USE when fuelService changes and service requests use the type; nothing is saved. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    deactivateServiceType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The service type code, in any letter case. A value that is not a letter followed by up to 31 letters, digits or underscores names no type. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "No longer offered"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceTypeDeactivateRequest"];
+            };
+        };
+        responses: {
+            /** @description The service type, now inactive. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "POTABLE_WATER",
+                     *         "name": "Potable water",
+                     *         "fuelService": false,
+                     *         "defaultUnit": "GALLON",
+                     *         "active": false,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceTypeResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank or longer than 500 characters. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_TYPE_NOT_FOUND. No service type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    activateServiceType: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The service type code, in any letter case. A value that is not a letter followed by up to 31 letters, digits or underscores names no type. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service type, now active. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "code": "POTABLE_WATER",
+                     *         "name": "Potable water",
+                     *         "fuelService": false,
+                     *         "defaultUnit": "GALLON",
+                     *         "active": true,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceTypeResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_TYPE_NOT_FOUND. No service type has this code. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
         };
     };
 }
