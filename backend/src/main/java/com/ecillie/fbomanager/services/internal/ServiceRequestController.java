@@ -18,6 +18,7 @@ import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
 import com.ecillie.fbomanager.services.ServiceRequestService;
 import com.ecillie.fbomanager.services.ServiceRequestService.CreateServiceRequest;
+import com.ecillie.fbomanager.services.ServiceRequestService.UpdateServiceRequest;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.GeneratedId;
@@ -53,12 +54,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Creates, lists and reads service requests. */
+/** Creates, lists, reads and edits service requests. */
 @RestController
 @RequestMapping(ApiConstants.V1_PATH)
 class ServiceRequestController {
@@ -140,6 +142,17 @@ class ServiceRequestController {
 		return ApiResponse.of(ServiceRequestResponse.of(this.requests.request(id, actor)), this.clock, response);
 	}
 
+	@PutMapping(path = "/service-requests/{serviceRequestId}", produces = MediaType.APPLICATION_JSON_VALUE)
+	ApiResponse<ServiceRequestResponse> updateRequest(@PathVariable String serviceRequestId,
+			@Valid @RequestBody UpdateRequest request, ActorContext actor, HttpServletResponse response) {
+		UpdateServiceRequest command = new UpdateServiceRequest(
+				id(serviceRequestId, "SERVICE_REQUEST_NOT_FOUND", "The service request was not found."),
+				request.fuelTypeCode().orElse(null),
+				request.requestedQuantity().map(FixedPrecisionQuantity::new).orElse(null),
+				request.quantityUnit().orElse(null), request.notes().orElse(null));
+		return ApiResponse.of(ServiceRequestResponse.of(this.requests.update(command, actor)), this.clock, response);
+	}
+
 	private ApiCollectionResponse<QueuedServiceRequestResponse> collection(RepositoryPage<QueuedServiceRequest> found,
 			ApiPageRequest page, HttpServletResponse response) {
 		return new ApiCollectionResponse<>(found.items().stream().map(QueuedServiceRequestResponse::of).toList(),
@@ -201,6 +214,22 @@ class ServiceRequestController {
 				@JsonProperty("dueAt") JsonNode dueAt) {
 			return new CreateRequest(RequestText.code(serviceTypeCode), nullableCode(fuelTypeCode),
 					nullableText(requestedQuantity), nullableCode(quantityUnit), nullableText(notes), text(dueAt));
+		}
+	}
+
+	/** The fields an edit replaces, trimmed, with its codes uppercased. */
+	record UpdateRequest(
+			@NotNull(message = FUEL_TYPE_REQUIRED_MESSAGE) Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> fuelTypeCode,
+			@NotNull(message = QUANTITY_REQUIRED_MESSAGE) Optional<@Pattern(regexp = QUANTITY_FORMAT, message = QUANTITY_MESSAGE) String> requestedQuantity,
+			@NotNull(message = UNIT_REQUIRED_MESSAGE) Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> quantityUnit,
+			@NotNull(message = NOTES_REQUIRED_MESSAGE) Optional<@Pattern(regexp = NOTES_FORMAT, message = NOTES_MESSAGE) String> notes) {
+
+		@JsonCreator
+		static UpdateRequest fromJson(@JsonProperty("fuelTypeCode") JsonNode fuelTypeCode,
+				@JsonProperty("requestedQuantity") JsonNode requestedQuantity,
+				@JsonProperty("quantityUnit") JsonNode quantityUnit, @JsonProperty("notes") JsonNode notes) {
+			return new UpdateRequest(nullableCode(fuelTypeCode), nullableText(requestedQuantity),
+					nullableCode(quantityUnit), nullableText(notes));
 		}
 	}
 

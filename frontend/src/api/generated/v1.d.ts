@@ -1148,7 +1148,11 @@ export interface paths {
          * @description Needs the SERVICES_READ capability. No CSRF token is needed.
          */
         get: operations["getServiceRequest"];
-        put?: never;
+        /**
+         * Replace the fuel type, quantity, unit and notes of a service request
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the fuel type, the requested quantity, its unit and the notes of a request that is not COMPLETED or CANCELLED, and keeps everything else, so a body holding another property is refused. The checks of a new request apply, except that the service type may now be inactive and an unchanged fuel type is accepted as it is. The fuel type of a request IN_PROGRESS cannot change, and neither can the fuel type or unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins.
+         */
+        put: operations["updateServiceRequest"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1814,6 +1818,17 @@ export interface components {
              * @description When the task of the request is due, as an instant in UTC with a Z suffix. May be omitted or null.
              */
             dueAt?: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ServiceRequestUpdateRequest: {
+            /** @description Must be sent; null unless the service is a fuel service. In any letter case. */
+            fuelTypeCode: string | null;
+            /** @description Must be sent; null when there is none. A decimal with three fractional digits, greater than zero. */
+            requestedQuantity: string | null;
+            /** @description Must be sent; null when there is none. Stored in uppercase. */
+            quantityUnit: string | null;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
         };
         Session: {
             workerId: components["schemas"]["GeneratedId"];
@@ -8516,6 +8531,120 @@ export interface operations {
             413: components["responses"]["RequestTooLarge"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ReadUnavailable"];
+        };
+    };
+    updateServiceRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path: {
+                /** @description The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros names no service request. */
+                serviceRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "fuelTypeCode": "AVGAS_100LL",
+                 *       "requestedQuantity": "55.000",
+                 *       "quantityUnit": "US_GALLON",
+                 *       "notes": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceRequestUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved service request. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "serviceRequestId": "311",
+                     *         "aircraftVisitId": "1842",
+                     *         "serviceTypeCode": "FUEL",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "status": "REQUESTED",
+                     *         "requestedQuantity": "55.000",
+                     *         "quantityUnit": "US_GALLON",
+                     *         "notes": null,
+                     *         "completedAt": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:09:12.004Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:09:12.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_REQUEST_NOT_FOUND or FUEL_TYPE_NOT_FOUND when the named record does not exist. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is COMPLETED or CANCELLED, or is IN_PROGRESS and its fuel type would change. SERVICE_REQUEST_FUEL_RECORDED when fuel is recorded and the fuel type or unit would change. SERVICE_REQUEST_CONFLICT on another conflict with what is stored. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description VISIT_CANCELLED when the visit is cancelled. FUEL_TYPE_INACTIVE when a new fuel type is not active. FUEL_TYPE_MISMATCH, with details.aircraftFuelTypeCode, when the aircraft takes another fuel than the new one. FUEL_REQUEST_INVALID when a fuel service lacks a fuel type, a unit or a quantity greater than zero, or another service names a fuel type. SERVICE_QUANTITY_INVALID, for another service, when the quantity is zero, a unit comes without a quantity, or no unit is sent and the type has no default. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
         };
     };
 }

@@ -7500,6 +7500,145 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ReadUnavailable'
+    put:
+      operationId: updateServiceRequest
+      tags: [Services]
+      summary: Replace the fuel type, quantity, unit and notes of a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Replaces the fuel type, the requested quantity, its unit and the notes of a request that is not COMPLETED
+        or CANCELLED, and keeps everything else, so a body holding another property is refused. The checks of a
+        new request apply, except that the service type may now be inactive and an unchanged fuel type is
+        accepted as it is. The fuel type of a request IN_PROGRESS cannot change, and neither can the fuel type or
+        unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestUpdateRequest'
+            example:
+              fuelTypeCode: AVGAS_100LL
+              requestedQuantity: '55.000'
+              quantityUnit: US_GALLON
+              notes: null
+      responses:
+        '200':
+          description: The saved service request.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: REQUESTED
+                  requestedQuantity: '55.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:09:12.004Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:09:12.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND or FUEL_TYPE_NOT_FOUND when the named record does not exist. Nothing was
+            saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is COMPLETED or
+            CANCELLED, or is IN_PROGRESS and its fuel type would change. SERVICE_REQUEST_FUEL_RECORDED when fuel
+            is recorded and the fuel type or unit would change. SERVICE_REQUEST_CONFLICT on another conflict with
+            what is stored.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            VISIT_CANCELLED when the visit is cancelled. FUEL_TYPE_INACTIVE when a new fuel type is not active.
+            FUEL_TYPE_MISMATCH, with details.aircraftFuelTypeCode, when the aircraft takes another fuel than the
+            new one. FUEL_REQUEST_INVALID when a fuel service lacks a fuel type, a unit or a quantity greater than
+            zero, or another service names a fuel type. SERVICE_QUANTITY_INVALID, for another service, when the
+            quantity is zero, a unit comes without a quantity, or no unit is sent and the type has no default.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
 
 components:
   securitySchemes:
@@ -9333,6 +9472,33 @@ components:
           nullable: true
           description: >-
             When the task of the request is due, as an instant in UTC with a Z suffix. May be omitted or null.
+    ServiceRequestUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [fuelTypeCode, requestedQuantity, quantityUnit, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        fuelTypeCode:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null unless the service is a fuel service. In any letter case.
+        requestedQuantity:
+          type: string
+          pattern: '^\s*[0-9]{1,11}\.[0-9]{3}\s*$'
+          nullable: true
+          description: >-
+            Must be sent; null when there is none. A decimal with three fractional digits, greater than zero.
+        quantityUnit:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null when there is none. Stored in uppercase.
+        notes:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
     Session:
       type: object
       additionalProperties: false
