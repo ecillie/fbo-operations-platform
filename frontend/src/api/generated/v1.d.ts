@@ -1550,6 +1550,8 @@ export interface components {
             /** @description The capabilities of the worker's current role, in the order of the Capability enum. SECURITY_WRITE, FUEL_ADJUST, TASKS_EXECUTE and DISPATCH_OVERRIDE are enforced by the server and never listed. */
             capabilities: components["schemas"]["Capability"][];
             csrfToken: string;
+            /** @description The IANA name of the airport's time zone, for example America/New_York. The visit date filters read their dates in this zone. The server always sends it. */
+            airportTimezone?: string;
         };
         SessionResponse: {
             data: components["schemas"]["Session"];
@@ -7171,7 +7173,8 @@ export interface operations {
                      *           "WORKFORCE_READ",
                      *           "WORKFORCE_WRITE"
                      *         ],
-                     *         "csrfToken": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                     *         "csrfToken": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "airportTimezone": "America/New_York"
                      *       },
                      *       "meta": {
                      *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",

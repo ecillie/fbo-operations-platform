@@ -2,10 +2,11 @@ import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import type { ReactNode } from 'react';
 
+import { FocusableButton } from './FocusableButton';
 import { FilledAfterMount } from './States';
 
 // The live region holds only the message, so it is empty on mount and excludes the action.
-function OutcomeAlert({
+export function OutcomeAlert({
   severity,
   action,
   children,
@@ -65,19 +66,45 @@ export function StaleDataState({
   );
 }
 
-export function UnknownOutcomeState({ onRetry }: { onRetry?: () => void }) {
+export function UnknownOutcomeState({
+  onRetry,
+  onDiscard,
+  retrying = false,
+}: {
+  onRetry?: () => void;
+  onDiscard?: () => void;
+  retrying?: boolean;
+}) {
+  const hasActions = Boolean(onRetry || onDiscard);
+  const busy = hasActions && retrying;
+  const advice = busy
+    ? 'The request is being sent again.'
+    : 'Check the current record before trying again.';
+  const discardWarning = onDiscard
+    ? ' If you discard it, the first request can still take effect.'
+    : '';
+
   return (
     <OutcomeAlert
       severity="warning"
       action={
-        onRetry && (
-          <Button color="inherit" onClick={onRetry}>
-            Retry
-          </Button>
+        hasActions && (
+          <>
+            {onRetry && (
+              <FocusableButton color="inherit" disabled={busy} onClick={onRetry}>
+                Retry
+              </FocusableButton>
+            )}
+            {onDiscard && (
+              <FocusableButton color="inherit" disabled={busy} onClick={onDiscard}>
+                Discard
+              </FocusableButton>
+            )}
+          </>
         )
       }
     >
-      The change may or may not have happened. Check the current record before trying again.
+      {`The change may or may not have happened. ${advice}${discardWarning}`}
     </OutcomeAlert>
   );
 }

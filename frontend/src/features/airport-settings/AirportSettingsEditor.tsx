@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
-import { type ApiClient, ApiFailure, type Schemas } from '../../api';
+import { type ApiClient, ApiFailure, refusedFields, type Schemas } from '../../api';
 import { ConflictState, UnknownOutcomeState } from '../../shared';
 import { AirportSettingsForm } from './AirportSettingsForm';
 import { updateAirportSettingsMutation } from './mutations';
@@ -57,14 +57,9 @@ export function AirportSettingsEditor({
         onSubmit={submit}
         onCancel={onCancel}
         pending={save.isPending}
-        serverErrors={failure && !conflict && !unknown ? refusalErrors(failure) : undefined}
+        serverErrors={failure && !conflict && !unknown ? refusedFields(failure) : undefined}
         attempt={failedSaves}
       />
     </>
   );
-}
-
-// A 400 lists its fields, a broken rule names one in details, and other refusals name none.
-function refusalErrors({ fieldErrors, details, message }: ApiFailure) {
-  return fieldErrors.length ? [...fieldErrors] : [{ field: details?.field, message }];
 }

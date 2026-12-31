@@ -2,6 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { expireSessions, resetDatabase, seedWorker } from './support/db';
+import { button, field, heading, link } from './support/locators';
 import { administrator, nonAdministrator, signIn, type TestUser } from './support/users';
 
 const airportSettings = '/administration/airport-settings';
@@ -10,10 +11,6 @@ test.beforeEach(() => {
   resetDatabase();
 });
 
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
-const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 const timezone = (page: Page) => page.getByRole('combobox', { name: 'Timezone' });
 const skipLink = (page: Page) => link(page, 'Skip to main content');
 const saved = (page: Page) => page.getByRole('status').filter({ hasText: 'Saved' });

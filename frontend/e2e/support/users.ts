@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { type Browser, expect, type Page } from '@playwright/test';
 
 import realm from '../../../backend/keycloak/fbo-local-realm.json' with { type: 'json' };
 
@@ -34,4 +34,16 @@ export async function signIn(page: Page, user: TestUser): Promise<void> {
   await page.getByRole('textbox', { name: 'Password' }).fill(user.password);
   await page.getByRole('button', { name: 'Sign In' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+}
+
+/**
+ * Signs in from a browser context of its own, so that several workers can be signed in at once.
+ * The caller closes it with `page.context().close()`.
+ */
+export async function signInApart(browser: Browser, user: TestUser): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/');
+  await signIn(page, user);
+  return page;
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ecillie.fbomanager.identity.internal.SessionService.CreatedSession;
 import com.ecillie.fbomanager.identity.internal.SignInFixture.Browser;
+import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.AuthenticationProperties;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
@@ -62,6 +63,9 @@ class SessionEndpointIntegrationTests {
 	@Autowired
 	private ChangeController changes;
 
+	@Autowired
+	private AirportTime airportTime;
+
 	private Browser browser;
 	private long workerId;
 	private CreatedSession session;
@@ -85,9 +89,10 @@ class SessionEndpointIntegrationTests {
 		assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
 		assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$")).containsOnlyKeys("data", "meta");
 		assertThat(JsonPath.<Map<String, Object>>read(response.body(), "$.data"))
-				.containsOnlyKeys("workerId", "role", "capabilities", "csrfToken")
+				.containsOnlyKeys("workerId", "role", "capabilities", "csrfToken", "airportTimezone")
 				.containsEntry("workerId", Long.toString(this.workerId)).containsEntry("role", "Line Technician")
-				.containsEntry("capabilities", List.of());
+				.containsEntry("capabilities", List.of())
+				.containsEntry("airportTimezone", this.airportTime.zoneId().getId());
 		assertThat(JsonPath.<String>read(response.body(), "$.meta.requestId"))
 				.isEqualTo(response.headers().firstValue("X-Request-Id").orElseThrow());
 		assertThat(JsonPath.<String>read(response.body(), "$.meta.timestamp")).endsWith("Z");
@@ -98,6 +103,10 @@ class SessionEndpointIntegrationTests {
 						"PARKING_READ", "PARKING_WRITE", "VISITS_READ", "VISITS_WRITE", "SERVICES_READ",
 						"SERVICES_WRITE", "FLEET_READ", "FLEET_WRITE", "FUEL_READ", "FUEL_WRITE", "WORKFORCE_READ",
 						"WORKFORCE_WRITE", "TASKS_READ", "TASKS_WRITE", "OPERATIONS_READ");
+
+		signIn("VIEWER");
+		assertThat(JsonPath.<String>read(this.browser.get(SESSION_PATH).body(), "$.data.airportTimezone"))
+				.isEqualTo(this.airportTime.zoneId().getId());
 	}
 
 	@Test

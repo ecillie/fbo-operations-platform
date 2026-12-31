@@ -13,7 +13,10 @@ import {
 export type SignedInSession = { status: 'signed-in' } & Pick<
   Schemas['Session'],
   'workerId' | 'role' | 'capabilities'
->;
+> & {
+    /** A named zone the browser accepts, or UTC when the server sent none. */
+    airportTimezone: string;
+  };
 
 /**
  * Nobody is signed in. The reason is `'by-choice'` when the worker signed out on this page, and
