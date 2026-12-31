@@ -41,22 +41,6 @@ public class JdbcServiceRepository implements ServiceRepository {
 	}
 
 	@Override
-	public ServiceType saveType(ServiceType type) {
-		return this.failures.translate(() -> this.jdbc.sql("""
-				INSERT INTO service_types (code, name, is_fuel_service, default_unit, is_active)
-				VALUES (:code, :name, :fuel, :unit, :active)
-				ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, is_fuel_service = EXCLUDED.is_fuel_service,
-				    default_unit = EXCLUDED.default_unit, is_active = EXCLUDED.is_active
-				RETURNING code, name, is_fuel_service, default_unit, is_active, created_at, updated_at
-				""").param("code", type.code()).param("name", type.name()).param("fuel", type.fuelService())
-				.param("unit", type.defaultUnit()).param("active", type.active())
-				.query((row, ignored) -> new ServiceType(row.getString("code"), row.getString("name"),
-						row.getBoolean("is_fuel_service"), row.getString("default_unit"), row.getBoolean("is_active"),
-						JdbcRows.audit(row)))
-				.single());
-	}
-
-	@Override
 	public Optional<ServiceType> findType(String code) {
 		return this.jdbc.sql("""
 				SELECT code, name, is_fuel_service, default_unit, is_active, created_at, updated_at

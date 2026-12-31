@@ -49,13 +49,6 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 
 	@Override
 	@Transactional
-	public ServiceType saveType(ServiceType type, ActorContext actor) {
-		actor.require(Capability.SERVICES_WRITE);
-		return DomainFailures.translate("SERVICE_REQUEST_CONFLICT", () -> this.repository.saveType(type));
-	}
-
-	@Override
-	@Transactional
 	public IdempotentResult<ServiceRequest> create(CreateServiceRequest command, ActorContext actor,
 			IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);

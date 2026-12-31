@@ -22,6 +22,7 @@ import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.persistence.internal.ExpiredIdempotencyRecordCleanup;
 import com.ecillie.fbomanager.services.ServiceModels;
 import com.ecillie.fbomanager.services.internal.ServiceRepository;
+import com.ecillie.fbomanager.services.internal.ServiceTypeRepository;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
@@ -140,6 +141,9 @@ class PostgreSqlDataAccessIntegrationTests {
 
 	@Autowired
 	private ServiceRepository serviceRepository;
+
+	@Autowired
+	private ServiceTypeRepository serviceTypeRepository;
 
 	@Autowired
 	private FleetRepository fleetRepository;
@@ -267,8 +271,8 @@ class PostgreSqlDataAccessIntegrationTests {
 						.items())
 				.contains(detail);
 
-		this.serviceRepository
-				.saveType(new ServiceModels.ServiceType("test_fuel", "Test Fuel", true, "us_gallon", true, null));
+		this.serviceTypeRepository
+				.insertType(new ServiceModels.ServiceType("test_fuel", "Test Fuel", true, "us_gallon", true, null));
 		ServiceModels.ServiceRequest request = this.serviceRepository.saveRequest(new ServiceModels.ServiceRequest(null,
 				visit.visitId(), "test_fuel", "test_jet_a", ServiceModels.ServiceRequestStatus.REQUESTED,
 				new FixedPrecisionQuantity("125.125"), "us_gallon", null, null, null));

@@ -3,7 +3,6 @@ package com.ecillie.fbomanager.services;
 import com.ecillie.fbomanager.persistence.IdempotentResult;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
-import com.ecillie.fbomanager.services.ServiceModels.ServiceType;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
@@ -16,8 +15,6 @@ public interface ServiceRequestService {
 	record CreateServiceRequest(long aircraftVisitId, String serviceTypeCode, String fuelTypeCode,
 			FixedPrecisionQuantity requestedQuantity, String quantityUnit, String notes, Instant dueAt) {
 	}
-
-	ServiceType saveType(ServiceType type, ActorContext actor);
 
 	IdempotentResult<ServiceRequest> create(CreateServiceRequest command, ActorContext actor, IdempotencyKey key);
 
