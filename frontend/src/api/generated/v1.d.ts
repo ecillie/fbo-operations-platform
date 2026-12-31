@@ -1092,6 +1092,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aircraft-visits/{visitId}/service-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a service for an aircraft visit
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Creates the request as REQUESTED together with a PENDING task for it, which holds the dueAt. The visit may be in any status but CANCELLED, so a service can be entered after the aircraft has left. A fuel service needs the fuel type the aircraft takes, a quantity greater than zero and a unit. Another service takes no fuel type; its quantity is optional, and a quantity without a unit takes the default unit of the service type.
+         */
+        post: operations["createServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{serviceRequestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one service request
+         * @description Needs the SERVICES_READ capability. No CSRF token is needed.
+         */
+        get: operations["getServiceRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1674,6 +1714,50 @@ export interface components {
         ServiceTypeDeactivateRequest: {
             /** @description Why the type is retired, 1 to 500 characters without surrounding whitespace. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             reason?: string | null;
+        };
+        ServiceRequest: {
+            serviceRequestId: components["schemas"]["GeneratedId"];
+            aircraftVisitId: components["schemas"]["GeneratedId"];
+            serviceTypeCode: string;
+            /** @description Always present; null when there is none. */
+            fuelTypeCode: string | null;
+            /** @enum {string} */
+            status: "REQUESTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+            /** @description Always present; null when there is none. A decimal with three fractional digits. */
+            requestedQuantity: string | null;
+            /** @description Always present; null when there is none. */
+            quantityUnit: string | null;
+            /** @description Always present; null when there are none. */
+            notes: string | null;
+            /**
+             * Format: date-time
+             * @description Always present; null unless the request is COMPLETED.
+             */
+            completedAt: string | null;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        ServiceRequestResponse: {
+            data: components["schemas"]["ServiceRequest"];
+            meta: components["schemas"]["ResponseMeta"];
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ServiceRequestCreateRequest: {
+            /** @description The code of an active service type, in any letter case. */
+            serviceTypeCode: string;
+            /** @description Must be sent; null unless the service is a fuel service. In any letter case. */
+            fuelTypeCode: string | null;
+            /** @description Must be sent; null when there is none. A decimal with three fractional digits, greater than zero. */
+            requestedQuantity: string | null;
+            /** @description Must be sent; null when there is none. Stored in uppercase. */
+            quantityUnit: string | null;
+            /** @description Must be sent; null when there are none. */
+            notes: string | null;
+            /**
+             * Format: date-time
+             * @description When the task of the request is due, as an instant in UTC with a Z suffix. May be omitted or null.
+             */
+            dueAt?: string | null;
         };
         Session: {
             workerId: components["schemas"]["GeneratedId"];
@@ -7995,6 +8079,193 @@ export interface operations {
             413: components["responses"]["RequestTooLarge"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    createServiceRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "serviceTypeCode": "FUEL",
+                 *       "fuelTypeCode": "AVGAS_100LL",
+                 *       "requestedQuantity": "40.000",
+                 *       "quantityUnit": "US_GALLON",
+                 *       "notes": "Top off both tanks",
+                 *       "dueAt": "2026-08-09T15:00:00Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceRequestCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The created service request. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    /** @description The path of the created record. */
+                    Location?: string;
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "serviceRequestId": "311",
+                     *         "aircraftVisitId": "1842",
+                     *         "serviceTypeCode": "FUEL",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "status": "REQUESTED",
+                     *         "requestedQuantity": "40.000",
+                     *         "quantityUnit": "US_GALLON",
+                     *         "notes": "Top off both tanks",
+                     *         "completedAt": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:03:27.125Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:03:27.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable. INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description VISIT_NOT_FOUND, SERVICE_TYPE_NOT_FOUND or FUEL_TYPE_NOT_FOUND when the named record does not exist. Nothing was saved. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_REQUEST_CONFLICT on a conflict with what is stored; nothing is saved. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description VISIT_CANCELLED when the visit is cancelled. SERVICE_TYPE_INACTIVE or FUEL_TYPE_INACTIVE when the type is not active. FUEL_TYPE_MISMATCH, with details.aircraftFuelTypeCode, when the aircraft takes another fuel. FUEL_REQUEST_INVALID when a fuel service lacks a fuel type, a unit or a quantity greater than zero, or another service names a fuel type. SERVICE_QUANTITY_INVALID, for another service, when the quantity is zero, a unit comes without a quantity, or no unit is sent and the type has no default. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    getServiceRequest: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros names no service request. */
+                serviceRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service request. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "serviceRequestId": "311",
+                     *         "aircraftVisitId": "1842",
+                     *         "serviceTypeCode": "FUEL",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "status": "COMPLETED",
+                     *         "requestedQuantity": "40.000",
+                     *         "quantityUnit": "US_GALLON",
+                     *         "notes": null,
+                     *         "completedAt": "2026-08-09T14:15:40.500Z",
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:15:40.512Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceReadDenied"];
+            /** @description SERVICE_REQUEST_NOT_FOUND. No service request has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
         };
     };
 }

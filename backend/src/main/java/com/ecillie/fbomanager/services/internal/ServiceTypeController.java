@@ -47,9 +47,9 @@ import tools.jackson.databind.JsonNode;
 class ServiceTypeController {
 
 	// The form of a stored type or unit code.
-	private static final String CODE_FORMAT = "[A-Z][A-Z0-9_]{0,31}";
+	static final String CODE_FORMAT = "[A-Z][A-Z0-9_]{0,31}";
 
-	private static final String CODE_MESSAGE = "The code must be a letter followed by up to 31 letters, digits or underscores.";
+	static final String CODE_MESSAGE = "The code must be a letter followed by up to 31 letters, digits or underscores.";
 
 	// The database text types hold neither NUL nor an unpaired surrogate.
 	private static final String CHARACTER = "[^\\x00\\p{Cs}]";
