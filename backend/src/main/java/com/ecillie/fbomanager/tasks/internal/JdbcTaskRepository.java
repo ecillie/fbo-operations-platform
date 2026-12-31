@@ -76,6 +76,15 @@ public class JdbcTaskRepository implements TaskRepository {
 		return this.failures.translate(() -> taskQuery(taskId, true));
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public List<AirportTask> lockByServiceRequest(long serviceRequestId) {
+		return this.failures.translate(() -> this.jdbc
+				.sql("SELECT " + COLUMNS
+						+ " FROM tasks WHERE service_request_id = :request ORDER BY task_id FOR UPDATE")
+				.param("request", serviceRequestId).query(JdbcTaskRepository::task).list());
+	}
+
 	private Optional<AirportTask> taskQuery(long taskId, boolean lock) {
 		return this.jdbc.sql("SELECT " + COLUMNS + " FROM tasks WHERE task_id = :id" + (lock ? " FOR UPDATE" : ""))
 				.param("id", taskId).query(JdbcTaskRepository::task).optional();

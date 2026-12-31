@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.administration.internal;
 
+import static com.ecillie.fbomanager.web.ApiQuery.activeFilter;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
@@ -12,10 +13,10 @@ import com.ecillie.fbomanager.shared.GeneratedId;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiException;
 import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
+import com.ecillie.fbomanager.web.ApiPath;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.ecillie.fbomanager.web.BoundedPage;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -24,7 +25,6 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -106,24 +106,8 @@ class CustomerController {
 				request.notes().orElse(null), true, null);
 	}
 
-	// No customer has an ID of another form.
 	private static long id(String path) {
-		try {
-			return Long.parseLong(new GeneratedId(path).value());
-		} catch (IllegalArgumentException exception) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "CUSTOMER_NOT_FOUND", "The customer was not found.");
-		}
-	}
-
-	private static Boolean activeFilter(ApiPageRequest page) {
-		String value = single(page, "active");
-		if (value == null) {
-			return null;
-		}
-		if (!value.equals("true") && !value.equals("false")) {
-			throw invalid("active must be true or false, supplied once.");
-		}
-		return Boolean.valueOf(value);
+		return ApiPath.id(path, "CUSTOMER_NOT_FOUND", "The customer was not found.");
 	}
 
 	private static String nameFilter(ApiPageRequest page) {

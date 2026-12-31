@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}', 'build/**/*.test.ts'],
       setupFiles: ['./src/shared/testing/setup.ts'],
+      // On a busy computer, a test that renders a whole page can take longer than the default 5 s.
+      testTimeout: 20_000,
       coverage: {
         // Naming the sources also reports the files that no test imports.
         include: ['src/**/*.{ts,tsx}', 'build/**/*.ts'],

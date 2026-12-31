@@ -124,7 +124,11 @@ class CapabilityRefusalAuditIntegrationTests {
 			}
 		}
 
-		Throwable thrown = catchThrowable(() -> method.invoke(bean, arguments.toArray()));
+		// Some methods only run inside the transaction of their caller.
+		Throwable thrown = new TransactionTemplate(this.transactions).execute(status -> {
+			status.setRollbackOnly();
+			return catchThrowable(() -> method.invoke(bean, arguments.toArray()));
+		});
 
 		assertThat(thrown).as(method.toString()).isInstanceOf(InvocationTargetException.class).cause()
 				.isInstanceOf(DomainAuthorizationException.class);
