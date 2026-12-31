@@ -325,6 +325,44 @@ curl -i -X POST http://localhost:8080/api/v1/aircraft-visits/<visitId>/arrival \
 
 The other routes and their results are in [section 5.8 of the API contract](../docs/api-contract.md#58-aircraft-visits).
 
+### Request fuel for a visit
+
+This uses the visit created and parked above, whose aircraft `N172SP` takes `AVGAS_100LL`. The writes need a worker with the `SERVICES_WRITE` capability, such as the administrator above, and the same [headers](#save-the-airport-settings) as the airport settings. Each command also needs an `Idempotency-Key` of its own, as for the visit.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/aircraft-visits/<visitId>/service-requests \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Idempotency-Key: <new UUID>' \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "serviceTypeCode": "FUEL",
+    "fuelTypeCode": "AVGAS_100LL",
+    "requestedQuantity": "20.000",
+    "quantityUnit": "US_GALLON",
+    "notes": null
+  }'
+```
+
+It answers `201` with the request, whose `serviceRequestId` the next two commands take, and creates a pending task for the work. Start the request, then complete it. A completion without a body takes the current time.
+
+```bash
+curl -i -X POST http://localhost:8080/api/v1/service-requests/<serviceRequestId>/start \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Idempotency-Key: <new UUID>'
+
+curl -i -X POST http://localhost:8080/api/v1/service-requests/<serviceRequestId>/completion \
+  -H 'Cookie: __Host-fbo_session=<session cookie value>' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'X-CSRF-Token: <csrfToken>' \
+  -H 'Idempotency-Key: <new UUID>'
+```
+
+Each answers `200` with the request. Completing it here also cancels its task, which was never started. The other routes are under the service request paths in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml).
+
 ### Upgrading an existing local volume
 
 A local volume created before the `fbo_runtime` role existed has to be reset, which **permanently deletes the local database**. The init script that creates the role runs only on an empty data directory, and the already applied `V3` migration does not grant anything to a new role.
@@ -564,7 +602,7 @@ Repositories are internal. Another module reads through a published `XResourceAc
 | `identity` | `audit`, `persistence`, `shared`, `web`, `workforce` |
 | `fuel` | `aircraft`, `fleet`, `persistence`, `services`, `shared`, `web`, `workforce` |
 | `tasks` | `fleet`, `persistence`, `services`, `shared`, `workforce` |
-| `services` | `persistence`, `shared`, `visits` |
+| `services` | `audit`, `persistence`, `shared`, `visits`, `web` |
 | `visits` | `aircraft`, `audit`, `parking`, `persistence`, `shared`, `web` |
 | `operations` | `fleet`, `fuel`, `parking`, `shared`, `tasks`, `visits`, `workforce` |
 
@@ -597,7 +635,7 @@ These rules apply to every module.
 
 **Transactions and locking.** A public application-service method is the unit of work: `@Transactional` with `REQUIRED` propagation, one commit on success, rollback on any exception. Repository write and lock methods use `MANDATORY` propagation and never commit. Core workflows do not use `REQUIRES_NEW`, nested transactions, or self-invocation, and no network call happens while a transaction is open.
 
-Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking areas, then spots, for parking changes; the spot, then the visit, for arrival and reassignment; the worker and shift for shift start; workers, then vehicles, then tasks for task start; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
+Services lock contested rows before deciding on them. Rows of one kind are locked in ascending normalized key order, and each workflow fixes the order across kinds: the aircraft before inserting a visit; parking areas, then spots, for parking changes; the spot, then the visit, for arrival and reassignment; the worker and shift for shift start; the worker, then the vehicle, then for a linked task the visit and the request, then the task, for a task dispatch; the visit for creating, editing and starting a service request, and for the last two then the request; the request, then its tasks by ascending ID, for completing or cancelling a request, which does not lock the visit; the request, then all tasks of the request, for completing or cancelling a linked task; the holder row for each fuel entry; both holders in canonical order for a transfer. Deadlocks, lock timeouts, serialization failures, and uniqueness races become conflicts. A fuel entry is not rejected because the resulting estimate is negative or above capacity.
 
 An area change locks every area, and one that closes an area then locks the spots beneath it before it reads occupancy. An arrival or reassignment takes no area lock: it reads whether the area is open after it holds the spot, so it sees a closure that held the spot first. A closure locks areas before spots, so an arrival that held its spot and waited for an area would deadlock with it.
 
