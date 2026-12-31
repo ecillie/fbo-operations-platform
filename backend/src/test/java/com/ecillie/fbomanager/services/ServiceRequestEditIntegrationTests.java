@@ -7,6 +7,7 @@ import com.ecillie.fbomanager.fuel.FuelInventoryService;
 import com.ecillie.fbomanager.fuel.FuelInventoryService.Adjustment;
 import com.ecillie.fbomanager.fuel.FuelInventoryService.Dispense;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
+import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
 import com.ecillie.fbomanager.services.ServiceRequestService.CreateServiceRequest;
 import com.ecillie.fbomanager.services.ServiceRequestService.UpdateServiceRequest;
@@ -15,6 +16,8 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainException;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
 import com.ecillie.fbomanager.visits.VisitService;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
 import com.ecillie.fbomanager.visits.VisitService.CancelVisit;
@@ -179,9 +182,66 @@ class ServiceRequestEditIntegrationTests {
 		this.requests.complete(completed, null, this.writer, key());
 		this.requests.cancel(cancelled, null, this.writer, key());
 
-		assertRefused("SERVICE_REQUEST_STATE_CONFLICT", () -> edit(completed, null, "3.000", null, null));
-		assertRefused("SERVICE_REQUEST_STATE_CONFLICT", () -> edit(cancelled, null, "3.000", null, null));
+		String message = "A completed or cancelled service request cannot be edited.";
+		assertStateRefused(message, "COMPLETED", () -> edit(completed, null, "3.000", null, null));
+		assertStateRefused(message, "CANCELLED", () -> edit(cancelled, null, "3.000", null, null));
+		assertStateRefused(message, "CANCELLED", () -> edit(cancelled, null, "5.000", null, null));
 		assertThat(updateEvents()).isEmpty();
+	}
+
+	@Test
+	void anUnchangedEditAnswersTheRequestAsItIsWithoutAnEvent() {
+		long fueling = fuelRequest();
+		long water = waterRequest();
+		long bare = create("WATER", null, null, null);
+		ServiceRequest fuelingBefore = this.requests.request(fueling, this.writer);
+		ServiceRequest waterBefore = this.requests.request(water, this.writer);
+		ServiceRequest bareBefore = this.requests.request(bare, this.writer);
+
+		assertThat(edit(fueling, "avgas_100ll", "005.000", "us_gallon", null)).isEqualTo(fuelingBefore);
+		assertThat(edit(water, null, "5.000", null, null)).isEqualTo(waterBefore);
+		assertThat(edit(bare, null, null, null, null)).isEqualTo(bareBefore);
+
+		// The stored update time shows that no row was written.
+		assertThat(this.requests.request(fueling, this.writer)).isEqualTo(fuelingBefore);
+		assertThat(this.requests.request(water, this.writer)).isEqualTo(waterBefore);
+		assertThat(this.requests.request(bare, this.writer)).isEqualTo(bareBefore);
+		assertThat(updateEvents()).isEmpty();
+	}
+
+	@Test
+	void anEditOfOneFieldIsSaved() {
+		long request = waterRequest();
+
+		assertThat(edit(request, null, "5.000", null, "Aft tank").notes()).isEqualTo("Aft tank");
+		assertThat(edit(request, null, "5.000", "LITER", "Aft tank").quantityUnit()).isEqualTo("LITER");
+		assertThat(edit(request, null, "5.001", "LITER", "Aft tank").requestedQuantity()).isEqualTo(quantity("5.001"));
+		assertThat(edit(request, null, null, null, "Aft tank").requestedQuantity()).isNull();
+		assertThat(updateEvents()).extracting(event -> event.get("changed")).containsExactlyInAnyOrder("notes",
+				"quantityUnit", "requestedQuantity", "requestedQuantity,quantityUnit");
+	}
+
+	@Test
+	void anUnchangedEditStillRunsTheChecks() {
+		long request = waterRequest();
+		ActorContext reader = new ActorContext(this.subject, Set.of(Capability.SERVICES_READ));
+		UpdateServiceRequest unchanged = new UpdateServiceRequest(request, null, quantity("5.000"), "GALLON", null);
+
+		assertRefused("CAPABILITY_REQUIRED", () -> this.requests.update(unchanged, reader));
+		this.jdbc.sql("UPDATE service_requests SET requested_quantity = NULL WHERE service_request_id = :id")
+				.param("id", request).update();
+		assertRefused("SERVICE_QUANTITY_INVALID", () -> edit(request, null, null, "GALLON", null));
+	}
+
+	@Test
+	void theRequestsOfAVisitNeedAVisit() {
+		RepositoryPageRequest page = new RepositoryPageRequest(0, 10, "createdAt", Direction.ASC);
+
+		assertThatThrownBy(
+				() -> this.requests.visitRequests(new ServiceRequestFilter(null, List.of(), null), page, this.writer))
+				.isInstanceOf(IllegalArgumentException.class).hasMessage("aircraftVisitId must not be null");
+		assertRefused("VISIT_NOT_FOUND", () -> this.requests
+				.visitRequests(new ServiceRequestFilter(Long.MAX_VALUE, List.of(), null), page, this.writer));
 	}
 
 	@Test
@@ -190,7 +250,8 @@ class ServiceRequestEditIntegrationTests {
 		this.requests.start(request, this.writer, key());
 		aircraftTakes("JET_A");
 
-		assertRefused("SERVICE_REQUEST_STATE_CONFLICT", () -> edit(request, "JET_A", "5.000", "US_GALLON", null));
+		assertStateRefused("The fuel type cannot change once the service is in progress.", "IN_PROGRESS",
+				() -> edit(request, "JET_A", "5.000", "US_GALLON", null));
 		assertThat(edit(request, "AVGAS_100LL", "8.000", "LITER", null).status())
 				.isEqualTo(ServiceRequestStatus.IN_PROGRESS);
 	}
@@ -217,6 +278,7 @@ class ServiceRequestEditIntegrationTests {
 		this.visits.cancel(new CancelVisit(this.visit, null), this.writer, key());
 
 		assertRefused("VISIT_CANCELLED", () -> edit(request, null, "3.000", null, null));
+		assertRefused("VISIT_CANCELLED", () -> edit(request, null, "5.000", null, null));
 		assertThat(updateEvents()).isEmpty();
 	}
 
@@ -243,16 +305,15 @@ class ServiceRequestEditIntegrationTests {
 	}
 
 	private long fuelRequest() {
-		return create("TEST_FUELING", "AVGAS_100LL", "US_GALLON");
+		return create("TEST_FUELING", "AVGAS_100LL", quantity("5.000"), "US_GALLON");
 	}
 
 	private long waterRequest() {
-		return create("WATER", null, null);
+		return create("WATER", null, quantity("5.000"), null);
 	}
 
-	private long create(String type, String fuelType, String unit) {
-		CreateServiceRequest command = new CreateServiceRequest(this.visit, type, fuelType, quantity("5.000"), unit,
-				null, null);
+	private long create(String type, String fuelType, FixedPrecisionQuantity quantity, String unit) {
+		CreateServiceRequest command = new CreateServiceRequest(this.visit, type, fuelType, quantity, unit, null, null);
 		return this.requests.create(command, this.writer, key()).value().serviceRequestId();
 	}
 
@@ -298,6 +359,13 @@ class ServiceRequestEditIntegrationTests {
 	private static void assertRefused(String code, ThrowingCallable command) {
 		assertThatThrownBy(command).isInstanceOfSatisfying(DomainException.class,
 				failure -> assertThat(failure.code()).isEqualTo(code));
+	}
+
+	private static void assertStateRefused(String message, String status, ThrowingCallable command) {
+		assertThatThrownBy(command).hasMessage(message).isInstanceOfSatisfying(DomainException.class, failure -> {
+			assertThat(failure.code()).isEqualTo("SERVICE_REQUEST_STATE_CONFLICT");
+			assertThat(failure.details()).isEqualTo(Map.of("currentStatus", status));
+		});
 	}
 
 	private static FixedPrecisionQuantity quantity(String value) {

@@ -117,12 +117,12 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		long id = command.serviceRequestId();
 		ServiceRequest request = lockWithVisit(id);
 		if (finished(request)) {
-			throw stateConflict(request, request.status());
+			throw editRefused(request, "A completed or cancelled service request cannot be edited.");
 		}
 		boolean fuelTypeChanged = !Objects.equals(NaturalKey.optionalCode(command.fuelTypeCode()),
 				request.fuelTypeCode());
 		if (fuelTypeChanged && request.status() == ServiceRequestStatus.IN_PROGRESS) {
-			throw stateConflict(request, request.status());
+			throw editRefused(request, "The fuel type cannot change once the service is in progress.");
 		}
 		// Only a fuel request can have recorded fuel, and its unit is never defaulted.
 		boolean unitChanged = !Objects.equals(NaturalKey.optionalCode(command.quantityUnit()), request.quantityUnit());
@@ -139,6 +139,9 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		ServiceRequest edited = new ServiceRequest(id, request.aircraftVisitId(), request.serviceTypeCode(),
 				command.fuelTypeCode(), request.status(), command.requestedQuantity(), unit, command.notes(), null,
 				request.audit());
+		if (sameFields(edited, request)) {
+			return request;
+		}
 		return record(actor, AuditAction.SERVICE_REQUEST_UPDATE, auditValues(request), save(edited));
 	}
 
@@ -207,6 +210,9 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	public RepositoryPage<QueuedServiceRequest> visitRequests(ServiceRequestFilter filter, RepositoryPageRequest page,
 			ActorContext actor) {
 		actor.require(Capability.SERVICES_READ);
+		if (filter.aircraftVisitId() == null) {
+			throw new IllegalArgumentException("aircraftVisitId must not be null");
+		}
 		if (!this.repository.visitExists(filter.aircraftVisitId())) {
 			throw new DomainNotFoundException("VISIT_NOT_FOUND", "The aircraft visit was not found.");
 		}
@@ -420,6 +426,27 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return new ServiceRequest(request.serviceRequestId(), request.aircraftVisitId(), request.serviceTypeCode(),
 				request.fuelTypeCode(), status, request.requestedQuantity(), request.quantityUnit(), request.notes(),
 				completedAt, request.audit());
+	}
+
+	// The four fields that an edit replaces.
+	private static boolean sameFields(ServiceRequest edited, ServiceRequest request) {
+		return Objects.equals(edited.fuelTypeCode(), request.fuelTypeCode())
+				&& sameQuantity(edited.requestedQuantity(), request.requestedQuantity())
+				&& Objects.equals(edited.quantityUnit(), request.quantityUnit())
+				&& Objects.equals(edited.notes(), request.notes());
+	}
+
+	// By value, because a quantity may be written with leading zeros.
+	private static boolean sameQuantity(FixedPrecisionQuantity first, FixedPrecisionQuantity second) {
+		if (first == null || second == null) {
+			return first == second;
+		}
+		return first.toBigDecimal().compareTo(second.toBigDecimal()) == 0;
+	}
+
+	private static DomainConflictException editRefused(ServiceRequest request, String message) {
+		return new DomainConflictException("SERVICE_REQUEST_STATE_CONFLICT", message,
+				Map.of("currentStatus", request.status().name()));
 	}
 
 	private static DomainConflictException stateConflict(ServiceRequest request, ServiceRequestStatus target) {
