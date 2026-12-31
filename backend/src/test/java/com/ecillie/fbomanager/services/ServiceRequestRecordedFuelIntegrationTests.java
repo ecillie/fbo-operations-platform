@@ -1,7 +1,7 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.fuel.FuelInventoryService;
 import com.ecillie.fbomanager.fuel.FuelInventoryService.Adjustment;
@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -139,7 +138,7 @@ class ServiceRequestRecordedFuelIntegrationTests {
 		TaskStatus taskStatus = task().status();
 		dispense();
 
-		assertRefused("SERVICE_REQUEST_FUEL_RECORDED",
+		assertRefused(DomainConflictException.class, "SERVICE_REQUEST_FUEL_RECORDED",
 				() -> this.requests.cancel(this.request, null, this.writer, key()));
 
 		assertThat(status()).isEqualTo(ServiceRequestStatus.REQUESTED);
@@ -151,7 +150,8 @@ class ServiceRequestRecordedFuelIntegrationTests {
 		AirportTask task = task();
 		dispense();
 
-		assertRefused("SERVICE_REQUEST_FUEL_RECORDED", () -> this.tasks.cancel(task.taskId(), this.writer, key()));
+		assertRefused(DomainConflictException.class, "SERVICE_REQUEST_FUEL_RECORDED",
+				() -> this.tasks.cancel(task.taskId(), this.writer, key()));
 
 		assertThat(status()).isEqualTo(ServiceRequestStatus.REQUESTED);
 		assertThat(task().status()).isEqualTo(task.status());
@@ -165,7 +165,7 @@ class ServiceRequestRecordedFuelIntegrationTests {
 		this.requests.complete(this.request, null, this.writer, key());
 
 		assertThat(status()).isEqualTo(ServiceRequestStatus.COMPLETED);
-		assertRefused("SERVICE_REQUEST_STATE_CONFLICT",
+		assertRefused(DomainConflictException.class, "SERVICE_REQUEST_STATE_CONFLICT",
 				() -> this.requests.cancel(this.request, null, this.writer, key()));
 	}
 
@@ -183,11 +183,6 @@ class ServiceRequestRecordedFuelIntegrationTests {
 				.tasks(new TaskFilter(null, this.request, null, null, null, null, null),
 						new RepositoryPageRequest(0, 10, "dueAt", RepositoryPageRequest.Direction.ASC), this.writer)
 				.items().getFirst();
-	}
-
-	private static void assertRefused(String code, ThrowingCallable command) {
-		assertThatThrownBy(command).isInstanceOfSatisfying(DomainConflictException.class,
-				failure -> assertThat(failure.code()).isEqualTo(code));
 	}
 
 	private static FixedPrecisionQuantity quantity(String value) {

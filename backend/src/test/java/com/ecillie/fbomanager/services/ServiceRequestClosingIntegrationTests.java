@@ -1,13 +1,12 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
 import com.ecillie.fbomanager.services.ServiceRequestService.CreateServiceRequest;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
-import com.ecillie.fbomanager.shared.DomainException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.visits.VisitService;
 import com.ecillie.fbomanager.visits.VisitService.CreateVisit;
@@ -17,7 +16,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -197,11 +195,6 @@ class ServiceRequestClosingIntegrationTests {
 				WHERE actor_subject = :subject AND action = 'SERVICE_REQUEST_CANCEL' AND outcome = 'success'
 				""").param("subject", this.subject).query().listOfRows().stream().map(row -> row.get("reason"))
 				.toList();
-	}
-
-	private static void assertRefused(String code, ThrowingCallable command) {
-		assertThatThrownBy(command).isInstanceOfSatisfying(DomainException.class,
-				failure -> assertThat(failure.code()).isEqualTo(code));
 	}
 
 	private static Instant minutesAgo(int minutes) {

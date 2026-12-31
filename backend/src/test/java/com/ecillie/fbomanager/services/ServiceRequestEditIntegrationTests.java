@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -354,11 +355,6 @@ class ServiceRequestEditIntegrationTests {
 				    after_values::text AS after_text
 				FROM audit_events WHERE actor_subject = :subject AND action = 'SERVICE_REQUEST_UPDATE'
 				""").param("subject", this.subject).query().listOfRows();
-	}
-
-	private static void assertRefused(String code, ThrowingCallable command) {
-		assertThatThrownBy(command).isInstanceOfSatisfying(DomainException.class,
-				failure -> assertThat(failure.code()).isEqualTo(code));
 	}
 
 	private static void assertStateRefused(String message, String status, ThrowingCallable command) {

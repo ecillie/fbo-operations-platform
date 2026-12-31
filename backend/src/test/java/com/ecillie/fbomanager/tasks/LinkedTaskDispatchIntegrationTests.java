@@ -10,6 +10,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.LockWaits;
 import com.ecillie.fbomanager.tasks.TaskModels.TaskStatus;
 import com.ecillie.fbomanager.tasks.TaskService.CompleteTask;
 import com.ecillie.fbomanager.tasks.TaskService.CreateTask;
@@ -235,7 +236,7 @@ class LinkedTaskDispatchIntegrationTests {
 			Future<?> running = new TransactionTemplate(this.transactions).execute(status -> {
 				this.jdbc.sql(lockFirst).param("id", first).query(Long.class).single();
 				Future<?> waiting = executor.submit(command);
-				awaitLockWait(waiting);
+				LockWaits.awaitBlocked(this.jdbc, waiting);
 				// NOWAIT fails at once if the waiting command already holds the second row.
 				this.jdbc.sql(lockSecond + " NOWAIT").param("id", second).query(Long.class).single();
 				return waiting;
@@ -244,18 +245,6 @@ class LinkedTaskDispatchIntegrationTests {
 			running.get(10, TimeUnit.SECONDS);
 		} finally {
 			executor.shutdown();
-		}
-	}
-
-	private void awaitLockWait(Future<?> operation) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		// A transaction keeps its first view of the activity statistics until cleared.
-		while (this.jdbc.sql("""
-				SELECT count(*) FROM pg_stat_clear_snapshot(), pg_stat_activity WHERE wait_event_type = 'Lock'
-				""").query(Long.class).single() == 0) {
-			assertThat(operation.isDone()).as("command finished without waiting").isFalse();
-			assertThat(Instant.now()).as("command never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
 		}
 	}
 

@@ -2,8 +2,7 @@ package com.ecillie.fbomanager.parking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
-import java.time.Instant;
+import com.ecillie.fbomanager.shared.LockWaits;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,24 +44,13 @@ public class TwoClientRace {
 					}));
 			await(firstDone);
 			Future<?> waiter = executor.submit(second);
-			awaitBlockedSession(waiter);
+			LockWaits.awaitBlocked(this.jdbc, waiter);
 			commitFirst.countDown();
 			holder.get(10, TimeUnit.SECONDS);
 			return waiter;
 		} finally {
 			commitFirst.countDown();
 			executor.shutdown();
-		}
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitBlockedSession(Future<?> operation) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(operation.isDone()).as("second operation finished without waiting").isFalse();
-			assertThat(Instant.now()).as("second operation never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
 		}
 	}
 

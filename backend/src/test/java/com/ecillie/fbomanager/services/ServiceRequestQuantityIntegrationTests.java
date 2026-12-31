@@ -1,7 +1,7 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceRequestService.CreateServiceRequest;
@@ -125,8 +125,7 @@ class ServiceRequestQuantityIntegrationTests {
 	@CsvSource(nullValues = "none", value = {"TOW, 5.000, none", "WATER, none, GALLON", "TOW, none, LITER",
 			"WATER, 0.000, GALLON", "WATER, -1.000, none", "TOW, 0.000, LITER"})
 	void anIncompleteOrNonPositiveQuantityIsRefused(String type, String quantity, String unit) {
-		assertThatThrownBy(() -> create(type, quantity, unit)).isInstanceOfSatisfying(DomainValidationException.class,
-				failure -> assertThat(failure.code()).isEqualTo("SERVICE_QUANTITY_INVALID"));
+		assertRefused(DomainValidationException.class, "SERVICE_QUANTITY_INVALID", () -> create(type, quantity, unit));
 
 		assertThat(this.jdbc.sql("SELECT count(*) FROM service_requests").query(Long.class).single()).isZero();
 	}

@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -120,16 +121,14 @@ class ServiceRequestFuelIntegrationTests {
 
 	@Test
 	void anUnknownFuelTypeIsNotFoundRatherThanMismatched() {
-		assertThatThrownBy(() -> create("UNKNOWN")).isInstanceOfSatisfying(DomainNotFoundException.class,
-				failure -> assertThat(failure.code()).isEqualTo("FUEL_TYPE_NOT_FOUND"));
+		assertRefused(DomainNotFoundException.class, "FUEL_TYPE_NOT_FOUND", () -> create("UNKNOWN"));
 
 		assertNothingStored();
 	}
 
 	@Test
 	void anInactiveFuelTypeIsRefusedAsInactiveRatherThanMismatched() {
-		assertThatThrownBy(() -> create("RETIRED")).isInstanceOfSatisfying(DomainValidationException.class,
-				failure -> assertThat(failure.code()).isEqualTo("FUEL_TYPE_INACTIVE"));
+		assertRefused(DomainValidationException.class, "FUEL_TYPE_INACTIVE", () -> create("RETIRED"));
 
 		assertNothingStored();
 	}

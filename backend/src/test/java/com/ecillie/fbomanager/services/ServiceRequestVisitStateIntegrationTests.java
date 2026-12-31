@@ -1,7 +1,7 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
@@ -10,6 +10,7 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.LockWaits;
 import com.ecillie.fbomanager.visits.VisitService;
 import com.ecillie.fbomanager.visits.VisitService.ArriveVisit;
 import com.ecillie.fbomanager.visits.VisitService.CancelVisit;
@@ -122,7 +123,7 @@ class ServiceRequestVisitStateIntegrationTests {
 				this.jdbc.sql("SELECT visit_id FROM aircraft_visits WHERE visit_id = :id FOR UPDATE").param("id", visit)
 						.query(Long.class).single();
 				Future<ServiceRequest> waiting = executor.submit(() -> start(request));
-				awaitLockWait(waiting);
+				LockWaits.awaitBlocked(this.jdbc, waiting);
 				// NOWAIT fails at once if the waiting start already holds the request.
 				this.jdbc.sql("""
 						SELECT service_request_id FROM service_requests WHERE service_request_id = :id
@@ -166,21 +167,8 @@ class ServiceRequestVisitStateIntegrationTests {
 		assertThat(cancel(waiting).status()).isEqualTo(ServiceRequestStatus.CANCELLED);
 	}
 
-	private void awaitLockWait(Future<?> operation) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		// A transaction keeps its first view of the activity statistics until cleared.
-		while (this.jdbc.sql("""
-				SELECT count(*) FROM pg_stat_clear_snapshot(), pg_stat_activity WHERE wait_event_type = 'Lock'
-				""").query(Long.class).single() == 0) {
-			assertThat(operation.isDone()).as("start finished without waiting").isFalse();
-			assertThat(Instant.now()).as("start never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
-		}
-	}
-
 	private static void assertCancelledVisit(ThrowingCallable operation) {
-		assertThatThrownBy(operation).isInstanceOfSatisfying(DomainValidationException.class,
-				failure -> assertThat(failure.code()).isEqualTo("VISIT_CANCELLED"));
+		assertRefused(DomainValidationException.class, "VISIT_CANCELLED", operation);
 	}
 
 	private long storedRows() {

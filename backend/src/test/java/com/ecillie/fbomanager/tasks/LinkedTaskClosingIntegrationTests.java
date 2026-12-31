@@ -10,6 +10,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.LockWaits;
 import com.ecillie.fbomanager.tasks.TaskService.CompleteTask;
 import com.ecillie.fbomanager.tasks.TaskService.CreateTask;
 import com.ecillie.fbomanager.tasks.TaskService.DispatchTask;
@@ -224,9 +225,9 @@ class LinkedTaskClosingIntegrationTests {
 						SELECT service_request_id FROM service_requests WHERE service_request_id = :id FOR UPDATE
 						""").param("id", request).query(Long.class).single();
 				Future<?> winner = executor.submit(first);
-				awaitLockWaits(winner, 1);
+				LockWaits.awaitBlocked(this.jdbc, winner);
 				Future<?> loser = executor.submit(second);
-				awaitLockWaits(loser, 2);
+				LockWaits.awaitBlocked(this.jdbc, loser, 2);
 				return List.of(winner, loser);
 			});
 
@@ -235,18 +236,6 @@ class LinkedTaskClosingIntegrationTests {
 					DomainConflictException.class, failure -> assertThat(failure.code()).isEqualTo(code));
 		} finally {
 			executor.shutdown();
-		}
-	}
-
-	private void awaitLockWaits(Future<?> operation, int waiting) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		// A transaction keeps its first view of the activity statistics until cleared.
-		while (this.jdbc.sql("""
-				SELECT count(*) FROM pg_stat_clear_snapshot(), pg_stat_activity WHERE wait_event_type = 'Lock'
-				""").query(Long.class).single() < waiting) {
-			assertThat(operation.isDone()).as("command finished without waiting").isFalse();
-			assertThat(Instant.now()).as("command never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
 		}
 	}
 
