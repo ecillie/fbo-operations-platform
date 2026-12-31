@@ -125,8 +125,8 @@ class ServiceRequestAuditIntegrationTests {
 		long cancelled = create(null, key()).serviceRequestId();
 
 		this.requests.start(completed, this.writer, key());
-		this.requests.complete(completed, this.writer, key());
-		this.requests.cancel(cancelled, this.writer, key());
+		this.requests.complete(completed, null, this.writer, key());
+		this.requests.cancel(cancelled, null, this.writer, key());
 
 		assertThat(events()).filteredOn(event -> !event.get("action").equals("SERVICE_REQUEST_CREATE"))
 				.extracting(event -> event.get("action"), event -> event.get("target_id"),
@@ -151,8 +151,8 @@ class ServiceRequestAuditIntegrationTests {
 
 		for (int attempt = 0; attempt < 2; attempt++) {
 			this.requests.start(completed, this.writer, start);
-			this.requests.complete(completed, this.writer, complete);
-			this.requests.cancel(cancelled, this.writer, cancel);
+			this.requests.complete(completed, null, this.writer, complete);
+			this.requests.cancel(cancelled, null, this.writer, cancel);
 		}
 
 		assertThat(events()).extracting(event -> event.get("action")).containsExactly("SERVICE_REQUEST_CREATE",
@@ -180,8 +180,8 @@ class ServiceRequestAuditIntegrationTests {
 						(service, actor) -> service.create(
 								new CreateServiceRequest(1L, "WATER", null, null, null, null, null), actor, key())),
 				command("SERVICE_REQUEST_START", (service, actor) -> service.start(1L, actor, key())),
-				command("SERVICE_REQUEST_COMPLETE", (service, actor) -> service.complete(1L, actor, key())),
-				command("SERVICE_REQUEST_CANCEL", (service, actor) -> service.cancel(1L, actor, key())));
+				command("SERVICE_REQUEST_COMPLETE", (service, actor) -> service.complete(1L, null, actor, key())),
+				command("SERVICE_REQUEST_CANCEL", (service, actor) -> service.cancel(1L, null, actor, key())));
 	}
 
 	private static Arguments command(String action, BiConsumer<ServiceRequestService, ActorContext> call) {

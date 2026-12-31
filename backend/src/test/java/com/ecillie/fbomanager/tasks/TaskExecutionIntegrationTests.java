@@ -142,7 +142,7 @@ class TaskExecutionIntegrationTests {
 				() -> this.tasks.dispatchAndStart(new DispatchTask(taskId, assignee, null, STARTED), actor, key()));
 		assertRefused(() -> this.tasks.cancel(taskId, actor, key()));
 		assertRefused(() -> this.serviceRequests.start(1L, actor, key()));
-		assertRefused(() -> this.serviceRequests.complete(1L, actor, key()));
+		assertRefused(() -> this.serviceRequests.complete(1L, null, actor, key()));
 	}
 
 	private long visit() {

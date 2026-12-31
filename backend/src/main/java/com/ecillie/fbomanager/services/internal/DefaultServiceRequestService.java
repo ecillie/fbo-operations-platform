@@ -15,6 +15,7 @@ import com.ecillie.fbomanager.services.ServiceRequestService;
 import com.ecillie.fbomanager.services.ServiceTaskRequested;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
 import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.ActualTime;
 import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
@@ -25,9 +26,11 @@ import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.shared.StatedReason;
 import com.ecillie.fbomanager.visits.VisitResourceAccess;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -54,6 +57,13 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	private final AirportTime time;
 	private final AuditLog auditLog;
 	private final Clock clock;
+
+	// The commands as the idempotency record compares them.
+	private record Completion(long serviceRequestId, Instant actualCompletionAt) {
+	}
+
+	private record Cancellation(long serviceRequestId, String reason) {
+	}
 
 	public DefaultServiceRequestService(ServiceRepository repository, VisitResourceAccess visits,
 			IdempotentCommandExecutor idempotency, ApplicationEventPublisher events, AirportTime time,
@@ -104,35 +114,43 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 			this.visits.lockUncancelledVisit(find(serviceRequestId).aircraftVisitId());
 			ServiceRequest request = lock(serviceRequestId);
 			return record(actor, AuditAction.SERVICE_REQUEST_START, auditValues(request),
-					transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS));
+					transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS, null));
 		});
 	}
 
 	@Override
 	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_COMPLETE, targetType = REQUEST_TARGET)
 	@Transactional
-	public IdempotentResult<ServiceRequest> complete(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
+	public IdempotentResult<ServiceRequest> complete(long serviceRequestId, Instant actualCompletionAt,
+			ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
-		return execute("completeServiceRequest", serviceRequestId, actor, key, () -> {
+		if (actualCompletionAt != null) {
+			ActualTime.requireNotInFuture(actualCompletionAt, this.clock);
+		}
+		Completion command = new Completion(serviceRequestId, actualCompletionAt);
+		return execute("completeServiceRequest", command, actor, key, () -> {
 			ServiceRequest request = lock(serviceRequestId);
+			Instant completedAt = actualCompletionAt == null ? this.time.now() : actualCompletionAt;
 			return record(actor, AuditAction.SERVICE_REQUEST_COMPLETE, auditValues(request),
-					transition(request, ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED));
+					transition(request, ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED, completedAt));
 		});
 	}
 
 	@Override
 	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_CANCEL, targetType = REQUEST_TARGET)
 	@Transactional
-	public IdempotentResult<ServiceRequest> cancel(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
+	public IdempotentResult<ServiceRequest> cancel(long serviceRequestId, String reason, ActorContext actor,
+			IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
-		return execute("cancelServiceRequest", serviceRequestId, actor, key, () -> {
+		Cancellation command = new Cancellation(serviceRequestId, StatedReason.optional(reason));
+		return execute("cancelServiceRequest", command, actor, key, () -> {
 			ServiceRequest request = lock(serviceRequestId);
 			if (request.status() == ServiceRequestStatus.COMPLETED
 					|| request.status() == ServiceRequestStatus.CANCELLED) {
 				throw stateConflict(request, ServiceRequestStatus.CANCELLED);
 			}
 			return record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
-					save(copy(request, ServiceRequestStatus.CANCELLED, null)));
+					save(copy(request, ServiceRequestStatus.CANCELLED, null)), command.reason());
 		});
 	}
 
@@ -165,13 +183,15 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest startForTask(long serviceRequestId) {
-		return transition(lock(serviceRequestId), ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS);
+		return transition(lock(serviceRequestId), ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS,
+				null);
 	}
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest completeForTask(long serviceRequestId) {
-		return transition(lock(serviceRequestId), ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED);
+		return transition(lock(serviceRequestId), ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED,
+				this.time.now());
 	}
 
 	@Override
@@ -184,16 +204,20 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return save(copy(request, ServiceRequestStatus.CANCELLED, null));
 	}
 
-	private IdempotentResult<ServiceRequest> execute(String operation, long serviceRequestId, ActorContext actor,
+	private IdempotentResult<ServiceRequest> execute(String operation, Object command, ActorContext actor,
 			IdempotencyKey key, Supplier<ServiceRequest> action) {
-		return this.idempotency.execute(operation, key, serviceRequestId, actor, 200, RETENTION, ServiceRequest.class,
-				action);
+		return this.idempotency.execute(operation, key, command, actor, 200, RETENTION, ServiceRequest.class, action);
 	}
 
 	private ServiceRequest record(ActorContext actor, AuditAction action, Map<String, String> previous,
 			ServiceRequest saved) {
+		return record(actor, action, previous, saved, null);
+	}
+
+	private ServiceRequest record(ActorContext actor, AuditAction action, Map<String, String> previous,
+			ServiceRequest saved, String reason) {
 		this.auditLog.record(actor, AuditEvent.change(action, this.clock.instant(), REQUEST_TARGET,
-				Long.toString(saved.serviceRequestId()), previous, auditValues(saved), UNSTORED_AUDIT_VALUES, null));
+				Long.toString(saved.serviceRequestId()), previous, auditValues(saved), UNSTORED_AUDIT_VALUES, reason));
 		return saved;
 	}
 
@@ -212,12 +236,12 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return values;
 	}
 
-	private ServiceRequest transition(ServiceRequest request, ServiceRequestStatus source,
-			ServiceRequestStatus target) {
+	private ServiceRequest transition(ServiceRequest request, ServiceRequestStatus source, ServiceRequestStatus target,
+			Instant completedAt) {
 		if (request.status() != source) {
 			throw stateConflict(request, target);
 		}
-		return save(copy(request, target, target == ServiceRequestStatus.COMPLETED ? this.time.now() : null));
+		return save(copy(request, target, completedAt));
 	}
 
 	private ServiceRequest find(long id) {
@@ -290,8 +314,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return new DomainValidationException("SERVICE_QUANTITY_INVALID", message);
 	}
 
-	private static ServiceRequest copy(ServiceRequest request, ServiceRequestStatus status,
-			java.time.Instant completedAt) {
+	private static ServiceRequest copy(ServiceRequest request, ServiceRequestStatus status, Instant completedAt) {
 		return new ServiceRequest(request.serviceRequestId(), request.aircraftVisitId(), request.serviceTypeCode(),
 				request.fuelTypeCode(), status, request.requestedQuantity(), request.quantityUnit(), request.notes(),
 				completedAt, request.audit());

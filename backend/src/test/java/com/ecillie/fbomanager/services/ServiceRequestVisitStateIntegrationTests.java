@@ -216,11 +216,11 @@ class ServiceRequestVisitStateIntegrationTests {
 	}
 
 	private ServiceRequest complete(long request) {
-		return this.requests.complete(request, this.writer, key()).value();
+		return this.requests.complete(request, null, this.writer, key()).value();
 	}
 
 	private ServiceRequest cancel(long request) {
-		return this.requests.cancel(request, this.writer, key()).value();
+		return this.requests.cancel(request, null, this.writer, key()).value();
 	}
 
 	private static IdempotencyKey key() {
