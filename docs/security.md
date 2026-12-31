@@ -248,7 +248,7 @@ Issue #18 delivers the [service routes](api-contract.md#59-services), and audit 
 - service types: `SERVICE_TYPE_CREATE`, `SERVICE_TYPE_UPDATE`, `SERVICE_TYPE_DEACTIVATE`, and `SERVICE_TYPE_ACTIVATE`; and
 - service requests: `SERVICE_REQUEST_CREATE`, `SERVICE_REQUEST_UPDATE`, `SERVICE_REQUEST_START`, `SERVICE_REQUEST_COMPLETE`, and `SERVICE_REQUEST_CANCEL`.
 
-An attempt refused for a missing capability is recorded under the name of its action. A request that a task moves is recorded with the person who acted on the task. Deactivating a type and cancelling a request directly record the reason when one is given. Notes are never stored in an audit event; a change to them is only named.
+An attempt refused for a missing capability is recorded under the name of its action. A request that a task moves is recorded with the person who acted on the task. Deactivating an active type and cancelling a request directly record the reason when one is given. Notes are never stored in an audit event; a change to them is only named.
 
 These are not delivered:
 

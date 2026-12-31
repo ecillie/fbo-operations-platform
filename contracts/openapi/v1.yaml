@@ -6702,7 +6702,8 @@ paths:
         Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
         FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
         Replaces everything but the code and the active state, so a body holding either is refused. Saves are
-        not versioned, so the last write wins.
+        not versioned, so the last write wins. A body that changes nothing answers the type as it is, and is
+        neither saved nor audited.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -6813,7 +6814,9 @@ paths:
       description: >-
         Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
         FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
-        The body is optional, as is its reason, which is kept in the audit record. Repeating it succeeds.
+        The body is optional, as is its reason, which is kept in the audit record when the type was active.
+        Deactivating a type that is already inactive answers the type as it is, and is neither saved nor audited,
+        so a reason sent with it is not kept.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -6921,7 +6924,8 @@ paths:
       description: >-
         Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
         FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
-        There is no request body. Repeating it succeeds.
+        There is no request body. Activating a type that is already active answers the type as it is, and is
+        neither saved nor audited.
       security:
         - sessionCookie: []
           csrfToken: []
@@ -7511,7 +7515,8 @@ paths:
         or CANCELLED, and keeps everything else, so a body holding another property is refused. The checks of a
         new request apply, except that the service type may now be inactive and an unchanged fuel type is
         accepted as it is. The fuel type of a request IN_PROGRESS cannot change, and neither can the fuel type or
-        unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins.
+        unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins. A body
+        that changes nothing answers the request as it is, and is neither saved nor audited.
       security:
         - sessionCookie: []
           csrfToken: []

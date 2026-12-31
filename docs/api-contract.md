@@ -378,7 +378,8 @@ These rules apply to service types:
 
 - A new type is active. Its code is stored in uppercase and never changes.
 - `PUT` replaces the name, the fuel flag (`fuelService`), and the default unit, which is sent as `null` when there is none. Saves are not versioned, so the last save wins. The fuel flag cannot change once a service request uses the type.
-- A deactivated type is refused for a new request, and the requests that already have it keep it. The reason for deactivating is optional and kept in the audit record.
+- A deactivated type is refused for a new request, and the requests that already have it keep it. The reason for deactivating is optional, and kept in the audit record when the type was active.
+- Every successful change is [audited](security.md#7-security-audit-events). A `PUT` that changes nothing, `/deactivate` on an inactive type, and `/activate` on an active one answer the type as it is, and are neither saved nor audited.
 - `GET /service-types` returns active and inactive types unless `active` filters them.
 
 These rules apply to service requests:
@@ -392,7 +393,7 @@ These rules apply to service requests:
 - **Linked tasks.** `/completion` completes a task in progress at the same time as the request and cancels a task not yet started. `/cancellation` cancels every unfinished task. `/start` leaves the tasks as they are. `actualCompletionAt` is optional and is the server's time when absent. It cannot be more than five minutes in the future, or precede the start of a task in progress.
 - **Several tasks.** A request can have more than one task. [Task routes](#72-service-creation-and-task-dispatch) are planned; the rules the backend applies to them are these. Completing a task completes the request only when every other task of it is completed or cancelled. Cancelling a task cancels the request only when every other task of it is cancelled, so a request with a completed task stays as it is.
 - Both lists are [paged](#4-bounded-collections-filtering-and-sorting), by `createdAt` unless sorted otherwise. They filter by `status` (repeatable) and `serviceTypeCode`, and `GET /service-requests` also by `aircraftVisitId`. Each item carries the visit's aircraft, status, and parking spot. A cancelled visit's requests are still listed.
-- Every successful change is [audited](security.md#7-security-audit-events).
+- Every successful change is [audited](security.md#7-security-audit-events). A `PUT` that changes nothing answers the request as it is, and is neither saved nor audited.
 
 ## 6. Idempotency and explicit retries
 

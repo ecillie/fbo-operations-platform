@@ -1042,7 +1042,7 @@ export interface paths {
         get: operations["getServiceType"];
         /**
          * Replace a service type
-         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces everything but the code and the active state, so a body holding either is refused. Saves are not versioned, so the last write wins.
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces everything but the code and the active state, so a body holding either is refused. Saves are not versioned, so the last write wins. A body that changes nothing answers the type as it is, and is neither saved nor audited.
          */
         put: operations["updateServiceType"];
         post?: never;
@@ -1063,7 +1063,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a service type
-         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The body is optional, as is its reason, which is kept in the audit record. Repeating it succeeds.
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. The body is optional, as is its reason, which is kept in the audit record when the type was active. Deactivating a type that is already inactive answers the type as it is, and is neither saved nor audited, so a reason sent with it is not kept.
          */
         post: operations["deactivateServiceType"];
         delete?: never;
@@ -1083,7 +1083,7 @@ export interface paths {
         put?: never;
         /**
          * Activate a service type
-         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Repeating it succeeds.
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. There is no request body. Activating a type that is already active answers the type as it is, and is neither saved nor audited.
          */
         post: operations["activateServiceType"];
         delete?: never;
@@ -1150,7 +1150,7 @@ export interface paths {
         get: operations["getServiceRequest"];
         /**
          * Replace the fuel type, quantity, unit and notes of a service request
-         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the fuel type, the requested quantity, its unit and the notes of a request that is not COMPLETED or CANCELLED, and keeps everything else, so a body holding another property is refused. The checks of a new request apply, except that the service type may now be inactive and an unchanged fuel type is accepted as it is. The fuel type of a request IN_PROGRESS cannot change, and neither can the fuel type or unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins.
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key. Replaces the fuel type, the requested quantity, its unit and the notes of a request that is not COMPLETED or CANCELLED, and keeps everything else, so a body holding another property is refused. The checks of a new request apply, except that the service type may now be inactive and an unchanged fuel type is accepted as it is. The fuel type of a request IN_PROGRESS cannot change, and neither can the fuel type or unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins. A body that changes nothing answers the request as it is, and is neither saved nor audited.
          */
         put: operations["updateServiceRequest"];
         post?: never;
