@@ -60,7 +60,12 @@ public enum AuditAction {
 																																																																																																									AuditCategory.OPERATIONS), VISIT_DEPART(
 																																																																																																											AuditCategory.OPERATIONS), VISIT_CANCEL(
 																																																																																																													AuditCategory.OPERATIONS), PARKING_OVERRIDE(
-																																																																																																															AuditCategory.OPERATIONS);
+																																																																																																															AuditCategory.OPERATIONS), SERVICE_REQUEST_CREATE(
+																																																																																																																	AuditCategory.OPERATIONS), SERVICE_REQUEST_UPDATE(
+																																																																																																																			AuditCategory.OPERATIONS), SERVICE_REQUEST_START(
+																																																																																																																					AuditCategory.OPERATIONS), SERVICE_REQUEST_COMPLETE(
+																																																																																																																							AuditCategory.OPERATIONS), SERVICE_REQUEST_CANCEL(
+																																																																																																																									AuditCategory.OPERATIONS);
 
 	private final AuditCategory category;
 

@@ -54,11 +54,12 @@ class AuditEventTests {
 								AuditAction.PARKING_SPOT_PREFERENCE_REMOVE, AuditAction.SERVICE_TYPE_CREATE,
 								AuditAction.SERVICE_TYPE_UPDATE, AuditAction.SERVICE_TYPE_DEACTIVATE,
 								AuditAction.SERVICE_TYPE_ACTIVATE)),
-						Map.entry(AuditCategory.OPERATIONS,
-								List.of(AuditAction.VISIT_CREATE, AuditAction.VISIT_UPDATE,
-										AuditAction.VISIT_MARK_INBOUND, AuditAction.VISIT_ARRIVE,
-										AuditAction.VISIT_ASSIGN_PARKING, AuditAction.VISIT_DEPART,
-										AuditAction.VISIT_CANCEL, AuditAction.PARKING_OVERRIDE)));
+						Map.entry(AuditCategory.OPERATIONS, List.of(AuditAction.VISIT_CREATE, AuditAction.VISIT_UPDATE,
+								AuditAction.VISIT_MARK_INBOUND, AuditAction.VISIT_ARRIVE,
+								AuditAction.VISIT_ASSIGN_PARKING, AuditAction.VISIT_DEPART, AuditAction.VISIT_CANCEL,
+								AuditAction.PARKING_OVERRIDE, AuditAction.SERVICE_REQUEST_CREATE,
+								AuditAction.SERVICE_REQUEST_UPDATE, AuditAction.SERVICE_REQUEST_START,
+								AuditAction.SERVICE_REQUEST_COMPLETE, AuditAction.SERVICE_REQUEST_CANCEL)));
 		assertThat(AuditOutcome.values()).extracting(AuditOutcome::code).containsExactly("success", "failure",
 				"denied");
 	}

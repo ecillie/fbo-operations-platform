@@ -144,7 +144,8 @@ class WorkflowApplicationServiceTests {
 		VisitResourceAccess visits = mock(VisitResourceAccess.class);
 		ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 		AirportTime time = mock(AirportTime.class);
-		var service = new DefaultServiceRequestService(repository, visits, this.idempotency, events, time);
+		var service = new DefaultServiceRequestService(repository, visits, this.idempotency, events, time,
+				mock(com.ecillie.fbomanager.audit.AuditLog.class), Clock.fixed(NOW, ZoneOffset.UTC));
 		when(repository.findType("GPU"))
 				.thenReturn(Optional.of(new ServiceType("GPU", "GPU", false, null, true, null)));
 		when(repository.saveRequest(any())).thenAnswer(invocation -> {
@@ -169,7 +170,8 @@ class WorkflowApplicationServiceTests {
 	void serviceTransitionsRejectAnInvalidSourceState() {
 		ServiceRepository repository = mock(ServiceRepository.class);
 		var service = new DefaultServiceRequestService(repository, mock(VisitResourceAccess.class), this.idempotency,
-				mock(ApplicationEventPublisher.class), mock(AirportTime.class));
+				mock(ApplicationEventPublisher.class), mock(AirportTime.class),
+				mock(com.ecillie.fbomanager.audit.AuditLog.class), Clock.fixed(NOW, ZoneOffset.UTC));
 		ServiceRequest completed = new ServiceRequest(20L, 10L, "GPU", null, ServiceRequestStatus.COMPLETED, null, null,
 				null, NOW, null);
 		when(repository.findRequest(20L)).thenReturn(Optional.of(completed));

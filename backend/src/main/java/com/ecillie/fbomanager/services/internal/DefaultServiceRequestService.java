@@ -1,5 +1,9 @@
 package com.ecillie.fbomanager.services.internal;
 
+import com.ecillie.fbomanager.audit.AuditAction;
+import com.ecillie.fbomanager.audit.AuditEvent;
+import com.ecillie.fbomanager.audit.AuditLog;
+import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.persistence.IdempotentCommandExecutor;
 import com.ecillie.fbomanager.persistence.IdempotentResult;
@@ -22,8 +26,12 @@ import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.visits.VisitResourceAccess;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -34,22 +42,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class DefaultServiceRequestService implements ServiceRequestService, ServiceWorkflow {
 
 	private static final Duration RETENTION = Duration.ofHours(24);
+	private static final String REQUEST_TARGET = "SERVICE_REQUEST";
+
+	// Named as changed in audit events, but their values are never stored.
+	private static final Set<String> UNSTORED_AUDIT_VALUES = Set.of("notes");
+
 	private final ServiceRepository repository;
 	private final VisitResourceAccess visits;
 	private final IdempotentCommandExecutor idempotency;
 	private final ApplicationEventPublisher events;
 	private final AirportTime time;
+	private final AuditLog auditLog;
+	private final Clock clock;
 
 	public DefaultServiceRequestService(ServiceRepository repository, VisitResourceAccess visits,
-			IdempotentCommandExecutor idempotency, ApplicationEventPublisher events, AirportTime time) {
+			IdempotentCommandExecutor idempotency, ApplicationEventPublisher events, AirportTime time,
+			AuditLog auditLog, Clock clock) {
 		this.repository = repository;
 		this.visits = visits;
 		this.idempotency = idempotency;
 		this.events = events;
 		this.time = time;
+		this.auditLog = auditLog;
+		this.clock = clock;
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_CREATE, targetType = REQUEST_TARGET)
 	@Transactional
 	public IdempotentResult<ServiceRequest> create(CreateServiceRequest command, ActorContext actor,
 			IdempotencyKey key) {
@@ -71,30 +90,38 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 									unit, command.notes(), null, null));
 					this.events.publishEvent(new ServiceTaskRequested(request.serviceRequestId(),
 							request.aircraftVisitId(), type.name(), command.dueAt()));
-					return request;
+					return record(actor, AuditAction.SERVICE_REQUEST_CREATE, Map.of(), request);
 				}));
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_START, targetType = REQUEST_TARGET)
 	@Transactional
 	public IdempotentResult<ServiceRequest> start(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
 		return execute("startServiceRequest", serviceRequestId, actor, key, () -> {
 			// The visit is locked before the request, so the unlocked read comes first.
 			this.visits.lockUncancelledVisit(find(serviceRequestId).aircraftVisitId());
-			return transition(lock(serviceRequestId), ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS);
+			ServiceRequest request = lock(serviceRequestId);
+			return record(actor, AuditAction.SERVICE_REQUEST_START, auditValues(request),
+					transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS));
 		});
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_COMPLETE, targetType = REQUEST_TARGET)
 	@Transactional
 	public IdempotentResult<ServiceRequest> complete(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
-		return execute("completeServiceRequest", serviceRequestId, actor, key, () -> transition(lock(serviceRequestId),
-				ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED));
+		return execute("completeServiceRequest", serviceRequestId, actor, key, () -> {
+			ServiceRequest request = lock(serviceRequestId);
+			return record(actor, AuditAction.SERVICE_REQUEST_COMPLETE, auditValues(request),
+					transition(request, ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED));
+		});
 	}
 
 	@Override
+	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_CANCEL, targetType = REQUEST_TARGET)
 	@Transactional
 	public IdempotentResult<ServiceRequest> cancel(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
@@ -104,7 +131,8 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 					|| request.status() == ServiceRequestStatus.CANCELLED) {
 				throw stateConflict(request, ServiceRequestStatus.CANCELLED);
 			}
-			return save(copy(request, ServiceRequestStatus.CANCELLED, null));
+			return record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
+					save(copy(request, ServiceRequestStatus.CANCELLED, null)));
 		});
 	}
 
@@ -160,6 +188,28 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 			IdempotencyKey key, Supplier<ServiceRequest> action) {
 		return this.idempotency.execute(operation, key, serviceRequestId, actor, 200, RETENTION, ServiceRequest.class,
 				action);
+	}
+
+	private ServiceRequest record(ActorContext actor, AuditAction action, Map<String, String> previous,
+			ServiceRequest saved) {
+		this.auditLog.record(actor, AuditEvent.change(action, this.clock.instant(), REQUEST_TARGET,
+				Long.toString(saved.serviceRequestId()), previous, auditValues(saved), UNSTORED_AUDIT_VALUES, null));
+		return saved;
+	}
+
+	// The allowlist of the values an audit event may store.
+	private static Map<String, String> auditValues(ServiceRequest request) {
+		Map<String, String> values = new LinkedHashMap<>();
+		values.put("aircraftVisitId", Long.toString(request.aircraftVisitId()));
+		values.put("serviceTypeCode", request.serviceTypeCode());
+		values.put("fuelTypeCode", request.fuelTypeCode());
+		values.put("status", request.status().name());
+		values.put("requestedQuantity",
+				request.requestedQuantity() == null ? null : request.requestedQuantity().value());
+		values.put("quantityUnit", request.quantityUnit());
+		values.put("completedAt", Objects.toString(request.completedAt(), null));
+		values.put("notes", request.notes());
+		return values;
 	}
 
 	private ServiceRequest transition(ServiceRequest request, ServiceRequestStatus source,
