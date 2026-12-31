@@ -104,6 +104,7 @@ public class DefaultTaskService implements TaskService {
 		if (command.startedAt() == null) {
 			throw new DomainValidationException("TASK_START_REQUIRED", "An actual task start time is required.");
 		}
+		ActualTime.requireNotInFuture(command.startedAt(), this.clock);
 		return execute("dispatchTask", command, actor, key, () -> {
 			this.workforce.lockAssignableWorker(command.workerId());
 			if (command.serviceVehicleIdentifier() != null) {

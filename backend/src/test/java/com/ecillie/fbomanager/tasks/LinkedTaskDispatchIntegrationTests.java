@@ -170,6 +170,24 @@ class LinkedTaskDispatchIntegrationTests {
 	}
 
 	@Test
+	void aStartMoreThanFiveMinutesAheadDispatchesNothing() {
+		long request = request();
+		long task = taskOf(request);
+		List<Map<String, Object>> before = dispatchRows(task, request);
+
+		assertThatThrownBy(() -> dispatch(task, Instant.now().plus(Duration.ofMinutes(6)))).isInstanceOfSatisfying(
+				DomainValidationException.class,
+				failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
+
+		assertThat(dispatchRows(task, request)).isEqualTo(before);
+
+		dispatch(task, Instant.now().plus(Duration.ofMinutes(4)));
+
+		assertThat(taskStatus(task)).isEqualTo(TaskStatus.IN_PROGRESS.name());
+		assertThat(requestStatus(request)).isEqualTo("IN_PROGRESS");
+	}
+
+	@Test
 	void aCompletedOrCancelledRequestTakesNoFurtherTask() {
 		long completed = request();
 		this.requests.start(completed, this.writer, key());
@@ -251,7 +269,11 @@ class LinkedTaskDispatchIntegrationTests {
 	}
 
 	private void dispatch(long task) {
-		this.tasks.dispatchAndStart(new DispatchTask(task, this.worker, "TUG_1", Instant.now()), this.writer, key());
+		dispatch(task, Instant.now());
+	}
+
+	private void dispatch(long task, Instant startedAt) {
+		this.tasks.dispatchAndStart(new DispatchTask(task, this.worker, "TUG_1", startedAt), this.writer, key());
 	}
 
 	private long taskOf(long request) {
