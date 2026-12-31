@@ -70,6 +70,12 @@ public class JdbcServiceRepository implements ServiceRepository {
 	}
 
 	@Override
+	public boolean visitExists(long visitId) {
+		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM aircraft_visits WHERE visit_id = :visit)")
+				.param("visit", visitId).query(Boolean.class).single();
+	}
+
+	@Override
 	public ServiceRequest saveRequest(ServiceRequest request) {
 		return this.failures.translate(() -> {
 			JdbcClient.StatementSpec statement;

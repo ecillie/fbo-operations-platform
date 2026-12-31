@@ -1099,13 +1099,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the service requests of one aircraft visit
+         * @description Needs the SERVICES_READ capability. No CSRF token is needed. A visit in any status is answered, a cancelled one too. The filters combine. The default order is createdAt,asc; requests that compare equal are listed by ascending serviceRequestId. status orders by the lifecycle: REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED.
+         */
+        get: operations["listVisitServiceRequests"];
         put?: never;
         /**
          * Request a service for an aircraft visit
          * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Creates the request as REQUESTED together with a PENDING task for it, which holds the dueAt. The visit may be in any status but CANCELLED, so a service can be entered after the aircraft has left. A fuel service needs the fuel type the aircraft takes, a quantity greater than zero and a unit. Another service takes no fuel type; its quantity is optional, and a quantity without a unit takes the default unit of the service type.
          */
         post: operations["createServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the service requests of all visits
+         * @description Needs the SERVICES_READ capability. No CSRF token is needed. The filters combine. The default order is createdAt,asc; requests that compare equal are listed by ascending serviceRequestId. status orders by the lifecycle: REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED.
+         */
+        get: operations["listServiceRequests"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1736,6 +1760,38 @@ export interface components {
             completedAt: string | null;
             createdAt: components["schemas"]["UtcTimestamp"];
             updatedAt: components["schemas"]["UtcTimestamp"];
+        };
+        /** @description A listed service request, with its visit's aircraft, status and parking spot. */
+        QueuedServiceRequest: {
+            serviceRequestId: components["schemas"]["GeneratedId"];
+            aircraftVisitId: components["schemas"]["GeneratedId"];
+            serviceTypeCode: string;
+            /** @description Always present; null when there is none. */
+            fuelTypeCode: string | null;
+            /** @enum {string} */
+            status: "REQUESTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+            /** @description Always present; null when there is none. A decimal with three fractional digits. */
+            requestedQuantity: string | null;
+            /** @description Always present; null when there is none. */
+            quantityUnit: string | null;
+            /** @description Always present; null when there are none. */
+            notes: string | null;
+            /**
+             * Format: date-time
+             * @description Always present; null unless the request is COMPLETED.
+             */
+            completedAt: string | null;
+            createdAt: components["schemas"]["UtcTimestamp"];
+            updatedAt: components["schemas"]["UtcTimestamp"];
+            tailNumber: string;
+            visitStatus: components["schemas"]["VisitStatus"];
+            /** @description Always present; null when the visit has no spot. */
+            parkingSpotCode: string | null;
+        };
+        ServiceRequestCollectionResponse: {
+            data: components["schemas"]["QueuedServiceRequest"][];
+            page: components["schemas"]["PageMetadata"];
+            meta: components["schemas"]["ResponseMeta"];
         };
         ServiceRequestResponse: {
             data: components["schemas"]["ServiceRequest"];
@@ -8081,6 +8137,109 @@ export interface operations {
             503: components["responses"]["WriteUnavailable"];
         };
     };
+    listVisitServiceRequests: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                /** @description At most 100. */
+                size?: number;
+                /** @description One field, optionally followed by serviceRequestId,asc. */
+                sort?: ("createdAt,asc" | "createdAt,desc" | "completedAt,asc" | "completedAt,desc" | "status,asc" | "status,desc" | "serviceTypeCode,asc" | "serviceTypeCode,desc" | "aircraftVisitId,asc" | "aircraftVisitId,desc" | "serviceRequestId,asc" | "serviceRequestId,desc")[];
+                /** @description Lists only requests in one of these statuses. Repeat the parameter for more than one. */
+                status?: ("REQUESTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED")[];
+                /** @description Lists only requests of this service type. The letter case is ignored. A code no service type has gives an empty page. */
+                serviceTypeCode?: string;
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                /** @description The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit. */
+                visitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the visit's service requests. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "serviceRequestId": "311",
+                     *           "aircraftVisitId": "1842",
+                     *           "serviceTypeCode": "FUEL",
+                     *           "fuelTypeCode": "AVGAS_100LL",
+                     *           "status": "REQUESTED",
+                     *           "requestedQuantity": "40.000",
+                     *           "quantityUnit": "US_GALLON",
+                     *           "notes": null,
+                     *           "completedAt": null,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z",
+                     *           "tailNumber": "N172SP",
+                     *           "visitStatus": "ON_RAMP",
+                     *           "parkingSpotCode": "A1"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "createdAt,asc",
+                     *           "serviceRequestId,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceReadDenied"];
+            /** @description VISIT_NOT_FOUND. No visit has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
+        };
+    };
     createServiceRequest: {
         parameters: {
             query?: never;
@@ -8200,6 +8359,97 @@ export interface operations {
             };
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    listServiceRequests: {
+        parameters: {
+            query?: {
+                /** @description Zero-based. page times size may not exceed 2147483647. */
+                page?: number;
+                /** @description At most 100. */
+                size?: number;
+                /** @description One field, optionally followed by serviceRequestId,asc. */
+                sort?: ("createdAt,asc" | "createdAt,desc" | "completedAt,asc" | "completedAt,desc" | "status,asc" | "status,desc" | "serviceTypeCode,asc" | "serviceTypeCode,desc" | "aircraftVisitId,asc" | "aircraftVisitId,desc" | "serviceRequestId,asc" | "serviceRequestId,desc")[];
+                /** @description Lists only requests in one of these statuses. Repeat the parameter for more than one. */
+                status?: ("REQUESTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED")[];
+                /** @description Lists only requests of this service type. The letter case is ignored. A code no service type has gives an empty page. */
+                serviceTypeCode?: string;
+                /** @description Lists only the requests of this visit. An ID no visit has gives an empty page. */
+                aircraftVisitId?: components["schemas"]["GeneratedId"];
+            };
+            header?: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of service requests. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "serviceRequestId": "311",
+                     *           "aircraftVisitId": "1842",
+                     *           "serviceTypeCode": "FUEL",
+                     *           "fuelTypeCode": "AVGAS_100LL",
+                     *           "status": "REQUESTED",
+                     *           "requestedQuantity": "40.000",
+                     *           "quantityUnit": "US_GALLON",
+                     *           "notes": null,
+                     *           "completedAt": null,
+                     *           "createdAt": "2026-08-09T14:03:27.125Z",
+                     *           "updatedAt": "2026-08-09T14:03:27.125Z",
+                     *           "tailNumber": "N172SP",
+                     *           "visitStatus": "ON_RAMP",
+                     *           "parkingSpotCode": "A1"
+                     *         }
+                     *       ],
+                     *       "page": {
+                     *         "number": 0,
+                     *         "size": 25,
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "sort": [
+                     *           "createdAt,asc",
+                     *           "serviceRequestId,asc"
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestCollectionResponse"];
+                };
+            };
+            /** @description INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceReadDenied"];
+            406: components["responses"]["NotAcceptable"];
+            413: components["responses"]["RequestTooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ReadUnavailable"];
         };
     };
     getServiceRequest: {

@@ -2,12 +2,19 @@ package com.ecillie.fbomanager.services.internal;
 
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_FORMAT;
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_MESSAGE;
+import static com.ecillie.fbomanager.web.ApiQuery.invalid;
+import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
+import static com.ecillie.fbomanager.web.ApiQuery.single;
+import static com.ecillie.fbomanager.web.ApiQuery.values;
+import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
 import static com.ecillie.fbomanager.web.RequestText.text;
 
 import com.ecillie.fbomanager.persistence.IdempotentResult;
+import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
+import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
 import com.ecillie.fbomanager.services.ServiceRequestService;
 import com.ecillie.fbomanager.services.ServiceRequestService.CreateServiceRequest;
@@ -15,15 +22,23 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.GeneratedId;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.RepositoryPage;
+import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
+import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
 import com.ecillie.fbomanager.web.ApiException;
+import com.ecillie.fbomanager.web.ApiMeta;
+import com.ecillie.fbomanager.web.ApiPageMetadata;
+import com.ecillie.fbomanager.web.ApiPageRequest;
 import com.ecillie.fbomanager.web.ApiResponse;
+import com.ecillie.fbomanager.web.BoundedPage;
 import com.ecillie.fbomanager.web.IdempotentOperation;
 import com.ecillie.fbomanager.web.RequestText;
 import com.ecillie.fbomanager.web.UtcTimestamp;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -43,7 +58,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Creates and reads service requests. */
+/** Creates, lists and reads service requests. */
 @RestController
 @RequestMapping(ApiConstants.V1_PATH)
 class ServiceRequestController {
@@ -95,11 +110,70 @@ class ServiceRequestController {
 		return answer.body(ApiResponse.of(ServiceRequestResponse.of(created.value()), this.clock, response));
 	}
 
+	@GetMapping("/service-requests")
+	ApiCollectionResponse<QueuedServiceRequestResponse> queue(
+			@BoundedPage(allowedFilters = {"status", "serviceTypeCode", "aircraftVisitId"}, allowedSorts = {
+					"serviceRequestId", "aircraftVisitId", "status", "serviceTypeCode", "createdAt",
+					"completedAt"}, defaultSort = "createdAt,asc", tieBreaker = "serviceRequestId") ApiPageRequest page,
+			ActorContext actor, HttpServletResponse response) {
+		RepositoryPage<QueuedServiceRequest> found = this.requests.requests(filter(page, visitFilter(page)),
+				repositoryPage(page, "serviceRequestId"), actor);
+		return collection(found, page, response);
+	}
+
+	@GetMapping("/aircraft-visits/{visitId}/service-requests")
+	ApiCollectionResponse<QueuedServiceRequestResponse> visitRequests(@PathVariable String visitId,
+			@BoundedPage(allowedFilters = {"status", "serviceTypeCode"}, allowedSorts = {"serviceRequestId",
+					"aircraftVisitId", "status", "serviceTypeCode", "createdAt",
+					"completedAt"}, defaultSort = "createdAt,asc", tieBreaker = "serviceRequestId") ApiPageRequest page,
+			ActorContext actor, HttpServletResponse response) {
+		long visit = id(visitId, "VISIT_NOT_FOUND", "The aircraft visit was not found.");
+		RepositoryPage<QueuedServiceRequest> found = this.requests.visitRequests(filter(page, visit),
+				repositoryPage(page, "serviceRequestId"), actor);
+		return collection(found, page, response);
+	}
+
 	@GetMapping("/service-requests/{serviceRequestId}")
 	ApiResponse<ServiceRequestResponse> request(@PathVariable String serviceRequestId, ActorContext actor,
 			HttpServletResponse response) {
 		long id = id(serviceRequestId, "SERVICE_REQUEST_NOT_FOUND", "The service request was not found.");
 		return ApiResponse.of(ServiceRequestResponse.of(this.requests.request(id, actor)), this.clock, response);
+	}
+
+	private ApiCollectionResponse<QueuedServiceRequestResponse> collection(RepositoryPage<QueuedServiceRequest> found,
+			ApiPageRequest page, HttpServletResponse response) {
+		return new ApiCollectionResponse<>(found.items().stream().map(QueuedServiceRequestResponse::of).toList(),
+				ApiPageMetadata.of(page, found.total()), ApiMeta.of(this.clock, response));
+	}
+
+	private static ServiceRequestFilter filter(ApiPageRequest page, Long visitId) {
+		return new ServiceRequestFilter(visitId, values(page, "status", ServiceRequestStatus.class),
+				serviceTypeFilter(page));
+	}
+
+	// An ID that no visit has is accepted and matches nothing.
+	private static Long visitFilter(ApiPageRequest page) {
+		String value = single(page, "aircraftVisitId");
+		if (value == null) {
+			return null;
+		}
+		try {
+			return Long.parseLong(new GeneratedId(value).value());
+		} catch (IllegalArgumentException exception) {
+			throw invalid("aircraftVisitId must be a positive integer.");
+		}
+	}
+
+	private static String serviceTypeFilter(ApiPageRequest page) {
+		String value = single(page, "serviceTypeCode");
+		if (value == null) {
+			return null;
+		}
+		String code = normalizedCode(value);
+		if (!code.matches(CODE_FORMAT)) {
+			throw invalid("serviceTypeCode has an unacceptable form.");
+		}
+		return code;
 	}
 
 	// Nothing has an ID of another form.
@@ -142,6 +216,16 @@ class ServiceRequestController {
 					GeneratedId.from(request.aircraftVisitId()), request.serviceTypeCode(), request.fuelTypeCode(),
 					request.status(), request.requestedQuantity(), request.quantityUnit(), request.notes(),
 					request.completedAt(), request.audit().createdAt(), request.audit().updatedAt());
+		}
+	}
+
+	/** A listed request, with its visit's aircraft, status and parking spot. */
+	record QueuedServiceRequestResponse(@JsonUnwrapped ServiceRequestResponse request, String tailNumber,
+			VisitStatus visitStatus, @JsonInclude(JsonInclude.Include.ALWAYS) String parkingSpotCode) {
+
+		static QueuedServiceRequestResponse of(QueuedServiceRequest queued) {
+			return new QueuedServiceRequestResponse(ServiceRequestResponse.of(queued.request()), queued.tailNumber(),
+					queued.visitStatus(), queued.parkingSpotCode());
 		}
 	}
 }

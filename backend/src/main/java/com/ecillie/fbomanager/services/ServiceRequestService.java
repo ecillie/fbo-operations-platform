@@ -40,4 +40,11 @@ public interface ServiceRequestService {
 
 	RepositoryPage<QueuedServiceRequest> requests(ServiceRequestFilter filter, RepositoryPageRequest page,
 			ActorContext actor);
+
+	/**
+	 * The requests of the visit that the filter names. An unknown visit is refused;
+	 * a cancelled one is not.
+	 */
+	RepositoryPage<QueuedServiceRequest> visitRequests(ServiceRequestFilter filter, RepositoryPageRequest page,
+			ActorContext actor);
 }

@@ -6998,6 +6998,154 @@ paths:
           $ref: '#/components/responses/WriteUnavailable'
 
   /api/v1/aircraft-visits/{visitId}/service-requests:
+    get:
+      operationId: listVisitServiceRequests
+      tags: [Services]
+      summary: List the service requests of one aircraft visit
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed. A visit in any status is answered, a
+        cancelled one too. The filters combine. The default order is createdAt,asc; requests that compare equal
+        are listed by ascending serviceRequestId. status orders by the lifecycle: REQUESTED, IN_PROGRESS,
+        COMPLETED, CANCELLED.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by serviceRequestId,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - createdAt,asc
+                - createdAt,desc
+                - completedAt,asc
+                - completedAt,desc
+                - status,asc
+                - status,desc
+                - serviceTypeCode,asc
+                - serviceTypeCode,desc
+                - aircraftVisitId,asc
+                - aircraftVisitId,desc
+                - serviceRequestId,asc
+                - serviceRequestId,desc
+          style: form
+          explode: true
+        - name: status
+          in: query
+          description: Lists only requests in one of these statuses. Repeat the parameter for more than one.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+          style: form
+          explode: true
+        - name: serviceTypeCode
+          in: query
+          description: >-
+            Lists only requests of this service type. The letter case is ignored. A code no service type has gives
+            an empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+      responses:
+        '200':
+          description: One page of the visit's service requests.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestCollectionResponse'
+              example:
+                data:
+                  - serviceRequestId: '311'
+                    aircraftVisitId: '1842'
+                    serviceTypeCode: FUEL
+                    fuelTypeCode: AVGAS_100LL
+                    status: REQUESTED
+                    requestedQuantity: '40.000'
+                    quantityUnit: US_GALLON
+                    notes: null
+                    completedAt: null
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                    tailNumber: N172SP
+                    visitStatus: ON_RAMP
+                    parkingSpotCode: A1
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['createdAt,asc', 'serviceRequestId,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
     post:
       operationId: createServiceRequest
       tags: [Services]
@@ -7147,6 +7295,141 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests:
+    get:
+      operationId: listServiceRequests
+      tags: [Services]
+      summary: List the service requests of all visits
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed. The filters combine. The default order is
+        createdAt,asc; requests that compare equal are listed by ascending serviceRequestId. status orders by the
+        lifecycle: REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by serviceRequestId,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - createdAt,asc
+                - createdAt,desc
+                - completedAt,asc
+                - completedAt,desc
+                - status,asc
+                - status,desc
+                - serviceTypeCode,asc
+                - serviceTypeCode,desc
+                - aircraftVisitId,asc
+                - aircraftVisitId,desc
+                - serviceRequestId,asc
+                - serviceRequestId,desc
+          style: form
+          explode: true
+        - name: status
+          in: query
+          description: Lists only requests in one of these statuses. Repeat the parameter for more than one.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+          style: form
+          explode: true
+        - name: serviceTypeCode
+          in: query
+          description: >-
+            Lists only requests of this service type. The letter case is ignored. A code no service type has gives
+            an empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+        - name: aircraftVisitId
+          in: query
+          description: Lists only the requests of this visit. An ID no visit has gives an empty page.
+          schema:
+            $ref: '#/components/schemas/GeneratedId'
+      responses:
+        '200':
+          description: One page of service requests.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestCollectionResponse'
+              example:
+                data:
+                  - serviceRequestId: '311'
+                    aircraftVisitId: '1842'
+                    serviceTypeCode: FUEL
+                    fuelTypeCode: AVGAS_100LL
+                    status: REQUESTED
+                    requestedQuantity: '40.000'
+                    quantityUnit: US_GALLON
+                    notes: null
+                    completedAt: null
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                    tailNumber: N172SP
+                    visitStatus: ON_RAMP
+                    parkingSpotCode: A1
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['createdAt,asc', 'serviceRequestId,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
 
   /api/v1/service-requests/{serviceRequestId}:
     get:
@@ -8933,6 +9216,76 @@ components:
           $ref: '#/components/schemas/UtcTimestamp'
         updatedAt:
           $ref: '#/components/schemas/UtcTimestamp'
+    QueuedServiceRequest:
+      type: object
+      additionalProperties: false
+      description: A listed service request, with its visit's aircraft, status and parking spot.
+      required: [serviceRequestId, aircraftVisitId, serviceTypeCode, fuelTypeCode, status, requestedQuantity,
+        quantityUnit, notes, completedAt, createdAt, updatedAt, tailNumber, visitStatus, parkingSpotCode]
+      properties:
+        serviceRequestId:
+          $ref: '#/components/schemas/GeneratedId'
+        aircraftVisitId:
+          $ref: '#/components/schemas/GeneratedId'
+        serviceTypeCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        fuelTypeCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        status:
+          type: string
+          enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+        requestedQuantity:
+          type: string
+          pattern: '^[0-9]{1,11}\.[0-9]{3}$'
+          nullable: true
+          description: Always present; null when there is none. A decimal with three fractional digits.
+        quantityUnit:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        completedAt:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+          description: Always present; null unless the request is COMPLETED.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        tailNumber:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{1,11}$'
+        visitStatus:
+          $ref: '#/components/schemas/VisitStatus'
+        parkingSpotCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+          nullable: true
+          description: Always present; null when the visit has no spot.
+    ServiceRequestCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/QueuedServiceRequest'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
     ServiceRequestResponse:
       type: object
       additionalProperties: false

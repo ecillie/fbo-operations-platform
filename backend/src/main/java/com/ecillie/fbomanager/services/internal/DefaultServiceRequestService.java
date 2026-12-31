@@ -203,6 +203,17 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	public RepositoryPage<QueuedServiceRequest> visitRequests(ServiceRequestFilter filter, RepositoryPageRequest page,
+			ActorContext actor) {
+		actor.require(Capability.SERVICES_READ);
+		if (!this.repository.visitExists(filter.aircraftVisitId())) {
+			throw new DomainNotFoundException("VISIT_NOT_FOUND", "The aircraft visit was not found.");
+		}
+		return this.repository.findRequests(filter, page);
+	}
+
+	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest lockForWork(long serviceRequestId) {
 		ServiceRequest request = lock(serviceRequestId);
