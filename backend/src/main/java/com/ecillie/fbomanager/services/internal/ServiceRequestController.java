@@ -227,38 +227,81 @@ class ServiceRequestController {
 		return code;
 	}
 
-	/** A new request, trimmed, with its codes uppercased. */
-	record CreateRequest(@NotNull @Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String serviceTypeCode,
-			@NotNull(message = FUEL_TYPE_REQUIRED_MESSAGE) Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> fuelTypeCode,
-			@NotNull(message = QUANTITY_REQUIRED_MESSAGE) Optional<@Pattern(regexp = QUANTITY_FORMAT, message = QUANTITY_MESSAGE) String> requestedQuantity,
-			@NotNull(message = UNIT_REQUIRED_MESSAGE) Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> quantityUnit,
-			@NotNull(message = NOTES_REQUIRED_MESSAGE) Optional<@Pattern(regexp = NOTES_FORMAT, message = NOTES_MESSAGE) String> notes,
-			@UtcTimestamp String dueAt) {
+	/**
+	 * The fields that creating and editing a request share, trimmed, with the codes
+	 * uppercased. A field that was not sent is null, and one sent as null is empty.
+	 */
+	abstract static class RequestFields {
+
+		@NotNull(message = FUEL_TYPE_REQUIRED_MESSAGE) private final Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> fuelTypeCode;
+
+		@NotNull(message = QUANTITY_REQUIRED_MESSAGE) private final Optional<@Pattern(regexp = QUANTITY_FORMAT, message = QUANTITY_MESSAGE) String> requestedQuantity;
+
+		@NotNull(message = UNIT_REQUIRED_MESSAGE) private final Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> quantityUnit;
+
+		@NotNull(message = NOTES_REQUIRED_MESSAGE) private final Optional<@Pattern(regexp = NOTES_FORMAT, message = NOTES_MESSAGE) String> notes;
+
+		RequestFields(JsonNode fuelTypeCode, JsonNode requestedQuantity, JsonNode quantityUnit, JsonNode notes) {
+			this.fuelTypeCode = nullableCode(fuelTypeCode);
+			this.requestedQuantity = nullableText(requestedQuantity);
+			this.quantityUnit = nullableCode(quantityUnit);
+			this.notes = nullableText(notes);
+		}
+
+		// Public, because Spring reads a refused field only through a public accessor.
+		public Optional<String> fuelTypeCode() {
+			return this.fuelTypeCode;
+		}
+
+		public Optional<String> requestedQuantity() {
+			return this.requestedQuantity;
+		}
+
+		public Optional<String> quantityUnit() {
+			return this.quantityUnit;
+		}
+
+		public Optional<String> notes() {
+			return this.notes;
+		}
+	}
+
+	/** A new request: the shared fields, its service type and its due time. */
+	static final class CreateRequest extends RequestFields {
+
+		@NotNull @Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) private final String serviceTypeCode;
+
+		@UtcTimestamp
+		private final String dueAt;
 
 		@JsonCreator
-		static CreateRequest fromJson(@JsonProperty("serviceTypeCode") JsonNode serviceTypeCode,
+		CreateRequest(@JsonProperty("serviceTypeCode") JsonNode serviceTypeCode,
 				@JsonProperty("fuelTypeCode") JsonNode fuelTypeCode,
 				@JsonProperty("requestedQuantity") JsonNode requestedQuantity,
 				@JsonProperty("quantityUnit") JsonNode quantityUnit, @JsonProperty("notes") JsonNode notes,
 				@JsonProperty("dueAt") JsonNode dueAt) {
-			return new CreateRequest(RequestText.code(serviceTypeCode), nullableCode(fuelTypeCode),
-					nullableText(requestedQuantity), nullableCode(quantityUnit), nullableText(notes), text(dueAt));
+			super(fuelTypeCode, requestedQuantity, quantityUnit, notes);
+			this.serviceTypeCode = RequestText.code(serviceTypeCode);
+			this.dueAt = text(dueAt);
+		}
+
+		public String serviceTypeCode() {
+			return this.serviceTypeCode;
+		}
+
+		public String dueAt() {
+			return this.dueAt;
 		}
 	}
 
-	/** The fields an edit replaces, trimmed, with its codes uppercased. */
-	record UpdateRequest(
-			@NotNull(message = FUEL_TYPE_REQUIRED_MESSAGE) Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> fuelTypeCode,
-			@NotNull(message = QUANTITY_REQUIRED_MESSAGE) Optional<@Pattern(regexp = QUANTITY_FORMAT, message = QUANTITY_MESSAGE) String> requestedQuantity,
-			@NotNull(message = UNIT_REQUIRED_MESSAGE) Optional<@Pattern(regexp = CODE_FORMAT, message = CODE_MESSAGE) String> quantityUnit,
-			@NotNull(message = NOTES_REQUIRED_MESSAGE) Optional<@Pattern(regexp = NOTES_FORMAT, message = NOTES_MESSAGE) String> notes) {
+	/** The fields an edit replaces, which are the shared ones alone. */
+	static final class UpdateRequest extends RequestFields {
 
 		@JsonCreator
-		static UpdateRequest fromJson(@JsonProperty("fuelTypeCode") JsonNode fuelTypeCode,
+		UpdateRequest(@JsonProperty("fuelTypeCode") JsonNode fuelTypeCode,
 				@JsonProperty("requestedQuantity") JsonNode requestedQuantity,
 				@JsonProperty("quantityUnit") JsonNode quantityUnit, @JsonProperty("notes") JsonNode notes) {
-			return new UpdateRequest(nullableCode(fuelTypeCode), nullableText(requestedQuantity),
-					nullableCode(quantityUnit), nullableText(notes));
+			super(fuelTypeCode, requestedQuantity, quantityUnit, notes);
 		}
 	}
 
