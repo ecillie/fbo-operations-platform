@@ -1,5 +1,5 @@
-// SQL for the states no endpoint can set up. Each write mirrors what the backend services write,
-// except audit events, which no screen reads.
+// SQL for what no endpoint offers: the states a test sets up and the arrivals it counts. Each write
+// mirrors what the backend services write, but adds no audit event, because no screen reads them.
 import { execFileSync } from 'node:child_process';
 
 import { administrator, type TestUser } from './users';
@@ -33,12 +33,26 @@ function change(statements: string, variables: Record<string, string>, failure: 
 }
 
 /**
- * The known state: the bootstrapped administrator is the only worker, nobody has a session and
- * no airport is set up. Audit events stay, because the table is append-only.
+ * The known state: the bootstrapped administrator is the only worker, nobody has a session, no
+ * airport is set up and there are no visits, spots, areas, aircraft or customers. The reference
+ * lists stay. So do audit events, because the table is append-only. Tasks and service requests are
+ * not deleted, so the reset fails on a visit that has one.
  */
 export function resetDatabase(): void {
+  // An area cannot be deleted while another names it as parent. Top-level areas cannot share a name,
+  // checked row by row, so each gets one that no real area has.
   change(
-    `DELETE FROM idempotency_records;
+    `DELETE FROM aircraft_visits;
+     DELETE FROM parking_spot_preferences;
+     DELETE FROM parking_spots;
+     DELETE FROM parking_area_preferences;
+     UPDATE parking_areas SET parent_area_code = NULL, name = 'reset ' || area_code;
+     DELETE FROM parking_areas;
+     DELETE FROM aircraft;
+     DELETE FROM aircraft_models;
+     DELETE FROM aircraft_manufacturers;
+     DELETE FROM customers;
+     DELETE FROM idempotency_records;
      DELETE FROM airport_settings;
      DELETE FROM application_sessions;
      DELETE FROM worker_identities WHERE subject <> :'subject';
@@ -121,5 +135,19 @@ export function revokeSessions(user: TestUser): void {
      RETURNING application_session_id;`,
     { subject: user.subject },
     `${user.username} has no session to revoke`,
+  );
+}
+
+/**
+ * How many arrivals the API recorded for the visit. Counted in the audit events, because the visit
+ * itself holds only its last arrival.
+ */
+export function countArrivals(visitId: string): number {
+  return Number(
+    sql(
+      `SELECT count(*) FROM audit_events
+       WHERE action = 'VISIT_ARRIVE' AND outcome = 'success' AND target_id = :'visit';`,
+      { visit: visitId },
+    ),
   );
 }

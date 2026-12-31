@@ -12,6 +12,7 @@ const api = createSessionApiClient(new QueryClient());
 
 const everySection: SignedInSession['capabilities'] = [
   'OPERATIONS_READ',
+  'VISITS_READ',
   'AIRCRAFT_READ',
   'PARKING_READ',
   'SERVICES_READ',
@@ -33,7 +34,15 @@ export function StubSession({
   children: ReactNode;
 }) {
   const session: SessionContextValue['session'] =
-    status === 'signed-in' ? { status, workerId: '1', role: 'VIEWER', capabilities } : { status };
+    status === 'signed-in'
+      ? {
+          status,
+          workerId: '1',
+          role: 'VIEWER',
+          capabilities,
+          airportTimezone: 'America/New_York',
+        }
+      : { status };
   return (
     <SessionContext.Provider
       value={{

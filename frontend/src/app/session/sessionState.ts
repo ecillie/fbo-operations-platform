@@ -13,6 +13,19 @@ export interface SessionFacts {
   signOutPhase: SignOutPhase;
 }
 
+// formatInstant refuses a bare offset such as "+05:00", which Intl may accept.
+function namedZone(timeZone: string | undefined): string {
+  if (!timeZone || /^[+-]/.test(timeZone)) {
+    return 'UTC';
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return timeZone;
+  } catch {
+    return 'UTC';
+  }
+}
+
 /** A confirmed answer wins over a later failed read, so the app stays up through one. */
 export function toSessionState({ data, error, lost, signOutPhase }: SessionFacts): SessionState {
   if (data === null) {
@@ -23,7 +36,8 @@ export function toSessionState({ data, error, lost, signOutPhase }: SessionFacts
   }
   if (data) {
     const { workerId, role, capabilities } = data;
-    return { status: 'signed-in', workerId, role, capabilities };
+    const airportTimezone = namedZone(data.airportTimezone);
+    return { status: 'signed-in', workerId, role, capabilities, airportTimezone };
   }
   if (error) {
     return {

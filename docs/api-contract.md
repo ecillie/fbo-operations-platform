@@ -211,7 +211,8 @@ If a logout cannot be stored, the response is a `409`, `500`, or `503` error env
     "workerId": "1",
     "role": "ADMINISTRATOR",
     "capabilities": ["WORKFORCE_READ", "WORKFORCE_WRITE"],
-    "csrfToken": "<64 hexadecimal characters>"
+    "csrfToken": "<64 hexadecimal characters>",
+    "airportTimezone": "America/New_York"
   },
   "meta": {
     "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
@@ -221,6 +222,8 @@ If a logout cannot be stored, the response is a `409`, `500`, or `503` error env
 ```
 
 `capabilities` comes in a fixed order and is shortened in this example. They are those the [role matrix](security.md#42-initial-rolecapability-matrix) gives the worker's current role, read on each request. The list never contains `SECURITY_WRITE`, `FUEL_ADJUST`, or `TASKS_EXECUTE`: the server enforces them, but the `v1` contract closes its capability list.
+
+`airportTimezone` is the IANA name of the airport's time zone, taken from the backend's `FBO_AIRPORT_TIMEZONE` setting. The [visit date filters](#58-aircraft-visits) read their dates in the same zone. Neither uses the `timezone` saved with the [airport settings](#55-airport-settings-and-the-contract).
 
 **CSRF rule.** Every method other than `GET`, `HEAD`, `OPTIONS`, and `TRACE` needs both:
 
@@ -351,15 +354,18 @@ The browser does not automatically retry mutations. A user may explicitly retry 
 
 The header is required for operations that can create a duplicate operational or inventory effect:
 
-| Operation family | Requirement |
-| --- | --- |
-| Create an aircraft visit, service request, or task | Required |
-| Mark a visit inbound, arrive/depart/cancel it, or assign/reassign parking | Required |
-| Update an aircraft visit | Not used: the route takes no key, and the last save wins |
-| Dispatch/start/complete a task or transition a service request | Required |
-| Record a fuel receipt, tank-to-truck transfer, aircraft dispense, or adjustment | Required and retained with the ledger evidence |
-| Ordinary idempotent read | Not used |
-| Configuration update with an explicit target state | Optional unless its OpenAPI operation requires it |
+| Operation family | Requirement | In the contract today |
+| --- | --- | --- |
+| Create an aircraft visit | Required | Takes the key: `createAircraftVisit` |
+| Mark a visit inbound, arrive/depart/cancel it, or assign/reassign parking | Required | Takes the key: `markAircraftVisitInbound`, `arriveAircraftVisit`, `departAircraftVisit`, `cancelAircraftVisit`, `assignAircraftVisitParking` |
+| Update an aircraft visit | Not used: the route takes no key, and the last save wins | Takes no key |
+| Create a service request or task | Required | Planned |
+| Dispatch/start/complete a task or transition a service request | Required | Planned |
+| Record a fuel receipt, tank-to-truck transfer, aircraft dispense, or adjustment | Required and retained with the ledger evidence | Planned |
+| Ordinary idempotent read | Not used | Takes no key |
+| Configuration update with an explicit target state | Optional unless its OpenAPI operation requires it | Takes no key |
+
+The six visit operations named in the table are the only ones that take the key in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) today. The operations marked planned are not in the contract yet.
 
 Keys are opaque values of 16 through 128 ASCII characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `:`, and `-`; UUIDv4 or UUIDv7 is the recommended client format. The server namespaces a key by API major version and OpenAPI operation ID, then fingerprints the validated canonical command including trusted actor context.
 
@@ -421,6 +427,8 @@ If two dispatchers choose the same spot, the second transaction waits for the co
 
 ### 7.2 Service creation and task dispatch
 
+The service and task routes in this sequence are planned and not in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) yet.
+
 For a requested service that requires field work, service creation also creates its linked `PENDING` task in the same transaction. Dispatching starts that task and transitions the linked service to `IN_PROGRESS` atomically; it does not expose a moment when the task claims resources but the service remains requested.
 
 ```mermaid
@@ -471,6 +479,8 @@ sequenceDiagram
 The service/task creation transaction and dispatch transaction are deliberately separate user intents. A dispatch conflict leaves the task `PENDING`, the service `REQUESTED`, and both resources unclaimed. Partial unique indexes for in-progress worker and vehicle assignments remain database backstops.
 
 ### 7.3 Tank-to-truck-to-aircraft fuel movement
+
+The fuel routes in this sequence are planned and not in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) yet.
 
 The aircraft is not an inventory holder in the database. A dispense is the immutable negative truck entry linked to the aircraft's service request, which supplies the visit and aircraft evidence.
 
@@ -525,12 +535,14 @@ Every movement records the signed-in worker; no fuel command accepts a worker fr
 | Use case | Atomic unit | Locks and authoritative checks | Failed outcome |
 | --- | --- | --- | --- |
 | Arrive and park | Visit status, spot, arrival time, audit/idempotency outcome | Target spots, then visits | `409`; visit and spot remain unchanged |
-| Create field service | Service request, linked pending task, idempotency outcome | Visit and relevant reference state | `422`/`409`; neither service nor task exists |
-| Dispatch and start | Worker/vehicle assignment, task start, linked service start, idempotency outcome | Workers, vehicles, then tasks in deterministic order | `409`; task/service/resources remain in prior state |
-| Tank-to-truck transfer | Two opposite ledger entries, shared transfer group, idempotency outcome | Both holders in canonical order | `422`/`409`; neither ledger entry exists |
-| Aircraft dispense | Truck ledger entry, service link, actor evidence, idempotency outcome | Truck, service request, linked task | replay, `422`, or `409`; never a duplicate entry |
+| Create field service (planned, not in the contract yet) | Service request, linked pending task, idempotency outcome | Visit and relevant reference state | `422`/`409`; neither service nor task exists |
+| Dispatch and start (planned, not in the contract yet) | Worker/vehicle assignment, task start, linked service start, idempotency outcome | Workers, vehicles, then tasks in deterministic order | `409`; task/service/resources remain in prior state |
+| Tank-to-truck transfer (planned, not in the contract yet) | Two opposite ledger entries, shared transfer group, idempotency outcome | Both holders in canonical order | `422`/`409`; neither ledger entry exists |
+| Aircraft dispense (planned, not in the contract yet) | Truck ledger entry, service link, actor evidence, idempotency outcome | Truck, service request, linked task | replay, `422`, or `409`; never a duplicate entry |
 
 ## 8. Current-state dashboard read model
+
+The dashboard route in this section is planned and not in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml) yet.
 
 The browser reads the ramp board from `GET /api/v1/operations/dashboard?operatingDate=YYYY-MM-DD`. It does not fan out across resource endpoints and combine potentially different moments into an authoritative dashboard.
 

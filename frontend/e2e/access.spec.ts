@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { changeRole, resetDatabase, revokeSessions, seedWorker } from './support/db';
+import { heading } from './support/locators';
 import { administrator, changingWorker, nonAdministrator, signIn } from './support/users';
 
 const airportSettings = '/administration/airport-settings';
@@ -8,8 +9,6 @@ const airportSettings = '/administration/airport-settings';
 test.beforeEach(() => {
   resetDatabase();
 });
-
-const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 
 const administrationLink = (page: Page) => page.getByRole('link', { name: 'Administration' });
 
@@ -31,7 +30,7 @@ test('a worker without access is told they cannot use administration', async ({ 
     await expect(heading(page, 'Access denied')).toBeVisible();
     await expect(page.getByText('You do not have permission to see this page.')).toBeVisible();
     await expect(page).toHaveURL(address);
-    await expect(heading(page, 'Airport settings')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Airport settings' })).toBeHidden();
   }
   expect((await page.request.get('/api/v1/airport-settings')).status()).toBe(403);
 });

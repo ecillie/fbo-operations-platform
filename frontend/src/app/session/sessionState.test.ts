@@ -25,7 +25,20 @@ describe('toSessionState', () => {
       workerId: '7',
       role: 'VIEWER',
       capabilities: [],
+      airportTimezone: 'UTC',
     });
+  });
+
+  it.each([
+    ['America/New_York', 'America/New_York'],
+    [undefined, 'UTC'],
+    ['', 'UTC'],
+    ['Mars/Olympus_Mons', 'UTC'],
+    ['+05:00', 'UTC'],
+    ['-05:00', 'UTC'],
+  ])('hands over the airport zone %s as %s', (sent, handed) => {
+    const data = { ...session, airportTimezone: sent };
+    expect(toSessionState(facts({ data }))).toMatchObject({ airportTimezone: handed });
   });
 
   it('stays signed in when a later read fails', () => {

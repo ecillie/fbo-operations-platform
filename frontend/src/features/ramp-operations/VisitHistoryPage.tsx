@@ -1,0 +1,239 @@
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
+import Typography from '@mui/material/Typography';
+import { useQuery } from '@tanstack/react-query';
+import { Link as RouterLink, useSearchParams } from 'react-router';
+
+import { type ApiClient, ApiFailure, type Schemas } from '../../api';
+import {
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  formatDatedInstant,
+  formatIdentifier,
+  formatInstant,
+  FormField,
+  isCalendarDate,
+  LoadingState,
+  PageLayout,
+  pageNumber,
+  StaleDataState,
+  StatusChip,
+  TablePaging,
+  UnavailableState,
+} from '../../shared';
+import { type VisitHistoryFilters, visitHistoryQuery } from './queries';
+import { checkTailNumber, VisitFilterForm } from './VisitFilterForm';
+import { hasEnded, STATUSES } from './visitList';
+import { withFilters, withPage } from './visitListAddress';
+
+type Visit = Schemas['AircraftVisit'];
+
+export interface VisitHistoryPageProps {
+  client: ApiClient;
+  /** The airport's IANA zone. */
+  timeZone: string;
+}
+
+interface Fields {
+  tailNumber: string;
+  status: string;
+  arrivalDateFrom: string;
+  arrivalDateTo: string;
+  departureDateFrom: string;
+  departureDateTo: string;
+}
+
+const RANGES = [
+  { legend: 'Arrival dates', from: 'arrivalDateFrom', to: 'arrivalDateTo' },
+  { legend: 'Departure dates', from: 'departureDateFrom', to: 'departureDateTo' },
+] as const;
+
+/** What the filter fields hold for an address. A status or date that is not one is left out. */
+function readFields(params: URLSearchParams): Fields {
+  const read = (name: keyof Fields, accepts: (value: string) => boolean) => {
+    const value = params.get(name) ?? '';
+    return accepts(value) ? value : '';
+  };
+  return {
+    tailNumber: (params.get('tailNumber') ?? '').trim(),
+    status: read('status', hasEnded),
+    arrivalDateFrom: read('arrivalDateFrom', isCalendarDate),
+    arrivalDateTo: read('arrivalDateTo', isCalendarDate),
+    departureDateFrom: read('departureDateFrom', isCalendarDate),
+    departureDateTo: read('departureDateTo', isCalendarDate),
+  };
+}
+
+/** The filters to send, or the message of each field that keeps them from being sent. */
+function checkFields(fields: Fields) {
+  const tail = checkTailNumber(fields.tailNumber);
+  const filters: VisitHistoryFilters = tail.filters;
+  const errors: Partial<Fields> = tail.errors;
+  if (hasEnded(fields.status)) {
+    filters.status = fields.status;
+  }
+  for (const { from, to } of RANGES) {
+    if (fields[from]) {
+      filters[from] = fields[from];
+    }
+    if (fields[to]) {
+      filters[to] = fields[to];
+    }
+    if (fields[from] && fields[to] && fields[to] < fields[from]) {
+      errors[to] = 'The end date must not be before the start date.';
+    }
+  }
+  return { filters, errors };
+}
+
+function time(actual: string | null, estimated: string | null, timeZone: string) {
+  if (actual !== null) {
+    return formatDatedInstant(actual, timeZone);
+  }
+  return estimated === null
+    ? 'Not recorded'
+    : `${formatDatedInstant(estimated, timeZone)} (estimated)`;
+}
+
+/** The departed and cancelled visits, with the filters and the page kept in the address. */
+export function VisitHistoryPage({ client, timeZone }: VisitHistoryPageProps) {
+  const [params, setParams] = useSearchParams();
+  const fields = readFields(params);
+  const { filters, errors } = checkFields(fields);
+  const page = pageNumber(params.get('page'));
+  const valid = Object.keys(errors).length === 0;
+
+  const { data, dataUpdatedAt, error, isPending, isPlaceholderData, refetch } = useQuery({
+    ...visitHistoryQuery(client, filters, page),
+    enabled: valid,
+    // The last page stays while the next one loads, so the page controls keep the focus. The visits
+    // of other filters never stand in.
+    placeholderData: (previous, previousQuery) =>
+      JSON.stringify(previousQuery?.queryKey[3]) === JSON.stringify(filters) ? previous : undefined,
+  });
+
+  const applyFilters = (next: Fields) => {
+    const status = hasEnded(next.status) ? next.status : '';
+    setParams((current) => withFilters(current, { ...next, status }));
+  };
+
+  const changePage = (to: number) => {
+    setParams((current) => withPage(current, to));
+  };
+
+  const columns: DataTableColumn<Visit>[] = [
+    {
+      id: 'tailNumber',
+      header: 'Tail number',
+      render: ({ visitId, tailNumber }) => (
+        <Link component={RouterLink} to={`/visits/${encodeURIComponent(visitId)}`}>
+          {formatIdentifier(tailNumber)}
+        </Link>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      render: ({ status }) => <StatusChip {...STATUSES[status]} />,
+    },
+    {
+      id: 'arrival',
+      header: 'Arrival',
+      render: (visit) => time(visit.actualArrivalAt, visit.estimatedArrivalAt, timeZone),
+    },
+    {
+      id: 'departure',
+      header: 'Departure',
+      render: (visit) => time(visit.actualDepartureAt, visit.estimatedDepartureAt, timeZone),
+    },
+  ];
+
+  function results() {
+    if (!valid) {
+      return null;
+    }
+    if (!data) {
+      if (isPending) {
+        return <LoadingState message="Loading the visit history" />;
+      }
+      return (
+        <UnavailableState
+          message="The visit history could not be loaded."
+          requestId={error instanceof ApiFailure ? error.requestId : undefined}
+          onRetry={() => void refetch()}
+        />
+      );
+    }
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {error && (
+          <StaleDataState
+            lastUpdated={formatInstant(new Date(dataUpdatedAt).toISOString(), timeZone)}
+            onRefresh={() => void refetch()}
+          />
+        )}
+        {data.page.totalElements === 0 ? (
+          <EmptyState
+            message={
+              Object.keys(filters).length > 0
+                ? 'No departed or cancelled visit matches these filters.'
+                : 'No visit has departed or been cancelled yet.'
+            }
+          />
+        ) : (
+          <DataTable
+            caption="Departed and cancelled visits"
+            columns={columns}
+            rows={data.visits}
+            rowKey={(visit) => visit.visitId}
+          />
+        )}
+        <TablePaging
+          label="Visit history"
+          page={page}
+          size={data.page.size}
+          total={data.page.totalElements}
+          loading={isPlaceholderData}
+          onPageChange={changePage}
+        />
+      </Box>
+    );
+  }
+
+  return (
+    <PageLayout
+      title="Visit history"
+      actions={
+        <Button variant="outlined" component={RouterLink} to="/visits">
+          Active visits
+        </Button>
+      }
+    >
+      <VisitFilterForm
+        applied={fields}
+        errors={errors}
+        statuses={['DEPARTED', 'CANCELLED']}
+        allStatusesLabel="Departed and cancelled"
+        statusWidth={220}
+        onApply={applyFilters}
+      >
+        {(field) =>
+          RANGES.map(({ legend, from, to }) => (
+            <Box key={legend} component="fieldset" sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+              <Typography component="legend" variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                {legend} ({timeZone})
+              </Typography>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 }}>
+                <FormField {...field(from)} label="From" type="date" sx={{ width: 180 }} />
+                <FormField {...field(to)} label="To" type="date" sx={{ width: 180 }} />
+              </Box>
+            </Box>
+          ))
+        }
+      </VisitFilterForm>
+      {results()}
+    </PageLayout>
+  );
+}

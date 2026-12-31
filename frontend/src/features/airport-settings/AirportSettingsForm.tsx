@@ -7,7 +7,13 @@ import { type Control, useController, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 import type { Schemas } from '../../api';
-import { ErrorSummary, type FormError, FormField, type FormFieldProps } from '../../shared';
+import {
+  ErrorSummary,
+  type FormError,
+  FormField,
+  type FormFieldProps,
+  SAVEABLE,
+} from '../../shared';
 
 // The limits of AirportSettingsRequest, applied to the trimmed value. The server counts characters
 // as code points, hence regular expressions with the u flag rather than max(), which counts UTF-16
@@ -20,7 +26,8 @@ const SCHEMA = z.object({
   name: z
     .string()
     .trim()
-    .regex(/^[^\0]{1,160}$/u, 'The airport name must be 1 to 160 characters.'),
+    .regex(SAVEABLE, 'The airport name holds a character that cannot be saved.')
+    .regex(/^.{1,160}$/su, 'The airport name must be 1 to 160 characters.'),
   iataCode: z
     .string()
     .trim()
@@ -30,7 +37,8 @@ const SCHEMA = z.object({
   reason: z
     .string()
     .trim()
-    .regex(/^[^\0]{1,500}$/u, 'The reason must be 1 to 500 characters.'),
+    .regex(SAVEABLE, 'The reason holds a character that cannot be saved.')
+    .regex(/^.{1,500}$/su, 'The reason must be 1 to 500 characters.'),
 });
 
 type Values = z.input<typeof SCHEMA>;
