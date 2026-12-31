@@ -239,6 +239,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest startForTask(long serviceRequestId, ActorContext actor) {
+		actor.require(Capability.TASKS_WRITE);
 		ServiceRequest request = lock(serviceRequestId);
 		if (request.status() == ServiceRequestStatus.IN_PROGRESS) {
 			return request;
@@ -250,6 +251,10 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest completeForTask(long serviceRequestId, Instant completedAt, ActorContext actor) {
+		// Either capability completes a task, so either completes its request.
+		if (!actor.capabilities().contains(Capability.TASKS_WRITE)) {
+			actor.require(Capability.TASKS_EXECUTE);
+		}
 		ServiceRequest request = lock(serviceRequestId);
 		return record(actor, AuditAction.SERVICE_REQUEST_COMPLETE, auditValues(request),
 				transition(request, ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED, completedAt));
@@ -258,6 +263,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest cancelForTask(long serviceRequestId, ActorContext actor) {
+		actor.require(Capability.TASKS_WRITE);
 		ServiceRequest request = lock(serviceRequestId);
 		requireCancellable(request);
 		return record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
