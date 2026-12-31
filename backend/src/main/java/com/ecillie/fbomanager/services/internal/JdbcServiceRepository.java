@@ -6,7 +6,6 @@ import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
-import com.ecillie.fbomanager.services.ServiceModels.ServiceType;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
@@ -40,18 +39,6 @@ public class JdbcServiceRepository implements ServiceRepository {
 	public JdbcServiceRepository(JdbcClient jdbc, PersistenceExceptionMapper failures) {
 		this.jdbc = jdbc;
 		this.failures = failures;
-	}
-
-	@Override
-	public Optional<ServiceType> findType(String code) {
-		return this.jdbc.sql("""
-				SELECT code, name, is_fuel_service, default_unit, is_active, created_at, updated_at
-				FROM service_types WHERE code = :code
-				""").param("code", NaturalKey.code(code))
-				.query((row, ignored) -> new ServiceType(row.getString("code"), row.getString("name"),
-						row.getBoolean("is_fuel_service"), row.getString("default_unit"), row.getBoolean("is_active"),
-						JdbcRows.audit(row)))
-				.optional();
 	}
 
 	@Override

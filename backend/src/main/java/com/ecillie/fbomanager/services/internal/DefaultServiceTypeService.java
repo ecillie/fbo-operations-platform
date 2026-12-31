@@ -76,7 +76,7 @@ public class DefaultServiceTypeService implements ServiceTypeService {
 						Map.of("code", previous.code()));
 			}
 			return new ServiceType(previous.code(), type.name(), type.fuelService(), type.defaultUnit(),
-					previous.active(), null);
+					previous.active(), previous.audit());
 		});
 	}
 
@@ -97,11 +97,16 @@ public class DefaultServiceTypeService implements ServiceTypeService {
 		return change(code, AuditAction.SERVICE_TYPE_ACTIVATE, null, actor, previous -> withActive(previous, true));
 	}
 
+	// A change that leaves the locked type as it is saves and records nothing.
 	private ServiceType change(String code, AuditAction action, String reason, ActorContext actor,
 			UnaryOperator<ServiceType> change) {
 		return DomainFailures.translate("SERVICE_TYPE_CONFLICT", () -> {
 			ServiceType previous = this.repository.lockType(code).orElseThrow(() -> typeNotFound(code));
-			ServiceType saved = this.repository.updateType(change.apply(previous));
+			ServiceType next = change.apply(previous);
+			if (next.equals(previous)) {
+				return previous;
+			}
+			ServiceType saved = this.repository.updateType(next);
 			record(actor, action, saved.code(), auditValues(previous), auditValues(saved), reason);
 			return saved;
 		});

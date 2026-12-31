@@ -3,14 +3,11 @@ package com.ecillie.fbomanager.services.internal;
 import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
-import com.ecillie.fbomanager.services.ServiceModels.ServiceType;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import java.util.Optional;
 
 public interface ServiceRepository {
-
-	Optional<ServiceType> findType(String code);
 
 	Optional<Boolean> findFuelTypeActive(String code);
 

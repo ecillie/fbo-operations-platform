@@ -162,6 +162,26 @@ class ServiceTypeServiceIntegrationTests {
 		assertThat((String) update.get("after_text")).contains("\"Pushback\"", "\"HOUR\"");
 	}
 
+	// An equal type has the same time of its last update, so nothing was saved.
+	@Test
+	void aWriteThatChangesNothingAnswersWithTheTypeAndIsNotAudited() {
+		ServiceType active = create("TOW", "Tow");
+
+		assertThat(this.types.activateType("tow", this.writer)).isEqualTo(active);
+		assertThat(this.types.updateType(new ServiceType("tow", " Tow ", false, null, false, null), this.writer))
+				.isEqualTo(active);
+		assertThat(this.types.type("TOW", this.reader)).isEqualTo(active);
+		assertThat(events()).extracting("action").containsExactly("SERVICE_TYPE_CREATE");
+
+		ServiceType inactive = this.types.deactivateType("TOW", "No tug", this.writer);
+
+		assertThat(inactive.active()).isFalse();
+		assertThat(this.types.deactivateType("TOW", "Still no tug", this.writer)).isEqualTo(inactive);
+		assertThat(this.types.type("TOW", this.reader)).isEqualTo(inactive);
+		assertThat(events()).extracting("action", "reason").containsExactly(tuple("SERVICE_TYPE_CREATE", null),
+				tuple("SERVICE_TYPE_DEACTIVATE", "No tug"));
+	}
+
 	@ParameterizedTest
 	@MethodSource("writes")
 	void aWriteWithoutTheWriteCapabilityIsRefusedAndRecorded(BiConsumer<ServiceTypeService, ActorContext> write,

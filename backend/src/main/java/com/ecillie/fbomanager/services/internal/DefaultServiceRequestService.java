@@ -53,6 +53,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	private static final Set<String> UNSTORED_AUDIT_VALUES = Set.of("notes");
 
 	private final ServiceRepository repository;
+	private final ServiceTypeRepository types;
 	private final VisitResourceAccess visits;
 	private final IdempotentCommandExecutor idempotency;
 	private final ApplicationEventPublisher events;
@@ -67,10 +68,11 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	private record Cancellation(long serviceRequestId, String reason) {
 	}
 
-	public DefaultServiceRequestService(ServiceRepository repository, VisitResourceAccess visits,
-			IdempotentCommandExecutor idempotency, ApplicationEventPublisher events, AirportTime time,
-			AuditLog auditLog, Clock clock) {
+	public DefaultServiceRequestService(ServiceRepository repository, ServiceTypeRepository types,
+			VisitResourceAccess visits, IdempotentCommandExecutor idempotency, ApplicationEventPublisher events,
+			AirportTime time, AuditLog auditLog, Clock clock) {
 		this.repository = repository;
+		this.types = types;
 		this.visits = visits;
 		this.idempotency = idempotency;
 		this.events = events;
@@ -88,7 +90,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return this.idempotency.execute("createServiceRequest", key, command, actor, 201, RETENTION,
 				ServiceRequest.class, () -> DomainFailures.translate("SERVICE_REQUEST_CONFLICT", () -> {
 					this.visits.lockUncancelledVisit(command.aircraftVisitId());
-					ServiceType type = this.repository.findType(command.serviceTypeCode())
+					ServiceType type = this.types.findType(command.serviceTypeCode())
 							.orElseThrow(() -> new DomainNotFoundException("SERVICE_TYPE_NOT_FOUND",
 									"The service type was not found."));
 					if (!type.active()) {
@@ -130,7 +132,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 			throw fuelRecorded(request,
 					"The service request has fuel recorded against it, so its fuel type and unit cannot change.");
 		}
-		ServiceType type = this.repository.findType(request.serviceTypeCode()).orElseThrow();
+		ServiceType type = this.types.findType(request.serviceTypeCode()).orElseThrow();
 		validate(type, command.fuelTypeCode(), command.requestedQuantity(), command.quantityUnit());
 		if (type.fuelService() && fuelTypeChanged) {
 			checkFuelType(request.aircraftVisitId(), command.fuelTypeCode());

@@ -29,6 +29,7 @@ import com.ecillie.fbomanager.services.ServiceTaskRequested;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
 import com.ecillie.fbomanager.services.internal.DefaultServiceRequestService;
 import com.ecillie.fbomanager.services.internal.ServiceRepository;
+import com.ecillie.fbomanager.services.internal.ServiceTypeRepository;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.Capability;
@@ -141,13 +142,13 @@ class WorkflowApplicationServiceTests {
 	@Test
 	void serviceCreationValidatesTheVisitAndPublishesLinkedTaskInsideTheCommand() {
 		ServiceRepository repository = mock(ServiceRepository.class);
+		ServiceTypeRepository types = mock(ServiceTypeRepository.class);
 		VisitResourceAccess visits = mock(VisitResourceAccess.class);
 		ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 		AirportTime time = mock(AirportTime.class);
-		var service = new DefaultServiceRequestService(repository, visits, this.idempotency, events, time,
+		var service = new DefaultServiceRequestService(repository, types, visits, this.idempotency, events, time,
 				mock(com.ecillie.fbomanager.audit.AuditLog.class), Clock.fixed(NOW, ZoneOffset.UTC));
-		when(repository.findType("GPU"))
-				.thenReturn(Optional.of(new ServiceType("GPU", "GPU", false, null, true, null)));
+		when(types.findType("GPU")).thenReturn(Optional.of(new ServiceType("GPU", "GPU", false, null, true, null)));
 		when(repository.saveRequest(any())).thenAnswer(invocation -> {
 			ServiceRequest value = invocation.getArgument(0);
 			return new ServiceRequest(20L, value.aircraftVisitId(), value.serviceTypeCode(), value.fuelTypeCode(),
@@ -169,9 +170,10 @@ class WorkflowApplicationServiceTests {
 	@Test
 	void serviceTransitionsRejectAnInvalidSourceState() {
 		ServiceRepository repository = mock(ServiceRepository.class);
-		var service = new DefaultServiceRequestService(repository, mock(VisitResourceAccess.class), this.idempotency,
-				mock(ApplicationEventPublisher.class), mock(AirportTime.class),
-				mock(com.ecillie.fbomanager.audit.AuditLog.class), Clock.fixed(NOW, ZoneOffset.UTC));
+		var service = new DefaultServiceRequestService(repository, mock(ServiceTypeRepository.class),
+				mock(VisitResourceAccess.class), this.idempotency, mock(ApplicationEventPublisher.class),
+				mock(AirportTime.class), mock(com.ecillie.fbomanager.audit.AuditLog.class),
+				Clock.fixed(NOW, ZoneOffset.UTC));
 		ServiceRequest completed = new ServiceRequest(20L, 10L, "GPU", null, ServiceRequestStatus.COMPLETED, null, null,
 				null, NOW, null);
 		when(repository.findRequest(20L)).thenReturn(Optional.of(completed));
