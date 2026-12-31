@@ -3,6 +3,7 @@ package com.ecillie.fbomanager.visits.internal;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
+import static com.ecillie.fbomanager.web.ApiQuery.values;
 import static com.ecillie.fbomanager.web.RequestText.normalizedCode;
 import static com.ecillie.fbomanager.web.RequestText.nullableText;
 import static com.ecillie.fbomanager.web.RequestText.text;
@@ -218,9 +219,10 @@ class VisitController {
 	private VisitFilter filter(ApiPageRequest page) {
 		DateWindow arrival = window(page, "arrivalDateFrom", "arrivalDateTo");
 		DateWindow departure = window(page, "departureDateFrom", "departureDateTo");
-		return new VisitFilter(statusFilter(page), codeFilter(page, "tailNumber", TAIL_NUMBER_FORMAT),
-				codeFilter(page, "parkingSpotCode", CODE_FORMAT), arrival.from(), arrival.before(),
-				codeFilter(page, "parkingAreaCode", CODE_FORMAT), departure.from(), departure.before());
+		return new VisitFilter(values(page, "status", VisitStatus.class),
+				codeFilter(page, "tailNumber", TAIL_NUMBER_FORMAT), codeFilter(page, "parkingSpotCode", CODE_FORMAT),
+				arrival.from(), arrival.before(), codeFilter(page, "parkingAreaCode", CODE_FORMAT), departure.from(),
+				departure.before());
 	}
 
 	// Both dates are airport days that the window includes, so it ends
@@ -252,16 +254,6 @@ class VisitController {
 		} catch (DateTimeParseException exception) {
 			throw invalid(message);
 		}
-	}
-
-	private static List<VisitStatus> statusFilter(ApiPageRequest page) {
-		return page.filters().getOrDefault("status", List.of()).stream().map(value -> {
-			try {
-				return VisitStatus.valueOf(value);
-			} catch (IllegalArgumentException exception) {
-				throw invalid("status must be EXPECTED, INBOUND, ON_RAMP, DEPARTED or CANCELLED.");
-			}
-		}).toList();
 	}
 
 	private static String codeFilter(ApiPageRequest page, String filter, String format) {

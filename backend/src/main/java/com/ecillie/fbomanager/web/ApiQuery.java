@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.web;
 
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 
@@ -52,6 +53,27 @@ public final class ApiQuery {
 			throw invalid(filter + " may be supplied only once.");
 		}
 		return values.getFirst();
+	}
+
+	/**
+	 * Every value of a repeatable filter as a constant of the type, empty when it
+	 * was not sent. A value that names none is refused.
+	 */
+	public static <E extends Enum<E>> List<E> values(ApiPageRequest page, String filter, Class<E> type) {
+		return page.filters().getOrDefault(filter, List.of()).stream().map(value -> {
+			try {
+				return Enum.valueOf(type, value);
+			} catch (IllegalArgumentException exception) {
+				throw invalid(filter + " must be " + choices(type.getEnumConstants()) + ".");
+			}
+		}).toList();
+	}
+
+	// The constants in declaration order, as "A, B or C".
+	private static String choices(Enum<?>[] constants) {
+		List<String> names = Arrays.stream(constants).map(Enum::name).toList();
+		int last = names.size() - 1;
+		return last == 0 ? names.get(last) : String.join(", ", names.subList(0, last)) + " or " + names.get(last);
 	}
 
 	/** The refusal of a query, for the caller to throw. */
