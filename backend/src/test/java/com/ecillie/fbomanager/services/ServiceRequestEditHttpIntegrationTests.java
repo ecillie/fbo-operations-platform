@@ -22,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -151,7 +152,10 @@ class ServiceRequestEditHttpIntegrationTests {
 		Map<String, String> fields = fields();
 		fields.remove(field);
 
-		assertRefused(put(this.writer, json(fields)), 400, "REQUEST_VALIDATION_FAILED");
+		HttpResponse<String> refused = put(this.writer, json(fields));
+
+		assertRefused(refused, 400, "REQUEST_VALIDATION_FAILED");
+		assertThat(JsonPath.<List<String>>read(refused.body(), "$.error.fieldErrors[*].field")).containsExactly(field);
 		assertUnchanged();
 	}
 

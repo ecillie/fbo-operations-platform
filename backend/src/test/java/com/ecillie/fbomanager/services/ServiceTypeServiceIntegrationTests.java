@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.services;
 
+import static com.ecillie.fbomanager.services.ServiceRefusals.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -9,7 +10,6 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
-import com.ecillie.fbomanager.shared.DomainException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest.Direction;
@@ -100,7 +100,7 @@ class ServiceTypeServiceIntegrationTests {
 				this.writer);
 
 		assertThat(created.active()).isTrue();
-		assertFailure(() -> create("TOW", "Other"), DomainConflictException.class, "SERVICE_TYPE_CONFLICT");
+		assertRefused(DomainConflictException.class, "SERVICE_TYPE_CONFLICT", () -> create("TOW", "Other"));
 		assertThat(events()).hasSize(1);
 	}
 
@@ -123,8 +123,8 @@ class ServiceTypeServiceIntegrationTests {
 		create("TOW", "Tow");
 		insertRequest("TOW");
 
-		assertFailure(() -> this.types.updateType(new ServiceType("TOW", "Tow", true, null, true, null), this.writer),
-				DomainConflictException.class, "SERVICE_TYPE_IN_USE");
+		assertRefused(DomainConflictException.class, "SERVICE_TYPE_IN_USE",
+				() -> this.types.updateType(new ServiceType("TOW", "Tow", true, null, true, null), this.writer));
 		assertThat(this.types.type("TOW", this.reader).fuelService()).isFalse();
 		assertThat(events()).hasSize(1);
 		assertThat(
@@ -139,7 +139,7 @@ class ServiceTypeServiceIntegrationTests {
 				() -> this.types.deactivateType("NONE", null, this.writer),
 				() -> this.types.activateType("NONE", this.writer));
 
-		calls.forEach(call -> assertFailure(call, DomainNotFoundException.class, "SERVICE_TYPE_NOT_FOUND"));
+		calls.forEach(call -> assertRefused(DomainNotFoundException.class, "SERVICE_TYPE_NOT_FOUND", call));
 		assertThat(events()).isEmpty();
 	}
 
@@ -216,12 +216,6 @@ class ServiceTypeServiceIntegrationTests {
 
 	private static Arguments write(String action, BiConsumer<ServiceTypeService, ActorContext> call) {
 		return Arguments.of(call, action);
-	}
-
-	private static <T extends DomainException> void assertFailure(ThrowingCallable operation, Class<T> type,
-			String code) {
-		assertThatThrownBy(operation).isInstanceOfSatisfying(type,
-				failure -> assertThat(failure.code()).isEqualTo(code));
 	}
 
 	private ServiceType create(String code, String name) {

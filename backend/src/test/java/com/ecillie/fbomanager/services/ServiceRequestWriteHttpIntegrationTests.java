@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -191,7 +192,10 @@ class ServiceRequestWriteHttpIntegrationTests {
 		Map<String, String> fields = request("GPU");
 		fields.remove(field);
 
-		assertRefused(post(withKey(this.writer), json(fields)), 400, "REQUEST_VALIDATION_FAILED");
+		HttpResponse<String> refused = post(withKey(this.writer), json(fields));
+
+		assertRefused(refused, 400, "REQUEST_VALIDATION_FAILED");
+		assertThat(JsonPath.<List<String>>read(refused.body(), "$.error.fieldErrors[*].field")).containsExactly(field);
 	}
 
 	@Test
