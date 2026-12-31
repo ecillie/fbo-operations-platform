@@ -5,6 +5,8 @@ import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.persistence.IdempotentCommandExecutor;
 import com.ecillie.fbomanager.persistence.IdempotentResult;
 import com.ecillie.fbomanager.persistence.PersistenceFailure;
+import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
+import com.ecillie.fbomanager.services.ServiceRequestClosed;
 import com.ecillie.fbomanager.services.ServiceTaskRequested;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
 import com.ecillie.fbomanager.shared.ActorContext;
@@ -69,6 +71,21 @@ public class DefaultTaskService implements TaskService {
 				TaskStatus.PENDING, event.dueAt(), null, null, null));
 	}
 
+	@EventListener
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void closeLinkedServiceTasks(ServiceRequestClosed event) {
+		for (AirportTask task : this.repository.lockByServiceRequest(event.serviceRequestId())) {
+			if (finished(task)) {
+				continue;
+			}
+			boolean completes = event.status() == ServiceRequestStatus.COMPLETED
+					&& task.status() == TaskStatus.IN_PROGRESS;
+			save(completes
+					? end(task, TaskStatus.COMPLETED, event.completedAt())
+					: end(task, TaskStatus.CANCELLED, null));
+		}
+	}
+
 	@Override
 	@Transactional
 	public IdempotentResult<AirportTask> dispatchAndStart(DispatchTask command, ActorContext actor,
@@ -110,15 +127,11 @@ public class DefaultTaskService implements TaskService {
 				actor.require(Capability.TASKS_WRITE);
 			}
 			requireState(task, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED);
-			if (command.completedAt().isBefore(task.startedAt())) {
-				throw new DomainValidationException("TASK_TIME_ORDER_INVALID",
-						"The task completion time cannot precede its start.");
-			}
+			AirportTask completed = end(task, TaskStatus.COMPLETED, command.completedAt());
 			if (task.serviceRequestId() != null) {
 				this.services.completeForTask(task.serviceRequestId());
 			}
-			return save(copy(task, task.serviceVehicleIdentifier(), task.assignedWorkerId(), TaskStatus.COMPLETED,
-					task.startedAt(), command.completedAt()));
+			return save(completed);
 		});
 	}
 
@@ -128,14 +141,13 @@ public class DefaultTaskService implements TaskService {
 		actor.require(Capability.TASKS_WRITE);
 		return execute("cancelTask", taskId, actor, key, () -> {
 			AirportTask task = lockAfterRequest(taskId, this.services::lockForTask);
-			if (task.status() == TaskStatus.COMPLETED || task.status() == TaskStatus.CANCELLED) {
+			if (finished(task)) {
 				throw stateConflict(task, TaskStatus.CANCELLED);
 			}
 			if (task.serviceRequestId() != null) {
 				this.services.cancelForTask(task.serviceRequestId());
 			}
-			return save(copy(task, task.serviceVehicleIdentifier(), task.assignedWorkerId(), TaskStatus.CANCELLED,
-					task.startedAt(), null));
+			return save(end(task, TaskStatus.CANCELLED, null));
 		});
 	}
 
@@ -181,6 +193,20 @@ public class DefaultTaskService implements TaskService {
 
 	private static boolean isAssignee(ActorContext actor, AirportTask task) {
 		return actor.workerId() != null && actor.workerId().equals(task.assignedWorkerId());
+	}
+
+	private static boolean finished(AirportTask task) {
+		return task.status() == TaskStatus.COMPLETED || task.status() == TaskStatus.CANCELLED;
+	}
+
+	// The task in its end state; only a completed one has a completion time.
+	private static AirportTask end(AirportTask task, TaskStatus target, Instant completedAt) {
+		if (completedAt != null && completedAt.isBefore(task.startedAt())) {
+			throw new DomainValidationException("TASK_TIME_ORDER_INVALID",
+					"The task completion time cannot precede its start.");
+		}
+		return copy(task, task.serviceVehicleIdentifier(), task.assignedWorkerId(), target, task.startedAt(),
+				completedAt);
 	}
 
 	private static void requireState(AirportTask task, TaskStatus source, TaskStatus target) {

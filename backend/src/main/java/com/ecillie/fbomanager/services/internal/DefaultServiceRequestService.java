@@ -11,6 +11,7 @@ import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceType;
+import com.ecillie.fbomanager.services.ServiceRequestClosed;
 import com.ecillie.fbomanager.services.ServiceRequestService;
 import com.ecillie.fbomanager.services.ServiceTaskRequested;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
@@ -165,8 +166,8 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return execute("completeServiceRequest", command, actor, key, () -> {
 			ServiceRequest request = lock(serviceRequestId);
 			Instant completedAt = actualCompletionAt == null ? this.time.now() : actualCompletionAt;
-			return record(actor, AuditAction.SERVICE_REQUEST_COMPLETE, auditValues(request),
-					transition(request, ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED, completedAt));
+			return closed(record(actor, AuditAction.SERVICE_REQUEST_COMPLETE, auditValues(request), transition(request,
+					ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED, completedAt)));
 		});
 	}
 
@@ -180,8 +181,8 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return execute("cancelServiceRequest", command, actor, key, () -> {
 			ServiceRequest request = lock(serviceRequestId);
 			requireCancellable(request);
-			return record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
-					save(copy(request, ServiceRequestStatus.CANCELLED, null)), command.reason());
+			return closed(record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
+					save(copy(request, ServiceRequestStatus.CANCELLED, null)), command.reason()));
 		});
 	}
 
@@ -251,6 +252,13 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	private IdempotentResult<ServiceRequest> execute(String operation, Object command, ActorContext actor,
 			IdempotencyKey key, Supplier<ServiceRequest> action) {
 		return this.idempotency.execute(operation, key, command, actor, 200, RETENTION, ServiceRequest.class, action);
+	}
+
+	// Only a direct command announces the end; a task command closes its own task.
+	private ServiceRequest closed(ServiceRequest saved) {
+		this.events
+				.publishEvent(new ServiceRequestClosed(saved.serviceRequestId(), saved.status(), saved.completedAt()));
+		return saved;
 	}
 
 	private ServiceRequest record(ActorContext actor, AuditAction action, Map<String, String> previous,
