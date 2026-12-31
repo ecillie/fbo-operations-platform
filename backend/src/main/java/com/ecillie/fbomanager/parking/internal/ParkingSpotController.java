@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.parking.internal;
 
+import static com.ecillie.fbomanager.web.ApiQuery.booleanFilter;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
@@ -189,17 +190,6 @@ class ParkingSpotController {
 		} catch (IllegalArgumentException exception) {
 			throw invalid("operationalStatus must be AVAILABLE or OUT_OF_SERVICE.");
 		}
-	}
-
-	private static Boolean booleanFilter(ApiPageRequest page, String filter) {
-		String value = single(page, filter);
-		if (value == null) {
-			return null;
-		}
-		if (!value.equals("true") && !value.equals("false")) {
-			throw invalid(filter + " must be true or false.");
-		}
-		return Boolean.valueOf(value);
 	}
 
 	/** A new spot, trimmed, with its codes uppercased. */

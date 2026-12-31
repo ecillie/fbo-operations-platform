@@ -55,17 +55,22 @@ public final class ApiQuery {
 		return values.getFirst();
 	}
 
-	/**
-	 * The active filter, or null when it was not sent. Any other value than true or
-	 * false is refused, and so is a second one.
-	 */
+	/** The active filter, read as every true or false filter. */
 	public static Boolean activeFilter(ApiPageRequest page) {
-		List<String> values = page.filters().get("active");
+		return booleanFilter(page, "active");
+	}
+
+	/**
+	 * A true or false filter, or null when it was not sent. Any other value is
+	 * refused, and so is a second one.
+	 */
+	public static Boolean booleanFilter(ApiPageRequest page, String filter) {
+		List<String> values = page.filters().get(filter);
 		if (values == null) {
 			return null;
 		}
 		if (values.size() != 1 || !(values.getFirst().equals("true") || values.getFirst().equals("false"))) {
-			throw invalid("active must be true or false, supplied once.");
+			throw invalid(filter + " must be true or false, supplied once.");
 		}
 		return Boolean.valueOf(values.getFirst());
 	}

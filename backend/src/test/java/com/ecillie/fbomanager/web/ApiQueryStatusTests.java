@@ -61,6 +61,19 @@ class ApiQueryStatusTests {
 		}
 	}
 
+	@Test
+	void refusesAWrongAndASecondValueOfANamedBooleanFilter() {
+		for (List<String> sent : List.of(List.of("yes"), List.of("true", "false"))) {
+			ApiPageRequest page = new ApiPageRequest(0, 20, List.of(), Map.of("occupied", sent));
+
+			assertThatThrownBy(() -> ApiQuery.booleanFilter(page, "occupied"))
+					.isInstanceOfSatisfying(ApiException.class, exception -> {
+						assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+						assertThat(exception.code()).isEqualTo("INVALID_QUERY");
+					}).hasMessage("occupied must be true or false, supplied once.");
+		}
+	}
+
 	private static ApiPageRequest page(String... statuses) {
 		return new ApiPageRequest(0, 20, List.of(), Map.of("status", List.of(statuses)));
 	}
