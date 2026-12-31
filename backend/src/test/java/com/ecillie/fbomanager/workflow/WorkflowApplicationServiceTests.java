@@ -172,6 +172,7 @@ class WorkflowApplicationServiceTests {
 				mock(ApplicationEventPublisher.class), mock(AirportTime.class));
 		ServiceRequest completed = new ServiceRequest(20L, 10L, "GPU", null, ServiceRequestStatus.COMPLETED, null, null,
 				null, NOW, null);
+		when(repository.findRequest(20L)).thenReturn(Optional.of(completed));
 		when(repository.lockRequest(20L)).thenReturn(Optional.of(completed));
 
 		assertThatThrownBy(() -> service.start(20L, actor(Capability.SERVICES_WRITE), KEY))

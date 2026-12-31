@@ -224,10 +224,10 @@ public class DefaultVisitService implements VisitService, VisitResourceAccess {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public AircraftVisit lockActiveVisit(long visitId) {
+	public AircraftVisit lockUncancelledVisit(long visitId) {
 		AircraftVisit visit = lock(visitId);
-		if (visit.status() == VisitStatus.DEPARTED || visit.status() == VisitStatus.CANCELLED) {
-			throw new DomainValidationException("VISIT_NOT_ACTIVE", "The aircraft visit is no longer active.",
+		if (visit.status() == VisitStatus.CANCELLED) {
+			throw new DomainValidationException("VISIT_CANCELLED", "The aircraft visit was cancelled.",
 					Map.of("visitId", Long.toString(visitId)));
 		}
 		return visit;

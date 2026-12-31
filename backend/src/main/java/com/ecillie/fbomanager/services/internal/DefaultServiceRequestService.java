@@ -54,7 +54,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		actor.require(Capability.SERVICES_WRITE);
 		return this.idempotency.execute("createServiceRequest", key, command, actor, 201, RETENTION,
 				ServiceRequest.class, () -> DomainFailures.translate("SERVICE_REQUEST_CONFLICT", () -> {
-					this.visits.lockActiveVisit(command.aircraftVisitId());
+					this.visits.lockUncancelledVisit(command.aircraftVisitId());
 					ServiceType type = this.repository.findType(command.serviceTypeCode())
 							.orElseThrow(() -> new DomainNotFoundException("SERVICE_TYPE_NOT_FOUND",
 									"The service type was not found."));
@@ -73,8 +73,11 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Transactional
 	public IdempotentResult<ServiceRequest> start(long serviceRequestId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.SERVICES_WRITE);
-		return execute("startServiceRequest", serviceRequestId, actor, key, () -> transition(lock(serviceRequestId),
-				ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS));
+		return execute("startServiceRequest", serviceRequestId, actor, key, () -> {
+			// The visit is locked before the request, so the unlocked read comes first.
+			this.visits.lockUncancelledVisit(find(serviceRequestId).aircraftVisitId());
+			return transition(lock(serviceRequestId), ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS);
+		});
 	}
 
 	@Override
