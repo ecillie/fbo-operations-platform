@@ -216,12 +216,13 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest lockForWork(long serviceRequestId) {
-		ServiceRequest request = lock(serviceRequestId);
-		if (request.status() != ServiceRequestStatus.REQUESTED
-				&& request.status() != ServiceRequestStatus.IN_PROGRESS) {
-			throw stateConflict(request, ServiceRequestStatus.IN_PROGRESS);
-		}
-		return request;
+		return requireUnfinished(lock(serviceRequestId));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public ServiceRequest lockForNewTask(long serviceRequestId) {
+		return requireUnfinished(lockWithVisit(serviceRequestId));
 	}
 
 	@Override
@@ -325,6 +326,13 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		if (this.repository.hasRecordedFuel(request.serviceRequestId())) {
 			throw fuelRecorded(request, "The service request has fuel recorded against it and cannot be cancelled.");
 		}
+	}
+
+	private static ServiceRequest requireUnfinished(ServiceRequest request) {
+		if (finished(request)) {
+			throw stateConflict(request, ServiceRequestStatus.IN_PROGRESS);
+		}
+		return request;
 	}
 
 	private static boolean finished(ServiceRequest request) {

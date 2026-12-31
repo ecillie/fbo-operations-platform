@@ -10,6 +10,7 @@ import com.ecillie.fbomanager.services.ServiceRequestClosed;
 import com.ecillie.fbomanager.services.ServiceTaskRequested;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
 import com.ecillie.fbomanager.shared.ActorContext;
+import com.ecillie.fbomanager.shared.ActualTime;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
@@ -22,6 +23,7 @@ import com.ecillie.fbomanager.tasks.TaskModels.TaskFilter;
 import com.ecillie.fbomanager.tasks.TaskModels.TaskStatus;
 import com.ecillie.fbomanager.tasks.TaskService;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,18 +45,20 @@ public class DefaultTaskService implements TaskService {
 	private final FleetResourceAccess fleet;
 	private final ServiceWorkflow services;
 	private final IdempotentCommandExecutor idempotency;
+	private final Clock clock;
 
 	// A locked task and the other tasks of its service request.
 	private record LockedTask(AirportTask task, List<AirportTask> others) {
 	}
 
 	public DefaultTaskService(TaskRepository repository, WorkforceResourceAccess workforce, FleetResourceAccess fleet,
-			ServiceWorkflow services, IdempotentCommandExecutor idempotency) {
+			ServiceWorkflow services, IdempotentCommandExecutor idempotency, Clock clock) {
 		this.repository = repository;
 		this.workforce = workforce;
 		this.fleet = fleet;
 		this.services = services;
 		this.idempotency = idempotency;
+		this.clock = clock;
 	}
 
 	@Override
@@ -63,7 +67,7 @@ public class DefaultTaskService implements TaskService {
 		actor.require(Capability.TASKS_WRITE);
 		return this.idempotency.execute("createTask", key, command, actor, 201, RETENTION, AirportTask.class, () -> {
 			if (command.serviceRequestId() != null) {
-				this.services.lockForWork(command.serviceRequestId());
+				this.services.lockForNewTask(command.serviceRequestId());
 			}
 			return save(new AirportTask(null, command.aircraftVisitId(), command.serviceRequestId(), null, null,
 					command.title(), command.description(), TaskStatus.PENDING, command.dueAt(), null, null, null));
@@ -126,6 +130,7 @@ public class DefaultTaskService implements TaskService {
 			throw new DomainValidationException("TASK_COMPLETION_REQUIRED",
 					"An actual task completion time is required.");
 		}
+		ActualTime.requireNotInFuture(command.completedAt(), this.clock);
 		return execute("completeTask", command, actor, key, () -> {
 			LockedTask locked = lockWithRequestTasks(command.taskId());
 			AirportTask task = locked.task();

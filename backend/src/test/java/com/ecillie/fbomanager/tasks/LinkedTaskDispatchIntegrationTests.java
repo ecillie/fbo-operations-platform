@@ -46,6 +46,11 @@ import org.testcontainers.utility.DockerImageName;
 @SpringBootTest(properties = {"spring.flyway.enabled=true", "management.server.port=0"})
 class LinkedTaskDispatchIntegrationTests {
 
+	private static final String LOCK_VISIT = "SELECT visit_id FROM aircraft_visits WHERE visit_id = :id FOR UPDATE";
+	private static final String LOCK_REQUEST = """
+			SELECT service_request_id FROM service_requests WHERE service_request_id = :id FOR UPDATE""";
+	private static final String LOCK_TASK = "SELECT task_id FROM tasks WHERE task_id = :id FOR UPDATE";
+
 	private static final DockerImageName POSTGRES_IMAGE = DockerImageName
 			.parse("postgres:18.3-alpine@sha256:54451ecb8ab38c24c3ec123f2fd501303a3a1856a5c66e98cecf2460d5e1e9d7")
 			.asCompatibleSubstituteFor("postgres");
@@ -173,29 +178,48 @@ class LinkedTaskDispatchIntegrationTests {
 		this.requests.cancel(cancelled, null, this.writer, key());
 
 		for (long request : new long[]{completed, cancelled}) {
-			CreateTask further = new CreateTask(this.visit, request, "Again", null, null);
-
-			assertThatThrownBy(() -> this.tasks.create(further, this.writer, key())).isInstanceOfSatisfying(
-					DomainConflictException.class,
+			assertThatThrownBy(() -> createFurtherTask(request)).isInstanceOfSatisfying(DomainConflictException.class,
 					failure -> assertThat(failure.code()).isEqualTo("SERVICE_REQUEST_STATE_CONFLICT"));
 
 			assertThat(taskCount(request)).isEqualTo(1);
 		}
 	}
 
+	@Test
+	void aFurtherTaskWaitsForTheVisitBeforeItLocksTheRequest() throws Exception {
+		long request = request();
+
+		assertLocksInOrder(LOCK_VISIT, this.visit, LOCK_REQUEST, request, () -> createFurtherTask(request));
+
+		assertThat(taskCount(request)).isEqualTo(2);
+	}
+
+	@Test
+	void aRequestOfACancelledVisitTakesNoFurtherTask() {
+		long request = request();
+		this.visits.cancel(new CancelVisit(this.visit, null), this.writer, key());
+
+		assertThatThrownBy(() -> createFurtherTask(request)).isInstanceOfSatisfying(DomainValidationException.class,
+				failure -> assertThat(failure.code()).isEqualTo("VISIT_CANCELLED"));
+
+		assertThat(taskCount(request)).isEqualTo(1);
+	}
+
 	private void assertLocksRequestFirst(long request, Consumer<Long> command) throws Exception {
 		long task = taskOf(request);
+		assertLocksInOrder(LOCK_REQUEST, request, LOCK_TASK, task, () -> command.accept(task));
+	}
+
+	private void assertLocksInOrder(String lockFirst, long first, String lockSecond, long second, Runnable command)
+			throws Exception {
 		ExecutorService executor = Executors.newSingleThreadExecutor();
 		try {
 			Future<?> running = new TransactionTemplate(this.transactions).execute(status -> {
-				this.jdbc.sql("""
-						SELECT service_request_id FROM service_requests WHERE service_request_id = :id FOR UPDATE
-						""").param("id", request).query(Long.class).single();
-				Future<?> waiting = executor.submit(() -> command.accept(task));
+				this.jdbc.sql(lockFirst).param("id", first).query(Long.class).single();
+				Future<?> waiting = executor.submit(command);
 				awaitLockWait(waiting);
-				// NOWAIT fails at once if the waiting command already holds the task.
-				this.jdbc.sql("SELECT task_id FROM tasks WHERE task_id = :id FOR UPDATE NOWAIT").param("id", task)
-						.query(Long.class).single();
+				// NOWAIT fails at once if the waiting command already holds the second row.
+				this.jdbc.sql(lockSecond + " NOWAIT").param("id", second).query(Long.class).single();
 				return waiting;
 			});
 
@@ -220,6 +244,10 @@ class LinkedTaskDispatchIntegrationTests {
 	private long request() {
 		CreateServiceRequest command = new CreateServiceRequest(this.visit, "LINKED", null, null, null, null, null);
 		return this.requests.create(command, this.writer, key()).value().serviceRequestId();
+	}
+
+	private void createFurtherTask(long request) {
+		this.tasks.create(new CreateTask(this.visit, request, "Again", null, null), this.writer, key());
 	}
 
 	private void dispatch(long task) {

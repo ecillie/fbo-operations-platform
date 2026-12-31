@@ -188,7 +188,8 @@ class WorkflowApplicationServiceTests {
 		WorkforceResourceAccess workforce = mock(WorkforceResourceAccess.class);
 		FleetResourceAccess fleet = mock(FleetResourceAccess.class);
 		ServiceWorkflow services = mock(ServiceWorkflow.class);
-		var service = new DefaultTaskService(repository, workforce, fleet, services, this.idempotency);
+		var service = new DefaultTaskService(repository, workforce, fleet, services, this.idempotency,
+				Clock.fixed(NOW, ZoneOffset.UTC));
 		AirportTask pending = new AirportTask(30L, 10L, 20L, null, null, "GPU", null, TaskStatus.PENDING, null, null,
 				null, null);
 		when(repository.find(30L)).thenReturn(Optional.of(pending));
