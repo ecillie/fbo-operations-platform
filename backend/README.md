@@ -361,7 +361,7 @@ curl -i -X POST http://localhost:8080/api/v1/service-requests/<serviceRequestId>
   -H 'Idempotency-Key: <new UUID>'
 ```
 
-Each answers `200` with the request. Completing it here also cancels its task, which was never started. The other routes are under the service request paths in [`contracts/openapi/v1.yaml`](../contracts/openapi/v1.yaml).
+Each answers `200` with the request. Completing it here also cancels its task, which was never started. The other routes and their results are in [section 5.9 of the API contract](../docs/api-contract.md#59-services).
 
 ### Upgrading an existing local volume
 
