@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
+import static com.ecillie.fbomanager.web.ApiQuery.activeFilter;
 import static com.ecillie.fbomanager.web.ApiQuery.firstSortPage;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.RequestText.code;
@@ -38,7 +39,6 @@ import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import org.springframework.http.HttpStatus;
@@ -272,17 +272,6 @@ class AircraftCatalogController {
 			throw invalid("code can only break ties in ascending order.");
 		}
 		return firstSortPage(page);
-	}
-
-	static Boolean activeFilter(ApiPageRequest page) {
-		List<String> values = page.filters().get("active");
-		if (values == null) {
-			return null;
-		}
-		if (values.size() != 1 || !(values.getFirst().equals("true") || values.getFirst().equals("false"))) {
-			throw invalid("active must be true or false, supplied once.");
-		}
-		return Boolean.valueOf(values.getFirst());
 	}
 
 	private static String categoryCode(String path) {

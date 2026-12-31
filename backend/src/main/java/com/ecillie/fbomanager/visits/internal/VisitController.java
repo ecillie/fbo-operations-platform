@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.visits.internal;
 
+import static com.ecillie.fbomanager.web.ApiCommands.commandStatus;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
@@ -31,10 +32,10 @@ import com.ecillie.fbomanager.visits.VisitService.UpdateVisit;
 import com.ecillie.fbomanager.visits.VisitService.VisitTransition;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiException;
 import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
+import com.ecillie.fbomanager.web.ApiPath;
 import com.ecillie.fbomanager.web.ApiResponse;
 import com.ecillie.fbomanager.web.BoundedPage;
 import com.ecillie.fbomanager.web.IdempotentOperation;
@@ -54,7 +55,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -193,27 +193,13 @@ class VisitController {
 		return transitioned(this.visits.cancel(command, actor, key), response);
 	}
 
-	// The status a command first answered with, marked when this is a replay.
-	private static ResponseEntity.BodyBuilder commandStatus(IdempotentResult<?> result) {
-		ResponseEntity.BodyBuilder answer = ResponseEntity.status(result.responseStatus());
-		if (result.replayed()) {
-			answer.header(ApiConstants.IDEMPOTENCY_REPLAYED_HEADER, "true");
-		}
-		return answer;
-	}
-
 	private ResponseEntity<ApiResponse<VisitResponse>> transitioned(IdempotentResult<AircraftVisit> result,
 			HttpServletResponse response) {
 		return commandStatus(result).body(ApiResponse.of(VisitResponse.of(result.value()), this.clock, response));
 	}
 
-	// No visit has an ID of another form.
 	private static long id(String path) {
-		try {
-			return Long.parseLong(new GeneratedId(path).value());
-		} catch (IllegalArgumentException exception) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "VISIT_NOT_FOUND", "The aircraft visit was not found.");
-		}
+		return ApiPath.id(path, "VISIT_NOT_FOUND", "The aircraft visit was not found.");
 	}
 
 	private VisitFilter filter(ApiPageRequest page) {

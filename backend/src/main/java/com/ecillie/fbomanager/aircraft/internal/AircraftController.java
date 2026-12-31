@@ -1,7 +1,7 @@
 package com.ecillie.fbomanager.aircraft.internal;
 
 import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.CODE_FORMAT;
-import static com.ecillie.fbomanager.aircraft.internal.AircraftCatalogController.activeFilter;
+import static com.ecillie.fbomanager.web.ApiQuery.activeFilter;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;

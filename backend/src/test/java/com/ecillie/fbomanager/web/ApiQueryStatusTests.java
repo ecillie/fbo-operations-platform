@@ -14,6 +14,9 @@ class ApiQueryStatusTests {
 		OPEN, IN_PROGRESS, DONE
 	}
 
+	private enum NoStatus {
+	}
+
 	@Test
 	void readsEveryValueOfARepeatedFilter() {
 		assertThat(ApiQuery.values(page("DONE", "OPEN"), "status", Status.class)).containsExactly(Status.DONE,
@@ -34,6 +37,28 @@ class ApiQueryStatusTests {
 					assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
 					assertThat(exception.code()).isEqualTo("INVALID_QUERY");
 				}).hasMessage("status must be OPEN, IN_PROGRESS or DONE.");
+	}
+
+	@Test
+	void refusesEveryValueOfATypeWithoutConstants() {
+		assertThatThrownBy(() -> ApiQuery.values(page("OPEN"), "status", NoStatus.class))
+				.isInstanceOfSatisfying(ApiException.class, exception -> {
+					assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+					assertThat(exception.code()).isEqualTo("INVALID_QUERY");
+				}).hasMessage("status accepts no value.");
+	}
+
+	@Test
+	void refusesAWrongAndASecondActiveValueWithTheSameText() {
+		for (List<String> sent : List.of(List.of("yes"), List.of("true", "false"))) {
+			ApiPageRequest page = new ApiPageRequest(0, 20, List.of(), Map.of("active", sent));
+
+			assertThatThrownBy(() -> ApiQuery.activeFilter(page))
+					.isInstanceOfSatisfying(ApiException.class, exception -> {
+						assertThat(exception.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+						assertThat(exception.code()).isEqualTo("INVALID_QUERY");
+					}).hasMessage("active must be true or false, supplied once.");
+		}
 	}
 
 	private static ApiPageRequest page(String... statuses) {

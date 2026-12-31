@@ -56,20 +56,38 @@ public final class ApiQuery {
 	}
 
 	/**
+	 * The active filter, or null when it was not sent. Any other value than true or
+	 * false is refused, and so is a second one.
+	 */
+	public static Boolean activeFilter(ApiPageRequest page) {
+		List<String> values = page.filters().get("active");
+		if (values == null) {
+			return null;
+		}
+		if (values.size() != 1 || !(values.getFirst().equals("true") || values.getFirst().equals("false"))) {
+			throw invalid("active must be true or false, supplied once.");
+		}
+		return Boolean.valueOf(values.getFirst());
+	}
+
+	/**
 	 * Every value of a repeatable filter as a constant of the type, empty when it
-	 * was not sent. A value that names none is refused.
+	 * was not sent. A value that names none is refused, so a type without constants
+	 * refuses every value.
 	 */
 	public static <E extends Enum<E>> List<E> values(ApiPageRequest page, String filter, Class<E> type) {
 		return page.filters().getOrDefault(filter, List.of()).stream().map(value -> {
 			try {
 				return Enum.valueOf(type, value);
 			} catch (IllegalArgumentException exception) {
-				throw invalid(filter + " must be " + choices(type.getEnumConstants()) + ".");
+				E[] constants = type.getEnumConstants();
+				throw invalid(filter
+						+ (constants.length == 0 ? " accepts no value." : " must be " + choices(constants) + "."));
 			}
 		}).toList();
 	}
 
-	// The constants in declaration order, as "A, B or C".
+	// The constants, at least one, in declaration order, as "A, B or C".
 	private static String choices(Enum<?>[] constants) {
 		List<String> names = Arrays.stream(constants).map(Enum::name).toList();
 		int last = names.size() - 1;

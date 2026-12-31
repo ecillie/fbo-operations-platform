@@ -2,6 +2,8 @@ package com.ecillie.fbomanager.services.internal;
 
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_FORMAT;
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_MESSAGE;
+import static com.ecillie.fbomanager.web.ApiCommands.commandStatus;
+import static com.ecillie.fbomanager.web.ApiPath.id;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
@@ -27,7 +29,6 @@ import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import com.ecillie.fbomanager.web.ApiCollectionResponse;
 import com.ecillie.fbomanager.web.ApiConstants;
-import com.ecillie.fbomanager.web.ApiException;
 import com.ecillie.fbomanager.web.ApiMeta;
 import com.ecillie.fbomanager.web.ApiPageMetadata;
 import com.ecillie.fbomanager.web.ApiPageRequest;
@@ -48,7 +49,6 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -185,15 +185,6 @@ class ServiceRequestController {
 		return transitioned(this.requests.cancel(id, reason, actor, key), response);
 	}
 
-	// The status a command first answered with, marked when this is a replay.
-	private static ResponseEntity.BodyBuilder commandStatus(IdempotentResult<?> result) {
-		ResponseEntity.BodyBuilder answer = ResponseEntity.status(result.responseStatus());
-		if (result.replayed()) {
-			answer.header(ApiConstants.IDEMPOTENCY_REPLAYED_HEADER, "true");
-		}
-		return answer;
-	}
-
 	private ResponseEntity<ApiResponse<ServiceRequestResponse>> transitioned(IdempotentResult<ServiceRequest> result,
 			HttpServletResponse response) {
 		return commandStatus(result)
@@ -234,15 +225,6 @@ class ServiceRequestController {
 			throw invalid("serviceTypeCode has an unacceptable form.");
 		}
 		return code;
-	}
-
-	// Nothing has an ID of another form.
-	private static long id(String path, String error, String message) {
-		try {
-			return Long.parseLong(new GeneratedId(path).value());
-		} catch (IllegalArgumentException exception) {
-			throw new ApiException(HttpStatus.NOT_FOUND, error, message);
-		}
 	}
 
 	/** A new request, trimmed, with its codes uppercased. */

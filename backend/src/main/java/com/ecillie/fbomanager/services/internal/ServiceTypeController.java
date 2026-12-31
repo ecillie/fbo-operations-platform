@@ -1,8 +1,7 @@
 package com.ecillie.fbomanager.services.internal;
 
-import static com.ecillie.fbomanager.web.ApiQuery.invalid;
+import static com.ecillie.fbomanager.web.ApiQuery.activeFilter;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
-import static com.ecillie.fbomanager.web.ApiQuery.single;
 import static com.ecillie.fbomanager.web.RequestText.nullableCode;
 import static com.ecillie.fbomanager.web.RequestText.pathCode;
 import static com.ecillie.fbomanager.web.RequestText.text;
@@ -127,17 +126,6 @@ class ServiceTypeController {
 
 	private static String typeCode(String path) {
 		return pathCode(path, CODE_FORMAT, "SERVICE_TYPE_NOT_FOUND", "The service type was not found.");
-	}
-
-	private static Boolean activeFilter(ApiPageRequest page) {
-		String value = single(page, "active");
-		if (value == null) {
-			return null;
-		}
-		if (!value.equals("true") && !value.equals("false")) {
-			throw invalid("active must be true or false.");
-		}
-		return Boolean.valueOf(value);
 	}
 
 	// Null when not sent; any JSON type but a boolean makes the body unreadable.
