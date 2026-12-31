@@ -195,8 +195,10 @@ class WorkflowApplicationServiceTests {
 		when(repository.lockForAssignment(30L)).thenReturn(Optional.of(pending));
 		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-		AirportTask started = service
-				.dispatchAndStart(new DispatchTask(30L, 40L, "GPU_1", NOW), actor(Capability.TASKS_WRITE), KEY).value();
+		ActorContext dispatcher = actor(Capability.TASKS_WRITE);
+
+		AirportTask started = service.dispatchAndStart(new DispatchTask(30L, 40L, "GPU_1", NOW), dispatcher, KEY)
+				.value();
 
 		assertThat(started.status()).isEqualTo(TaskStatus.IN_PROGRESS);
 		assertThat(started.assignedWorkerId()).isEqualTo(40L);
@@ -205,7 +207,7 @@ class WorkflowApplicationServiceTests {
 		order.verify(fleet).lockAssignableVehicle("GPU_1");
 		order.verify(services).lockForDispatch(20L);
 		order.verify(repository).lockForAssignment(30L);
-		order.verify(services).startForTask(20L);
+		order.verify(services).startForTask(20L, dispatcher);
 		order.verify(repository).save(any());
 	}
 

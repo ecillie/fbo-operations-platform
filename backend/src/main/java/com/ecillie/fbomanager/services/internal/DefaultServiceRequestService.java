@@ -226,27 +226,30 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public ServiceRequest startForTask(long serviceRequestId) {
+	public ServiceRequest startForTask(long serviceRequestId, ActorContext actor) {
 		ServiceRequest request = lock(serviceRequestId);
 		if (request.status() == ServiceRequestStatus.IN_PROGRESS) {
 			return request;
 		}
-		return transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS, null);
+		return record(actor, AuditAction.SERVICE_REQUEST_START, auditValues(request),
+				transition(request, ServiceRequestStatus.REQUESTED, ServiceRequestStatus.IN_PROGRESS, null));
 	}
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public ServiceRequest completeForTask(long serviceRequestId) {
-		return transition(lock(serviceRequestId), ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED,
-				this.time.now());
+	public ServiceRequest completeForTask(long serviceRequestId, Instant completedAt, ActorContext actor) {
+		ServiceRequest request = lock(serviceRequestId);
+		return record(actor, AuditAction.SERVICE_REQUEST_COMPLETE, auditValues(request),
+				transition(request, ServiceRequestStatus.IN_PROGRESS, ServiceRequestStatus.COMPLETED, completedAt));
 	}
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public ServiceRequest cancelForTask(long serviceRequestId) {
+	public ServiceRequest cancelForTask(long serviceRequestId, ActorContext actor) {
 		ServiceRequest request = lock(serviceRequestId);
 		requireCancellable(request);
-		return save(copy(request, ServiceRequestStatus.CANCELLED, null));
+		return record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
+				save(copy(request, ServiceRequestStatus.CANCELLED, null)));
 	}
 
 	private IdempotentResult<ServiceRequest> execute(String operation, Object command, ActorContext actor,

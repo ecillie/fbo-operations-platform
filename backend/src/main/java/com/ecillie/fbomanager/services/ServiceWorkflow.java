@@ -1,6 +1,8 @@
 package com.ecillie.fbomanager.services;
 
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
+import com.ecillie.fbomanager.shared.ActorContext;
+import java.time.Instant;
 
 /**
  * Transaction-aware service lifecycle access used by task and fuel workflows.
@@ -21,9 +23,13 @@ public interface ServiceWorkflow {
 	 */
 	ServiceRequest lockForDispatch(long serviceRequestId);
 
-	ServiceRequest startForTask(long serviceRequestId);
+	/**
+	 * Starts a requested request and audits it as the actor of the task command. A
+	 * request in progress stays as it is.
+	 */
+	ServiceRequest startForTask(long serviceRequestId, ActorContext actor);
 
-	ServiceRequest completeForTask(long serviceRequestId);
+	ServiceRequest completeForTask(long serviceRequestId, Instant completedAt, ActorContext actor);
 
-	ServiceRequest cancelForTask(long serviceRequestId);
+	ServiceRequest cancelForTask(long serviceRequestId, ActorContext actor);
 }

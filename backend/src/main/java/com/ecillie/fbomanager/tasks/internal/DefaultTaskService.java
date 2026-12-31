@@ -24,6 +24,8 @@ import com.ecillie.fbomanager.tasks.TaskService;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
@@ -41,6 +43,10 @@ public class DefaultTaskService implements TaskService {
 	private final FleetResourceAccess fleet;
 	private final ServiceWorkflow services;
 	private final IdempotentCommandExecutor idempotency;
+
+	// A locked task and the other tasks of its service request.
+	private record LockedTask(AirportTask task, List<AirportTask> others) {
+	}
 
 	public DefaultTaskService(TaskRepository repository, WorkforceResourceAccess workforce, FleetResourceAccess fleet,
 			ServiceWorkflow services, IdempotentCommandExecutor idempotency) {
@@ -102,7 +108,7 @@ public class DefaultTaskService implements TaskService {
 			AirportTask task = lockAfterRequest(command.taskId(), this.services::lockForDispatch);
 			requireState(task, TaskStatus.PENDING, TaskStatus.IN_PROGRESS);
 			if (task.serviceRequestId() != null) {
-				this.services.startForTask(task.serviceRequestId());
+				this.services.startForTask(task.serviceRequestId(), actor);
 			}
 			return save(copy(task, command.serviceVehicleIdentifier(), command.workerId(), TaskStatus.IN_PROGRESS,
 					command.startedAt(), null));
@@ -121,15 +127,17 @@ public class DefaultTaskService implements TaskService {
 					"An actual task completion time is required.");
 		}
 		return execute("completeTask", command, actor, key, () -> {
-			AirportTask task = lockAfterRequest(command.taskId(), this.services::lockForTask);
+			LockedTask locked = lockWithRequestTasks(command.taskId());
+			AirportTask task = locked.task();
 			// Before the state check, so another worker's task reveals nothing about it.
 			if (!completesAnyTask && !isAssignee(actor, task)) {
 				actor.require(Capability.TASKS_WRITE);
 			}
 			requireState(task, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED);
 			AirportTask completed = end(task, TaskStatus.COMPLETED, command.completedAt());
-			if (task.serviceRequestId() != null) {
-				this.services.completeForTask(task.serviceRequestId());
+			// An open task keeps the request open.
+			if (task.serviceRequestId() != null && locked.others().stream().allMatch(DefaultTaskService::finished)) {
+				this.services.completeForTask(task.serviceRequestId(), command.completedAt(), actor);
 			}
 			return save(completed);
 		});
@@ -140,12 +148,15 @@ public class DefaultTaskService implements TaskService {
 	public IdempotentResult<AirportTask> cancel(long taskId, ActorContext actor, IdempotencyKey key) {
 		actor.require(Capability.TASKS_WRITE);
 		return execute("cancelTask", taskId, actor, key, () -> {
-			AirportTask task = lockAfterRequest(taskId, this.services::lockForTask);
+			LockedTask locked = lockWithRequestTasks(taskId);
+			AirportTask task = locked.task();
 			if (finished(task)) {
 				throw stateConflict(task, TaskStatus.CANCELLED);
 			}
-			if (task.serviceRequestId() != null) {
-				this.services.cancelForTask(task.serviceRequestId());
+			// An open or completed task keeps the request.
+			if (task.serviceRequestId() != null
+					&& locked.others().stream().allMatch(other -> other.status() == TaskStatus.CANCELLED)) {
+				this.services.cancelForTask(task.serviceRequestId(), actor);
 			}
 			return save(end(task, TaskStatus.CANCELLED, null));
 		});
@@ -180,6 +191,32 @@ public class DefaultTaskService implements TaskService {
 		if (serviceRequestId != null) {
 			lockRequest.accept(serviceRequestId);
 		}
+		return lock(taskId);
+	}
+
+	// The request is locked first, then all its tasks by ascending ID.
+	private LockedTask lockWithRequestTasks(long taskId) {
+		Long serviceRequestId = find(taskId).serviceRequestId();
+		if (serviceRequestId == null) {
+			return new LockedTask(lock(taskId), List.of());
+		}
+		this.services.lockForTask(serviceRequestId);
+		AirportTask own = null;
+		List<AirportTask> others = new ArrayList<>();
+		for (AirportTask task : this.repository.lockByServiceRequest(serviceRequestId)) {
+			if (task.taskId() == taskId) {
+				own = task;
+			} else {
+				others.add(task);
+			}
+		}
+		if (own == null) {
+			throw notFound(taskId);
+		}
+		return new LockedTask(own, others);
+	}
+
+	private AirportTask lock(long taskId) {
 		return this.repository.lockForAssignment(taskId).orElseThrow(() -> notFound(taskId));
 	}
 
