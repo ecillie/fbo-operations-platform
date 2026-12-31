@@ -53,6 +53,21 @@ public class JdbcServiceRepository implements ServiceRepository {
 	}
 
 	@Override
+	public Optional<Boolean> findFuelTypeActive(String code) {
+		return this.jdbc.sql("SELECT is_active FROM fuel_types WHERE code = :code").param("code", NaturalKey.code(code))
+				.query(Boolean.class).optional();
+	}
+
+	@Override
+	public Optional<String> findAircraftFuelType(long visitId) {
+		return this.jdbc.sql("""
+				SELECT a.fuel_type_code
+				FROM aircraft_visits v JOIN aircraft a ON a.tail_number = v.tail_number
+				WHERE v.visit_id = :visit
+				""").param("visit", visitId).query(String.class).optional();
+	}
+
+	@Override
 	public ServiceRequest saveRequest(ServiceRequest request) {
 		return this.failures.translate(() -> {
 			JdbcClient.StatementSpec statement;

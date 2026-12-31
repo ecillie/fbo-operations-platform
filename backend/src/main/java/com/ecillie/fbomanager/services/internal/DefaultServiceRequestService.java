@@ -18,6 +18,7 @@ import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
 import com.ecillie.fbomanager.visits.VisitResourceAccess;
@@ -60,6 +61,9 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 							.orElseThrow(() -> new DomainNotFoundException("SERVICE_TYPE_NOT_FOUND",
 									"The service type was not found."));
 					validate(type, command);
+					if (type.fuelService()) {
+						checkFuelType(command.aircraftVisitId(), command.fuelTypeCode());
+					}
 					String unit = quantityUnit(type, command.requestedQuantity(), command.quantityUnit());
 					ServiceRequest request = this.repository
 							.saveRequest(new ServiceRequest(null, command.aircraftVisitId(), command.serviceTypeCode(),
@@ -190,6 +194,19 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 			}
 		} else if (command.fuelTypeCode() != null) {
 			throw new DomainValidationException("FUEL_REQUEST_INVALID", "Only fuel services may specify a fuel type.");
+		}
+	}
+
+	private void checkFuelType(long visitId, String fuelTypeCode) {
+		boolean active = this.repository.findFuelTypeActive(fuelTypeCode)
+				.orElseThrow(() -> new DomainNotFoundException("FUEL_TYPE_NOT_FOUND", "The fuel type was not found."));
+		if (!active) {
+			throw new DomainValidationException("FUEL_TYPE_INACTIVE", "The fuel type is not active.");
+		}
+		String aircraftFuelType = this.repository.findAircraftFuelType(visitId).orElseThrow();
+		if (!aircraftFuelType.equals(NaturalKey.code(fuelTypeCode))) {
+			throw new DomainValidationException("FUEL_TYPE_MISMATCH", "The aircraft does not take this fuel type.",
+					Map.of("aircraftFuelTypeCode", aircraftFuelType));
 		}
 	}
 

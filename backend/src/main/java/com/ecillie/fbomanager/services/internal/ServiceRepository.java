@@ -11,6 +11,10 @@ public interface ServiceRepository {
 
 	Optional<ServiceType> findType(String code);
 
+	Optional<Boolean> findFuelTypeActive(String code);
+
+	Optional<String> findAircraftFuelType(long visitId);
+
 	ServiceRequest saveRequest(ServiceRequest request);
 
 	Optional<ServiceRequest> findRequest(long serviceRequestId);
