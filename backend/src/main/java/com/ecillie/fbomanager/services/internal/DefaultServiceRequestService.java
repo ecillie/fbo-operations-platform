@@ -145,10 +145,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		Cancellation command = new Cancellation(serviceRequestId, StatedReason.optional(reason));
 		return execute("cancelServiceRequest", command, actor, key, () -> {
 			ServiceRequest request = lock(serviceRequestId);
-			if (request.status() == ServiceRequestStatus.COMPLETED
-					|| request.status() == ServiceRequestStatus.CANCELLED) {
-				throw stateConflict(request, ServiceRequestStatus.CANCELLED);
-			}
+			requireCancellable(request);
 			return record(actor, AuditAction.SERVICE_REQUEST_CANCEL, auditValues(request),
 					save(copy(request, ServiceRequestStatus.CANCELLED, null)), command.reason());
 		});
@@ -198,9 +195,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 	@Transactional(propagation = Propagation.MANDATORY)
 	public ServiceRequest cancelForTask(long serviceRequestId) {
 		ServiceRequest request = lock(serviceRequestId);
-		if (request.status() == ServiceRequestStatus.COMPLETED || request.status() == ServiceRequestStatus.CANCELLED) {
-			throw stateConflict(request, ServiceRequestStatus.CANCELLED);
-		}
+		requireCancellable(request);
 		return save(copy(request, ServiceRequestStatus.CANCELLED, null));
 	}
 
@@ -242,6 +237,18 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 			throw stateConflict(request, target);
 		}
 		return save(copy(request, target, completedAt));
+	}
+
+	// The request must be locked: a dispense locks it too, so no fuel can follow.
+	private void requireCancellable(ServiceRequest request) {
+		if (request.status() == ServiceRequestStatus.COMPLETED || request.status() == ServiceRequestStatus.CANCELLED) {
+			throw stateConflict(request, ServiceRequestStatus.CANCELLED);
+		}
+		if (this.repository.hasRecordedFuel(request.serviceRequestId())) {
+			throw new DomainConflictException("SERVICE_REQUEST_FUEL_RECORDED",
+					"The service request has fuel recorded against it and cannot be cancelled.",
+					Map.of("serviceRequestId", Long.toString(request.serviceRequestId())));
+		}
 	}
 
 	private ServiceRequest find(long id) {

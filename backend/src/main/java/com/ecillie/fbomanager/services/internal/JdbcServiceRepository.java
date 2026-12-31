@@ -106,6 +106,13 @@ public class JdbcServiceRepository implements ServiceRepository {
 		return this.failures.translate(() -> requestQuery(serviceRequestId, true));
 	}
 
+	@Override
+	public boolean hasRecordedFuel(long serviceRequestId) {
+		return this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM fuel_inventory_transactions WHERE service_request_id = :id)
+				""").param("id", serviceRequestId).query(Boolean.class).single();
+	}
+
 	private Optional<ServiceRequest> requestQuery(long id, boolean lock) {
 		return this.jdbc.sql("SELECT " + REQUEST_COLUMNS + " FROM service_requests WHERE service_request_id = :id"
 				+ (lock ? " FOR UPDATE" : "")).param("id", id).query(JdbcServiceRepository::request).optional();

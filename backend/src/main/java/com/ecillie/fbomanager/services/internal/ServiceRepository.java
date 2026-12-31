@@ -21,5 +21,7 @@ public interface ServiceRepository {
 
 	Optional<ServiceRequest> lockRequest(long serviceRequestId);
 
+	boolean hasRecordedFuel(long serviceRequestId);
+
 	RepositoryPage<ServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page);
 }
