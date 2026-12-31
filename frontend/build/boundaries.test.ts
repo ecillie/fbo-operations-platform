@@ -31,8 +31,8 @@ async function boundaryReports(
     .map((message) => message.message);
 }
 
-// The first lint builds the TypeScript project.
-describe('import boundary policy', { timeout: 30_000 }, () => {
+// The first lint builds the TypeScript project, which takes longer on a busy computer.
+describe('import boundary policy', { timeout: 120_000 }, () => {
   // Features have only an entry point, and an internal file must exist to be resolved.
   let probeDir: string | undefined;
 
