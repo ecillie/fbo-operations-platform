@@ -9651,7 +9651,7 @@ components:
           description: Stored in uppercase.
         name:
           type: string
-          pattern: '^\s*[^\s\x00]([^\x00]{0,118}[^\s\x00])?\s*$'
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,118}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
           description: 1 to 120 characters.
         fuelService:
           type: boolean
@@ -9669,7 +9669,7 @@ components:
       properties:
         name:
           type: string
-          pattern: '^\s*[^\s\x00]([^\x00]{0,118}[^\s\x00])?\s*$'
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,118}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
           description: 1 to 120 characters.
         fuelService:
           type: boolean
@@ -9686,7 +9686,7 @@ components:
       properties:
         reason:
           type: string
-          pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,498}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
           nullable: true
           description: >-
             Why the type is retired, 1 to 500 characters without surrounding whitespace.
@@ -9844,7 +9844,7 @@ components:
           description: Must be sent; null when there is none. Stored in uppercase.
         notes:
           type: string
-          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
           nullable: true
           description: Must be sent; null when there are none.
         dueAt:
@@ -9904,7 +9904,7 @@ components:
           description: Must be sent; null when there is none. Stored in uppercase.
         notes:
           type: string
-          pattern: '^\s*[^\s\x00]([^\x00]*[^\s\x00])?\s*$'
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
           nullable: true
           description: Must be sent; null when there are none.
     Session:
