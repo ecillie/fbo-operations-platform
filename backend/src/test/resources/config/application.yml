@@ -1,0 +1,10 @@
+# Synthetic values only. Loaded on top of the main application.yml in tests.
+fbo:
+  auth:
+    oidc:
+      issuer: https://identity.invalid/realms/test
+      client-id: test-only-client
+      client-secret: test-only-client-secret
+      redirect-uri: http://localhost:8080/login/oauth2/code/fbo
+    session:
+      current-key: c3ludGhldGljLWR1bW15LXNlc3Npb24ta2V5LTAwMDA=

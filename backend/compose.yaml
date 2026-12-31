@@ -1,0 +1,51 @@
+name: fbo-manager-backend
+
+services:
+  postgres:
+    image: postgres:18.3-alpine@sha256:54451ecb8ab38c24c3ec123f2fd501303a3a1856a5c66e98cecf2460d5e1e9d7
+    environment:
+      POSTGRES_DB: ${FBO_DATABASE_NAME:-fbo_manager}
+      POSTGRES_USER: ${FBO_MIGRATION_DATABASE_USERNAME:-fbo_app}
+      POSTGRES_PASSWORD: ${FBO_MIGRATION_DATABASE_PASSWORD:?Set FBO_MIGRATION_DATABASE_PASSWORD in .env}
+      FBO_DATABASE_USERNAME: ${FBO_DATABASE_USERNAME:-fbo_runtime}
+      FBO_DATABASE_PASSWORD: ${FBO_DATABASE_PASSWORD:?Set FBO_DATABASE_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${FBO_DATABASE_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    stop_grace_period: 30s
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+
+  # Local sign-in only. Every credential in the imported realm is a synthetic dummy.
+  # The realm is imported into a new container; recreate it after editing the file.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    command: ["start-dev", "--import-realm", "--hostname=http://localhost:8180"]
+    environment:
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8080"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          grep -q '200 OK' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+volumes:
+  postgres-data:

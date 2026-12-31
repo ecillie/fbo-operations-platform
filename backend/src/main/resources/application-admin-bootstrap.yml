@@ -1,0 +1,13 @@
+# The one-time command that creates the first administrator. It runs without a web
+# server, under the runtime database account.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: false
+
+fbo:
+  admin-bootstrap:
+    enabled: ${FBO_ADMIN_BOOTSTRAP_ENABLED:false}
+    file: ${FBO_ADMIN_BOOTSTRAP_FILE:}
+    issuer: ${fbo.auth.oidc.issuer}

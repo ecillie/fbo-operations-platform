@@ -1,0 +1,71 @@
+name: Hotfix back-merge
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - Prod
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hotfix-backmerge
+  cancel-in-progress: false
+
+jobs:
+  backmerge:
+    name: Merge Prod into Dev
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'hotfix/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.FBO_OPERATIONS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FBO_OPERATIONS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: Dev
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Merge Prod into Dev
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -uo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin Prod
+
+          if git merge --no-ff origin/Prod -m "Back-merge Prod into Dev after $HEAD_REF"; then
+            git push origin HEAD:Dev
+            exit 0
+          fi
+
+          git merge --abort
+
+          existing=$(gh pr list --head Prod --base Dev --state open --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "::error::Back-merge of Prod into Dev conflicts after $HEAD_REF; a PR from Prod into Dev is already open for you to resolve."
+            exit 1
+          fi
+
+          gh pr create \
+            --base Dev \
+            --head Prod \
+            --title "Back-merge Prod into Dev after $HEAD_REF" \
+            --body "Merging Prod into Dev after $HEAD_REF conflicted. Resolve the conflicts and merge this PR."
+          echo "::error::Back-merge of Prod into Dev conflicts after $HEAD_REF; a PR from Prod into Dev was opened for you to resolve."
+          exit 1

@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      type:
+        description: Kind of branch to cut
+        type: choice
+        options:
+          - release
+          - hotfix
+        default: release
+      version:
+        description: Version x.x.x (blank bumps the patch of the latest vX.X.X tag)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  cut-branch:
+    name: Cut branch
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.FBO_OPERATIONS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FBO_OPERATIONS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Work out version and branch
+        id: plan
+        env:
+          INPUT_TYPE: ${{ inputs.type }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          case "$INPUT_TYPE" in
+            release) base=Dev; prefix=Release- ;;
+            hotfix) base=Prod; prefix=hotfix/ ;;
+            *) echo "::error::type must be release or hotfix, got '$INPUT_TYPE'"; exit 1 ;;
+          esac
+
+          if [ -n "$INPUT_VERSION" ]; then
+            if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::version must look like x.x.x (digits only), got '$INPUT_VERSION'"
+              exit 1
+            fi
+            version="$INPUT_VERSION"
+          else
+            latest=$(git tag -l | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+            if [ -z "$latest" ]; then
+              version=0.0.1
+            else
+              current="${latest#v}"
+              major="${current%%.*}"
+              rest="${current#*.}"
+              minor="${rest%%.*}"
+              patch="${rest#*.}"
+              version="${major}.${minor}.$((patch + 1))"
+            fi
+          fi
+
+          branch="${prefix}${version}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            echo "::error::branch $branch already exists"
+            exit 1
+          fi
+
+          {
+            echo "base=$base"
+            echo "version=$version"
+            echo "branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+          echo "Cutting $branch from $base"
+
+      - name: Create branch
+        env:
+          BASE: ${{ steps.plan.outputs.base }}
+          BRANCH: ${{ steps.plan.outputs.branch }}
+        run: git push origin "refs/remotes/origin/${BASE}:refs/heads/${BRANCH}"
+
+      - name: Open release PR
+        if: inputs.type == 'release'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ steps.plan.outputs.branch }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          gh pr create \
+            --base Prod \
+            --head "$BRANCH" \
+            --title "Release $VERSION" \
+            --body "Release $VERSION, cut from Dev."
