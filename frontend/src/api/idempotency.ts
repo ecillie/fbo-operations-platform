@@ -11,6 +11,9 @@ export const IDEMPOTENT_OPERATIONS: ReadonlySet<string> = new Set<string>([
   'POST /api/v1/aircraft-visits/{visitId}/departure',
   'POST /api/v1/aircraft-visits/{visitId}/cancellation',
   'POST /api/v1/aircraft-visits/{visitId}/service-requests',
+  'POST /api/v1/service-requests/{serviceRequestId}/start',
+  'POST /api/v1/service-requests/{serviceRequestId}/completion',
+  'POST /api/v1/service-requests/{serviceRequestId}/cancellation',
 ]);
 
 /**

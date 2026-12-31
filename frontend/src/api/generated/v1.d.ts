@@ -1160,6 +1160,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-requests/{serviceRequestId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a service request
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a request from REQUESTED to IN_PROGRESS. It takes no body.
+         */
+        post: operations["startServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{serviceRequestId}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete a service request
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a request from IN_PROGRESS to COMPLETED. Its tasks end with it: one in progress is completed at the same time, and one not yet started is cancelled. The body is optional, as is actualCompletionAt, which is the server's time when it is absent.
+         */
+        post: operations["completeServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-requests/{serviceRequestId}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a service request
+         * @description Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key. Moves a request from REQUESTED or IN_PROGRESS to CANCELLED and cancels its unfinished tasks. A request with fuel recorded against it cannot be cancelled. The body is optional, as is its reason, which is kept in the audit record.
+         */
+        post: operations["cancelServiceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1818,6 +1878,19 @@ export interface components {
              * @description When the task of the request is due, as an instant in UTC with a Z suffix. May be omitted or null.
              */
             dueAt?: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. */
+        ServiceRequestCompletionRequest: {
+            /**
+             * Format: date-time
+             * @description When the work ended, as an instant in UTC with a Z suffix. May be omitted or null, which means the server's time.
+             */
+            actualCompletionAt?: string | null;
+        };
+        /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
+        ServiceRequestCancellationRequest: {
+            /** @description Why the request is cancelled, 1 to 500 characters without surrounding whitespace. May be omitted or null. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
+            reason?: string | null;
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ServiceRequestUpdateRequest: {
@@ -8643,6 +8716,327 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    startServiceRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros names no service request. */
+                serviceRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service request, now IN_PROGRESS. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "serviceRequestId": "311",
+                     *         "aircraftVisitId": "1842",
+                     *         "serviceTypeCode": "FUEL",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "status": "IN_PROGRESS",
+                     *         "requestedQuantity": "40.000",
+                     *         "quantityUnit": "US_GALLON",
+                     *         "notes": null,
+                     *         "completedAt": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:09:12.004Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:09:12.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestResponse"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_REQUEST_NOT_FOUND. No service request has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is not REQUESTED. SERVICE_REQUEST_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            /** @description VISIT_CANCELLED when the visit is cancelled. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    completeServiceRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros names no service request. */
+                serviceRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "actualCompletionAt": "2026-08-09T14:15:40.500Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceRequestCompletionRequest"];
+            };
+        };
+        responses: {
+            /** @description The service request, now COMPLETED. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "serviceRequestId": "311",
+                     *         "aircraftVisitId": "1842",
+                     *         "serviceTypeCode": "FUEL",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "status": "COMPLETED",
+                     *         "requestedQuantity": "40.000",
+                     *         "quantityUnit": "US_GALLON",
+                     *         "notes": null,
+                     *         "completedAt": "2026-08-09T14:15:40.500Z",
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:15:40.512Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:18:02.511Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when actualCompletionAt is not an instant in UTC. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_REQUEST_NOT_FOUND. No service request has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is not IN_PROGRESS. SERVICE_REQUEST_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description ACTUAL_TIME_IN_FUTURE when the completion is more than five minutes in the future. TASK_TIME_ORDER_INVALID when it precedes the start of a task of the request that is in progress. Nothing was saved. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["WriteUnavailable"];
+        };
+    };
+    cancelServiceRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Correlation ID. A missing or unacceptable value is replaced by a generated one. */
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+                /** @description The configured FBO_ALLOWED_ORIGIN, exactly. A browser sets it itself. */
+                Origin: components["parameters"]["Origin"];
+                /** @description A new value for each new command, and the same one when the same command is sent again. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros names no service request. */
+                serviceRequestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "No longer needed"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceRequestCancellationRequest"];
+            };
+        };
+        responses: {
+            /** @description The service request, now CANCELLED. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "serviceRequestId": "311",
+                     *         "aircraftVisitId": "1842",
+                     *         "serviceTypeCode": "FUEL",
+                     *         "fuelTypeCode": "AVGAS_100LL",
+                     *         "status": "CANCELLED",
+                     *         "requestedQuantity": "40.000",
+                     *         "quantityUnit": "US_GALLON",
+                     *         "notes": null,
+                     *         "completedAt": null,
+                     *         "createdAt": "2026-08-09T14:03:27.125Z",
+                     *         "updatedAt": "2026-08-09T14:12:44.301Z"
+                     *       },
+                     *       "meta": {
+                     *         "requestId": "0198a6c1-2f31-7b0e-8a44-0242ac120002",
+                     *         "timestamp": "2026-08-09T14:12:44.305Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceRequestResponse"];
+                };
+            };
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank, longer than 500 characters or holds NUL or an unpaired surrogate. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["AuthenticationRequired"];
+            403: components["responses"]["ServiceWriteDenied"];
+            /** @description SERVICE_REQUEST_NOT_FOUND. No service request has this ID. */
+            404: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            406: components["responses"]["NotAcceptable"];
+            /** @description SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is COMPLETED or CANCELLED. SERVICE_REQUEST_FUEL_RECORDED when fuel is recorded against the request. SERVICE_REQUEST_CONFLICT on another conflict with what is stored. IDEMPOTENCY_KEY_REUSED when the key was used for a different command. IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running. CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["RotatedSession"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            413: components["responses"]["RequestTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["WriteUnavailable"];
         };

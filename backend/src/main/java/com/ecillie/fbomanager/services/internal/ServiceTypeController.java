@@ -63,9 +63,9 @@ class ServiceTypeController {
 	private static final String UNIT_REQUIRED_MESSAGE = "The default unit is required; send null when there is none.";
 
 	// The service does not bound a reason, and the audit log fails on a longer one.
-	private static final String REASON_FORMAT = CHARACTER + "{1,500}";
+	static final String REASON_FORMAT = CHARACTER + "{1,500}";
 
-	private static final String REASON_MESSAGE = "The reason must be 1 to 500 characters.";
+	static final String REASON_MESSAGE = "The reason must be 1 to 500 characters.";
 
 	private final ServiceTypeService types;
 	private final Clock clock;

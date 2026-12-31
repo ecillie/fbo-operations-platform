@@ -2,6 +2,8 @@ package com.ecillie.fbomanager.services.internal;
 
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_FORMAT;
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_MESSAGE;
+import static com.ecillie.fbomanager.services.internal.ServiceTypeController.REASON_FORMAT;
+import static com.ecillie.fbomanager.services.internal.ServiceTypeController.REASON_MESSAGE;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
@@ -60,7 +62,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** Creates, lists, reads and edits service requests. */
+/** Creates, lists, reads, edits and moves service requests. */
 @RestController
 @RequestMapping(ApiConstants.V1_PATH)
 class ServiceRequestController {
@@ -104,12 +106,9 @@ class ServiceRequestController {
 				request.quantityUnit().orElse(null), request.notes().orElse(null),
 				request.dueAt() == null ? null : Instant.parse(request.dueAt()));
 		IdempotentResult<ServiceRequest> created = this.requests.create(command, actor, key);
-		ResponseEntity.BodyBuilder answer = ResponseEntity.status(created.responseStatus())
-				.location(URI.create(ApiConstants.V1_PATH + "/service-requests/" + created.value().serviceRequestId()));
-		if (created.replayed()) {
-			answer.header(ApiConstants.IDEMPOTENCY_REPLAYED_HEADER, "true");
-		}
-		return answer.body(ApiResponse.of(ServiceRequestResponse.of(created.value()), this.clock, response));
+		return commandStatus(created)
+				.location(URI.create(ApiConstants.V1_PATH + "/service-requests/" + created.value().serviceRequestId()))
+				.body(ApiResponse.of(ServiceRequestResponse.of(created.value()), this.clock, response));
 	}
 
 	@GetMapping("/service-requests")
@@ -151,6 +150,51 @@ class ServiceRequestController {
 				request.requestedQuantity().map(FixedPrecisionQuantity::new).orElse(null),
 				request.quantityUnit().orElse(null), request.notes().orElse(null));
 		return ApiResponse.of(ServiceRequestResponse.of(this.requests.update(command, actor)), this.clock, response);
+	}
+
+	@PostMapping(path = "/service-requests/{serviceRequestId}/start", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<ServiceRequestResponse>> start(@PathVariable String serviceRequestId, ActorContext actor,
+			IdempotencyKey key, HttpServletResponse response) {
+		long id = id(serviceRequestId, "SERVICE_REQUEST_NOT_FOUND", "The service request was not found.");
+		return transitioned(this.requests.start(id, actor, key), response);
+	}
+
+	@PostMapping(path = "/service-requests/{serviceRequestId}/completion", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<ServiceRequestResponse>> complete(@PathVariable String serviceRequestId,
+			@Valid @RequestBody(required = false) CompleteRequest request, ActorContext actor, IdempotencyKey key,
+			HttpServletResponse response) {
+		long id = id(serviceRequestId, "SERVICE_REQUEST_NOT_FOUND", "The service request was not found.");
+		Instant completedAt = request == null || request.actualCompletionAt() == null
+				? null
+				: Instant.parse(request.actualCompletionAt());
+		return transitioned(this.requests.complete(id, completedAt, actor, key), response);
+	}
+
+	@PostMapping(path = "/service-requests/{serviceRequestId}/cancellation", produces = MediaType.APPLICATION_JSON_VALUE)
+	@IdempotentOperation
+	ResponseEntity<ApiResponse<ServiceRequestResponse>> cancel(@PathVariable String serviceRequestId,
+			@Valid @RequestBody(required = false) CancelRequest request, ActorContext actor, IdempotencyKey key,
+			HttpServletResponse response) {
+		long id = id(serviceRequestId, "SERVICE_REQUEST_NOT_FOUND", "The service request was not found.");
+		String reason = request == null ? null : request.reason();
+		return transitioned(this.requests.cancel(id, reason, actor, key), response);
+	}
+
+	// The status a command first answered with, marked when this is a replay.
+	private static ResponseEntity.BodyBuilder commandStatus(IdempotentResult<?> result) {
+		ResponseEntity.BodyBuilder answer = ResponseEntity.status(result.responseStatus());
+		if (result.replayed()) {
+			answer.header(ApiConstants.IDEMPOTENCY_REPLAYED_HEADER, "true");
+		}
+		return answer;
+	}
+
+	private ResponseEntity<ApiResponse<ServiceRequestResponse>> transitioned(IdempotentResult<ServiceRequest> result,
+			HttpServletResponse response) {
+		return commandStatus(result)
+				.body(ApiResponse.of(ServiceRequestResponse.of(result.value()), this.clock, response));
 	}
 
 	private ApiCollectionResponse<QueuedServiceRequestResponse> collection(RepositoryPage<QueuedServiceRequest> found,
@@ -230,6 +274,27 @@ class ServiceRequestController {
 				@JsonProperty("quantityUnit") JsonNode quantityUnit, @JsonProperty("notes") JsonNode notes) {
 			return new UpdateRequest(nullableCode(fuelTypeCode), nullableText(requestedQuantity),
 					nullableCode(quantityUnit), nullableText(notes));
+		}
+	}
+
+	/** When the work ended. The body and the time may both be absent. */
+	record CompleteRequest(@UtcTimestamp String actualCompletionAt) {
+
+		@JsonCreator
+		static CompleteRequest fromJson(@JsonProperty("actualCompletionAt") JsonNode actualCompletionAt) {
+			return new CompleteRequest(text(actualCompletionAt));
+		}
+	}
+
+	/**
+	 * Why a request is cancelled, trimmed. The body and the reason may both be
+	 * absent.
+	 */
+	record CancelRequest(@Pattern(regexp = REASON_FORMAT, message = REASON_MESSAGE) String reason) {
+
+		@JsonCreator
+		static CancelRequest fromJson(@JsonProperty("reason") JsonNode reason) {
+			return new CancelRequest(text(reason));
 		}
 	}
 

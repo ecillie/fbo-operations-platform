@@ -7640,6 +7640,388 @@ paths:
         '503':
           $ref: '#/components/responses/WriteUnavailable'
 
+  /api/v1/service-requests/{serviceRequestId}/start:
+    post:
+      operationId: startServiceRequest
+      tags: [Services]
+      summary: Start a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a request from REQUESTED to IN_PROGRESS. It takes no body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The service request, now IN_PROGRESS.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: IN_PROGRESS
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:09:12.004Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:09:12.511Z'
+        '400':
+          description: >-
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is not REQUESTED.
+            SERVICE_REQUEST_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '422':
+          description: >-
+            VISIT_CANCELLED when the visit is cancelled. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests/{serviceRequestId}/completion:
+    post:
+      operationId: completeServiceRequest
+      tags: [Services]
+      summary: Complete a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a request from IN_PROGRESS to COMPLETED. Its tasks end with it: one in progress is completed at the
+        same time, and one not yet started is cancelled. The body is optional, as is actualCompletionAt, which is
+        the server's time when it is absent.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestCompletionRequest'
+            example:
+              actualCompletionAt: '2026-08-09T14:15:40.500Z'
+      responses:
+        '200':
+          description: The service request, now COMPLETED.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: COMPLETED
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: '2026-08-09T14:15:40.500Z'
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:15:40.512Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when actualCompletionAt is not an instant in UTC.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is not IN_PROGRESS.
+            SERVICE_REQUEST_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            ACTUAL_TIME_IN_FUTURE when the completion is more than five minutes in the future.
+            TASK_TIME_ORDER_INVALID when it precedes the start of a task of the request that is in progress.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests/{serviceRequestId}/cancellation:
+    post:
+      operationId: cancelServiceRequest
+      tags: [Services]
+      summary: Cancel a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a request from REQUESTED or IN_PROGRESS to CANCELLED and cancels its unfinished tasks. A request
+        with fuel recorded against it cannot be cancelled. The body is optional, as is its reason, which is kept
+        in the audit record.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestCancellationRequest'
+            example:
+              reason: No longer needed
+      responses:
+        '200':
+          description: The service request, now CANCELLED.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: CANCELLED
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:12:44.301Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:12:44.305Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank, longer than 500 characters or
+            holds NUL or an unpaired surrogate.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is COMPLETED or
+            CANCELLED. SERVICE_REQUEST_FUEL_RECORDED when fuel is recorded against the request.
+            SERVICE_REQUEST_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -9472,6 +9854,32 @@ components:
           nullable: true
           description: >-
             When the task of the request is due, as an instant in UTC with a Z suffix. May be omitted or null.
+    ServiceRequestCompletionRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value.
+      properties:
+        actualCompletionAt:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+          description: >-
+            When the work ended, as an instant in UTC with a Z suffix. May be omitted or null, which means the
+            server's time.
+    ServiceRequestCancellationRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        reason:
+          type: string
+          pattern: '^\s*[^\s\x00]([^\x00]{0,498}[^\s\x00])?\s*$'
+          nullable: true
+          description: >-
+            Why the request is cancelled, 1 to 500 characters without surrounding whitespace. May be omitted or
+            null. Unicode code points are counted, so an emoji counts as one character, or as more when it
+            combines several.
     ServiceRequestUpdateRequest:
       type: object
       additionalProperties: false
