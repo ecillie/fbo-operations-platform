@@ -18,6 +18,13 @@ public interface ServiceRequestService {
 
 	IdempotentResult<ServiceRequest> create(CreateServiceRequest command, ActorContext actor, IdempotencyKey key);
 
+	record UpdateServiceRequest(long serviceRequestId, String fuelTypeCode, FixedPrecisionQuantity requestedQuantity,
+			String quantityUnit, String notes) {
+	}
+
+	/** Replaces all four fields of an unfinished request. */
+	ServiceRequest update(UpdateServiceRequest command, ActorContext actor);
+
 	IdempotentResult<ServiceRequest> start(long serviceRequestId, ActorContext actor, IdempotencyKey key);
 
 	/** A null completion time means the server's time. */

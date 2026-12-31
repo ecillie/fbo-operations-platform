@@ -89,7 +89,10 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 					ServiceType type = this.repository.findType(command.serviceTypeCode())
 							.orElseThrow(() -> new DomainNotFoundException("SERVICE_TYPE_NOT_FOUND",
 									"The service type was not found."));
-					validate(type, command);
+					if (!type.active()) {
+						throw new DomainValidationException("SERVICE_TYPE_INACTIVE", "The service type is not active.");
+					}
+					validate(type, command.fuelTypeCode(), command.requestedQuantity(), command.quantityUnit());
 					if (type.fuelService()) {
 						checkFuelType(command.aircraftVisitId(), command.fuelTypeCode());
 					}
@@ -102,6 +105,41 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 							request.aircraftVisitId(), type.name(), command.dueAt()));
 					return record(actor, AuditAction.SERVICE_REQUEST_CREATE, Map.of(), request);
 				}));
+	}
+
+	@Override
+	@RefusalAuditedAs(action = AuditAction.SERVICE_REQUEST_UPDATE, targetType = REQUEST_TARGET)
+	@Transactional
+	public ServiceRequest update(UpdateServiceRequest command, ActorContext actor) {
+		actor.require(Capability.SERVICES_WRITE);
+		long id = command.serviceRequestId();
+		// The visit is locked before the request, so the unlocked read comes first.
+		this.visits.lockUncancelledVisit(find(id).aircraftVisitId());
+		ServiceRequest request = lock(id);
+		if (finished(request)) {
+			throw stateConflict(request, request.status());
+		}
+		boolean fuelTypeChanged = !Objects.equals(NaturalKey.optionalCode(command.fuelTypeCode()),
+				request.fuelTypeCode());
+		if (fuelTypeChanged && request.status() == ServiceRequestStatus.IN_PROGRESS) {
+			throw stateConflict(request, request.status());
+		}
+		// Only a fuel request can have recorded fuel, and its unit is never defaulted.
+		boolean unitChanged = !Objects.equals(NaturalKey.optionalCode(command.quantityUnit()), request.quantityUnit());
+		if ((fuelTypeChanged || unitChanged) && this.repository.hasRecordedFuel(id)) {
+			throw fuelRecorded(request,
+					"The service request has fuel recorded against it, so its fuel type and unit cannot change.");
+		}
+		ServiceType type = this.repository.findType(request.serviceTypeCode()).orElseThrow();
+		validate(type, command.fuelTypeCode(), command.requestedQuantity(), command.quantityUnit());
+		if (type.fuelService() && fuelTypeChanged) {
+			checkFuelType(request.aircraftVisitId(), command.fuelTypeCode());
+		}
+		String unit = quantityUnit(type, command.requestedQuantity(), command.quantityUnit());
+		ServiceRequest edited = new ServiceRequest(id, request.aircraftVisitId(), request.serviceTypeCode(),
+				command.fuelTypeCode(), request.status(), command.requestedQuantity(), unit, command.notes(), null,
+				request.audit());
+		return record(actor, AuditAction.SERVICE_REQUEST_UPDATE, auditValues(request), save(edited));
 	}
 
 	@Override
@@ -241,14 +279,21 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 
 	// The request must be locked: a dispense locks it too, so no fuel can follow.
 	private void requireCancellable(ServiceRequest request) {
-		if (request.status() == ServiceRequestStatus.COMPLETED || request.status() == ServiceRequestStatus.CANCELLED) {
+		if (finished(request)) {
 			throw stateConflict(request, ServiceRequestStatus.CANCELLED);
 		}
 		if (this.repository.hasRecordedFuel(request.serviceRequestId())) {
-			throw new DomainConflictException("SERVICE_REQUEST_FUEL_RECORDED",
-					"The service request has fuel recorded against it and cannot be cancelled.",
-					Map.of("serviceRequestId", Long.toString(request.serviceRequestId())));
+			throw fuelRecorded(request, "The service request has fuel recorded against it and cannot be cancelled.");
 		}
+	}
+
+	private static boolean finished(ServiceRequest request) {
+		return request.status() == ServiceRequestStatus.COMPLETED || request.status() == ServiceRequestStatus.CANCELLED;
+	}
+
+	private static DomainConflictException fuelRecorded(ServiceRequest request, String message) {
+		return new DomainConflictException("SERVICE_REQUEST_FUEL_RECORDED", message,
+				Map.of("serviceRequestId", Long.toString(request.serviceRequestId())));
 	}
 
 	private ServiceRequest find(long id) {
@@ -263,17 +308,13 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		return DomainFailures.translate("SERVICE_REQUEST_CONFLICT", () -> this.repository.saveRequest(request));
 	}
 
-	private static void validate(ServiceType type, CreateServiceRequest command) {
-		if (!type.active()) {
-			throw new DomainValidationException("SERVICE_TYPE_INACTIVE", "The service type is not active.");
-		}
+	private static void validate(ServiceType type, String fuelTypeCode, FixedPrecisionQuantity quantity, String unit) {
 		if (type.fuelService()) {
-			if (command.fuelTypeCode() == null || command.requestedQuantity() == null || command.quantityUnit() == null
-					|| command.requestedQuantity().toBigDecimal().signum() <= 0) {
+			if (fuelTypeCode == null || quantity == null || unit == null || quantity.toBigDecimal().signum() <= 0) {
 				throw new DomainValidationException("FUEL_REQUEST_INVALID",
 						"Fuel services require a fuel type, positive quantity, and unit.");
 			}
-		} else if (command.fuelTypeCode() != null) {
+		} else if (fuelTypeCode != null) {
 			throw new DomainValidationException("FUEL_REQUEST_INVALID", "Only fuel services may specify a fuel type.");
 		}
 	}
