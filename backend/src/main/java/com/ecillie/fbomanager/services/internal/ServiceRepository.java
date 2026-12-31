@@ -1,5 +1,6 @@
 package com.ecillie.fbomanager.services.internal;
 
+import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceType;
@@ -23,5 +24,5 @@ public interface ServiceRepository {
 
 	boolean hasRecordedFuel(long serviceRequestId);
 
-	RepositoryPage<ServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page);
+	RepositoryPage<QueuedServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page);
 }

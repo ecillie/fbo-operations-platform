@@ -1,6 +1,7 @@
 package com.ecillie.fbomanager.services;
 
 import com.ecillie.fbomanager.persistence.IdempotentResult;
+import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.shared.ActorContext;
@@ -37,6 +38,6 @@ public interface ServiceRequestService {
 
 	ServiceRequest request(long serviceRequestId, ActorContext actor);
 
-	RepositoryPage<ServiceRequest> requests(ServiceRequestFilter filter, RepositoryPageRequest page,
+	RepositoryPage<QueuedServiceRequest> requests(ServiceRequestFilter filter, RepositoryPageRequest page,
 			ActorContext actor);
 }

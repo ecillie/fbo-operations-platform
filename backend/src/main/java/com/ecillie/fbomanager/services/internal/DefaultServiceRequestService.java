@@ -7,6 +7,7 @@ import com.ecillie.fbomanager.audit.RefusalAuditedAs;
 import com.ecillie.fbomanager.persistence.DomainFailures;
 import com.ecillie.fbomanager.persistence.IdempotentCommandExecutor;
 import com.ecillie.fbomanager.persistence.IdempotentResult;
+import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
@@ -195,7 +196,7 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 
 	@Override
 	@Transactional(readOnly = true)
-	public RepositoryPage<ServiceRequest> requests(ServiceRequestFilter filter, RepositoryPageRequest page,
+	public RepositoryPage<QueuedServiceRequest> requests(ServiceRequestFilter filter, RepositoryPageRequest page,
 			ActorContext actor) {
 		actor.require(Capability.SERVICES_READ);
 		return this.repository.findRequests(filter, page);

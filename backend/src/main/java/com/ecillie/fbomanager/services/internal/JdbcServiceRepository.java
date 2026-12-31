@@ -2,6 +2,7 @@ package com.ecillie.fbomanager.services.internal;
 
 import com.ecillie.fbomanager.persistence.JdbcRows;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
@@ -10,6 +11,7 @@ import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -29,9 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcServiceRepository implements ServiceRepository {
 
 	private static final String REQUEST_COLUMNS = "service_request_id, aircraft_visit_id, service_type_code, fuel_type_code, status, requested_quantity, quantity_unit, notes, completed_at, created_at, updated_at";
-	private static final Map<String, String> SORTS = Map.of("serviceRequestId", "service_request_id", "aircraftVisitId",
-			"aircraft_visit_id", "status", "status", "serviceTypeCode", "service_type_code", "createdAt", "created_at",
-			"completedAt", "completed_at");
+	private static final Map<String, String> SORTS = Map.of("serviceRequestId", "sr.service_request_id",
+			"aircraftVisitId", "sr.aircraft_visit_id", "status", "sr.status", "serviceTypeCode", "sr.service_type_code",
+			"createdAt", "sr.created_at", "completedAt", "sr.completed_at");
 	private final JdbcClient jdbc;
 	private final PersistenceExceptionMapper failures;
 
@@ -119,31 +121,39 @@ public class JdbcServiceRepository implements ServiceRepository {
 	}
 
 	@Override
-	public RepositoryPage<ServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page) {
+	public RepositoryPage<QueuedServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page) {
 		String order = SORTS.get(page.requireAllowedSort(SORTS.keySet()));
 		Map<String, Object> params = new LinkedHashMap<>();
 		List<String> predicates = new ArrayList<>();
 		if (filter.aircraftVisitId() != null) {
-			predicates.add("aircraft_visit_id = :visit");
+			predicates.add("sr.aircraft_visit_id = :visit");
 			params.put("visit", filter.aircraftVisitId());
 		}
 		if (!filter.statuses().isEmpty()) {
-			predicates.add("status::text IN (:statuses)");
+			predicates.add("sr.status::text IN (:statuses)");
 			params.put("statuses", filter.statuses().stream().map(Enum::name).toList());
 		}
 		if (filter.serviceTypeCode() != null) {
-			predicates.add("service_type_code = :type");
+			predicates.add("sr.service_type_code = :type");
 			params.put("type", filter.serviceTypeCode());
 		}
 		String where = predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates);
-		long total = this.jdbc.sql("SELECT count(*) FROM service_requests" + where).params(params).query(Long.class)
+		long total = this.jdbc.sql("SELECT count(*) FROM service_requests sr" + where).params(params).query(Long.class)
 				.single();
 		params.put("limit", page.limit());
 		params.put("offset", page.offset());
-		String sql = "SELECT " + REQUEST_COLUMNS + " FROM service_requests" + where + " ORDER BY " + order + " "
-				+ page.direction() + ", service_request_id ASC LIMIT :limit OFFSET :offset";
-		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(JdbcServiceRepository::request).list(),
+		String sql = "SELECT sr." + REQUEST_COLUMNS.replace(", ", ", sr.")
+				+ ", v.tail_number, v.status AS visit_status, v.parking_spot_code"
+				+ " FROM service_requests sr JOIN aircraft_visits v ON v.visit_id = sr.aircraft_visit_id" + where
+				+ " ORDER BY " + order + " " + page.direction()
+				+ ", sr.service_request_id ASC LIMIT :limit OFFSET :offset";
+		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(JdbcServiceRepository::queued).list(),
 				page.offset(), page.limit(), total);
+	}
+
+	private static QueuedServiceRequest queued(ResultSet row, int index) throws SQLException {
+		return new QueuedServiceRequest(request(row, index), row.getString("tail_number"),
+				VisitStatus.valueOf(row.getString("visit_status")), row.getString("parking_spot_code"));
 	}
 
 	private static ServiceRequest request(ResultSet row, int ignored) throws SQLException {

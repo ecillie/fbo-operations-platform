@@ -3,6 +3,7 @@ package com.ecillie.fbomanager.services;
 import com.ecillie.fbomanager.shared.AuditMetadata;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.NaturalKey;
+import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import java.time.Instant;
 import java.util.List;
 
@@ -35,6 +36,14 @@ public final class ServiceModels {
 				throw new IllegalArgumentException("status must not be null");
 			}
 		}
+	}
+
+	/**
+	 * A request as the service queue lists it, with its visit's aircraft, status
+	 * and parking spot.
+	 */
+	public record QueuedServiceRequest(ServiceRequest request, String tailNumber, VisitStatus visitStatus,
+			String parkingSpotCode) {
 	}
 
 	public record ServiceRequestFilter(Long aircraftVisitId, List<ServiceRequestStatus> statuses,

@@ -279,7 +279,9 @@ class PostgreSqlDataAccessIntegrationTests {
 		assertThat(this.serviceRepository.findRequests(
 				new ServiceModels.ServiceRequestFilter(visit.visitId(),
 						List.of(ServiceModels.ServiceRequestStatus.REQUESTED), "test_fuel"),
-				new RepositoryPageRequest(0, 10, "serviceRequestId", Direction.ASC)).items()).containsExactly(request);
+				new RepositoryPageRequest(0, 10, "serviceRequestId", Direction.ASC)).items())
+				.containsExactly(new ServiceModels.QueuedServiceRequest(request, aircraft.tailNumber(), visit.status(),
+						spot.spotCode()));
 
 		this.fleetRepository
 				.saveType(new FleetModels.ServiceVehicleType("test_fuel_truck", "Test Fuel Truck", true, null));
