@@ -11,8 +11,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
-import java.time.Duration;
-import java.time.Instant;
+import com.ecillie.fbomanager.shared.LockWaits;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -227,7 +226,7 @@ class IdentityServiceIntegrationTests {
 					}));
 			await(resolved);
 			Future<?> disable = executor.submit(() -> this.identities.disable(linkId, "x", writer()));
-			awaitBlockedSession(disable);
+			LockWaits.awaitBlocked(this.jdbc, disable);
 			commit.countDown();
 			signIn.get(10, TimeUnit.SECONDS);
 			disable.get(10, TimeUnit.SECONDS);
@@ -237,17 +236,6 @@ class IdentityServiceIntegrationTests {
 		}
 
 		assertThat(liveSessions()).isZero();
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitBlockedSession(Future<?> blocked) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(blocked.isDone()).as("disable finished without waiting").isFalse();
-			assertThat(Instant.now()).as("disable never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
-		}
 	}
 
 	private static void await(CountDownLatch latch) {

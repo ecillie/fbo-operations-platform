@@ -8,6 +8,7 @@ import com.ecillie.fbomanager.identity.internal.SessionService.ActiveSession;
 import com.ecillie.fbomanager.identity.internal.SessionService.CreatedSession;
 import com.ecillie.fbomanager.shared.AuthenticationProperties;
 import com.ecillie.fbomanager.shared.DomainValidationException;
+import com.ecillie.fbomanager.shared.LockWaits;
 import com.ecillie.fbomanager.workforce.WorkforceResourceAccess;
 import java.time.Clock;
 import java.time.Duration;
@@ -386,23 +387,12 @@ class SessionServiceIntegrationTests {
 			}));
 			await(done);
 			Future<T> waiter = executor.submit(second::get);
-			awaitLockWait(waiter);
+			LockWaits.awaitBlocked(this.jdbc, waiter);
 			commit.countDown();
 			return List.of(holder.get(10, TimeUnit.SECONDS), waiter.get(10, TimeUnit.SECONDS));
 		} finally {
 			commit.countDown();
 			executor.shutdownNow();
-		}
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitLockWait(Future<?> blocked) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(blocked.isDone()).as("the second call finished without waiting").isFalse();
-			assertThat(Instant.now()).as("the second call never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
 		}
 	}
 

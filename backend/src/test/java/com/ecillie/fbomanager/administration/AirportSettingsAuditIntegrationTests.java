@@ -9,8 +9,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
-import java.time.Duration;
-import java.time.Instant;
+import com.ecillie.fbomanager.shared.LockWaits;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -221,24 +220,13 @@ class AirportSettingsAuditIntegrationTests {
 			await(firstSaved);
 			Future<?> second = executor.submit(() -> this.administration.saveAirportSettings(
 					settings("Second Field", "SYN", "America/New_York"), "second", writer("second-" + this.subject)));
-			awaitBlockedSession(second);
+			LockWaits.awaitBlocked(this.jdbc, second);
 			commitFirst.countDown();
 			first.get(10, TimeUnit.SECONDS);
 			second.get(10, TimeUnit.SECONDS);
 		} finally {
 			commitFirst.countDown();
 			executor.shutdownNow();
-		}
-	}
-
-	// PostgreSQL offers no callback for a lock wait, so ask until it reports one.
-	private void awaitBlockedSession(Future<?> save) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'").query(Long.class)
-				.single() == 0) {
-			assertThat(save.isDone()).as("second save finished without waiting").isFalse();
-			assertThat(Instant.now()).as("second save never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
 		}
 	}
 

@@ -9,17 +9,20 @@ import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainAuthorizationException;
 import com.ecillie.fbomanager.shared.DomainConflictException;
+import com.ecillie.fbomanager.shared.DomainValidationException;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.tasks.TaskModels.TaskStatus;
 import com.ecillie.fbomanager.tasks.TaskService.CompleteTask;
 import com.ecillie.fbomanager.tasks.TaskService.CreateTask;
 import com.ecillie.fbomanager.tasks.TaskService.DispatchTask;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -69,18 +72,17 @@ class TaskExecutionIntegrationTests {
 		registry.add("spring.flyway.placeholders.applicationRole", POSTGRES::getUsername);
 	}
 
+	// An aircraft can have only one active visit.
+	@BeforeEach
+	void removeAircraft() {
+		this.jdbc.sql("TRUNCATE aircraft CASCADE").update();
+	}
+
 	@Test
 	void theAssigneeCompletesTheirTaskAndItsServiceRequestWithoutSharingTheStoredResult() {
 		long assignee = worker();
-		long serviceRequestId = this.serviceRequests
-				.create(new CreateServiceRequest(visit(), "GPU", null, null, null, null, null),
-						actor(null, Capability.SERVICES_WRITE), key())
-				.value().serviceRequestId();
-		long taskId = this.jdbc.sql("SELECT task_id FROM tasks WHERE service_request_id = :id")
-				.param("id", serviceRequestId).query(Long.class).single();
-		start(taskId, assignee);
-		this.jdbc.sql("UPDATE service_requests SET status = 'IN_PROGRESS' WHERE service_request_id = :id")
-				.param("id", serviceRequestId).update();
+		long serviceRequestId = startedServiceRequest(assignee);
+		long taskId = taskOf(serviceRequestId);
 		ActorContext actor = actor(assignee, Capability.TASKS_EXECUTE);
 		CompleteTask command = new CompleteTask(taskId, COMPLETED);
 		IdempotencyKey key = key();
@@ -95,6 +97,30 @@ class TaskExecutionIntegrationTests {
 				DomainConflictException.class,
 				failure -> assertThat(failure.code()).isEqualTo("IDEMPOTENCY_KEY_REUSED"));
 		assertRefused(() -> this.tasks.complete(command, other, key()));
+	}
+
+	@Test
+	void aCompletionMoreThanFiveMinutesAheadChangesNeitherTheTaskNorItsServiceRequest() {
+		long assignee = worker();
+		long serviceRequestId = startedServiceRequest(assignee);
+		long taskId = taskOf(serviceRequestId);
+		ActorContext actor = actor(assignee, Capability.TASKS_EXECUTE);
+		Map<String, Object> task = row(taskId);
+		Map<String, Object> serviceRequest = serviceRequestRow(serviceRequestId);
+		CompleteTask tooLate = new CompleteTask(taskId, Instant.now().plus(Duration.ofMinutes(6)));
+		IdempotencyKey key = key();
+
+		assertThatThrownBy(() -> this.tasks.complete(tooLate, actor, key)).isInstanceOfSatisfying(
+				DomainValidationException.class,
+				failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
+
+		assertThat(row(taskId)).isEqualTo(task);
+		assertThat(serviceRequestRow(serviceRequestId)).isEqualTo(serviceRequest);
+		assertThat(idempotencyRecords(key)).isZero();
+
+		this.tasks.complete(new CompleteTask(taskId, Instant.now().plus(Duration.ofMinutes(4))), actor, key());
+
+		assertThat(serviceStatus(serviceRequestId)).isEqualTo("COMPLETED");
 	}
 
 	@Test
@@ -114,8 +140,7 @@ class TaskExecutionIntegrationTests {
 				assertRefused(() -> this.tasks.complete(new CompleteTask(taskId, COMPLETED), actor, key));
 
 				assertThat(row(taskId)).isEqualTo(before);
-				assertThat(this.jdbc.sql("SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key")
-						.param("key", key.value()).query(Long.class).single()).isZero();
+				assertThat(idempotencyRecords(key)).isZero();
 			}
 		}
 	}
@@ -142,14 +167,33 @@ class TaskExecutionIntegrationTests {
 				() -> this.tasks.dispatchAndStart(new DispatchTask(taskId, assignee, null, STARTED), actor, key()));
 		assertRefused(() -> this.tasks.cancel(taskId, actor, key()));
 		assertRefused(() -> this.serviceRequests.start(1L, actor, key()));
-		assertRefused(() -> this.serviceRequests.complete(1L, actor, key()));
+		assertRefused(() -> this.serviceRequests.complete(1L, null, actor, key()));
+	}
+
+	// A request in progress whose one task the worker has started.
+	private long startedServiceRequest(long workerId) {
+		long serviceRequestId = this.serviceRequests
+				.create(new CreateServiceRequest(visit(), "GPU", null, null, null, null, null),
+						actor(null, Capability.SERVICES_WRITE), key())
+				.value().serviceRequestId();
+		start(taskOf(serviceRequestId), workerId);
+		this.jdbc.sql("UPDATE service_requests SET status = 'IN_PROGRESS' WHERE service_request_id = :id")
+				.param("id", serviceRequestId).update();
+		return serviceRequestId;
+	}
+
+	private long taskOf(long serviceRequestId) {
+		return this.jdbc.sql("SELECT task_id FROM tasks WHERE service_request_id = :id").param("id", serviceRequestId)
+				.query(Long.class).single();
 	}
 
 	private long visit() {
-		this.jdbc.sql("INSERT INTO aircraft_manufacturers (name) VALUES ('Task Manufacturer')").update();
+		this.jdbc.sql("""
+				INSERT INTO aircraft_manufacturers (name) VALUES ('Task Manufacturer') ON CONFLICT DO NOTHING
+				""").update();
 		this.jdbc.sql("""
 				INSERT INTO aircraft_models (manufacturer_name, model_name, aircraft_category_code)
-				VALUES ('Task Manufacturer', 'Task Model', 'JET')
+				VALUES ('Task Manufacturer', 'Task Model', 'JET') ON CONFLICT DO NOTHING
 				""").update();
 		this.jdbc.sql("""
 				INSERT INTO aircraft (tail_number, manufacturer_name, model_name, aircraft_operation_type_code,
@@ -185,9 +229,19 @@ class TaskExecutionIntegrationTests {
 		return this.jdbc.sql("SELECT * FROM tasks WHERE task_id = :id").param("id", taskId).query().singleRow();
 	}
 
+	private Map<String, Object> serviceRequestRow(long serviceRequestId) {
+		return this.jdbc.sql("SELECT * FROM service_requests WHERE service_request_id = :id")
+				.param("id", serviceRequestId).query().singleRow();
+	}
+
 	private String serviceStatus(long serviceRequestId) {
 		return this.jdbc.sql("SELECT status::text FROM service_requests WHERE service_request_id = :id")
 				.param("id", serviceRequestId).query(String.class).single();
+	}
+
+	private long idempotencyRecords(IdempotencyKey key) {
+		return this.jdbc.sql("SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key")
+				.param("key", key.value()).query(Long.class).single();
 	}
 
 	private static void assertRefused(ThrowingCallable call) {

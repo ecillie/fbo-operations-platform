@@ -11,7 +11,7 @@ SET name = EXCLUDED.name,
 WHERE (fuel_types.name, fuel_types.default_unit, fuel_types.is_active)
     IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.default_unit, EXCLUDED.is_active);
 
--- Operators edit and deactivate these two catalogs, so a rerun only adds missing rows.
+-- Operators edit and deactivate the next three catalogs, so a rerun only adds missing rows.
 INSERT INTO aircraft_categories (code, name, description)
 VALUES
     ('JET', 'Jet', 'Fixed-wing aircraft powered by one or more jet engines.'),
@@ -38,13 +38,7 @@ VALUES
     ('CATERING_PICKUP', 'Catering Pickup', FALSE, NULL, TRUE),
     ('CATERING_DROPOFF', 'Catering Drop-off', FALSE, NULL, TRUE),
     ('MISCELLANEOUS', 'Miscellaneous', FALSE, NULL, TRUE)
-ON CONFLICT (code) DO UPDATE
-SET name = EXCLUDED.name,
-    is_fuel_service = EXCLUDED.is_fuel_service,
-    default_unit = EXCLUDED.default_unit,
-    is_active = EXCLUDED.is_active
-WHERE (service_types.name, service_types.is_fuel_service, service_types.default_unit, service_types.is_active)
-    IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.is_fuel_service, EXCLUDED.default_unit, EXCLUDED.is_active);
+ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO service_vehicle_types (code, name, is_fuel_truck)
 VALUES

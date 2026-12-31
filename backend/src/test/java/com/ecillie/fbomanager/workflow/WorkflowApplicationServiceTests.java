@@ -29,6 +29,7 @@ import com.ecillie.fbomanager.services.ServiceTaskRequested;
 import com.ecillie.fbomanager.services.ServiceWorkflow;
 import com.ecillie.fbomanager.services.internal.DefaultServiceRequestService;
 import com.ecillie.fbomanager.services.internal.ServiceRepository;
+import com.ecillie.fbomanager.services.internal.ServiceTypeRepository;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.AirportTime;
 import com.ecillie.fbomanager.shared.Capability;
@@ -141,12 +142,13 @@ class WorkflowApplicationServiceTests {
 	@Test
 	void serviceCreationValidatesTheVisitAndPublishesLinkedTaskInsideTheCommand() {
 		ServiceRepository repository = mock(ServiceRepository.class);
+		ServiceTypeRepository types = mock(ServiceTypeRepository.class);
 		VisitResourceAccess visits = mock(VisitResourceAccess.class);
 		ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 		AirportTime time = mock(AirportTime.class);
-		var service = new DefaultServiceRequestService(repository, visits, this.idempotency, events, time);
-		when(repository.findType("GPU"))
-				.thenReturn(Optional.of(new ServiceType("GPU", "GPU", false, null, true, null)));
+		var service = new DefaultServiceRequestService(repository, types, visits, this.idempotency, events, time,
+				mock(com.ecillie.fbomanager.audit.AuditLog.class), Clock.fixed(NOW, ZoneOffset.UTC));
+		when(types.findType("GPU")).thenReturn(Optional.of(new ServiceType("GPU", "GPU", false, null, true, null)));
 		when(repository.saveRequest(any())).thenAnswer(invocation -> {
 			ServiceRequest value = invocation.getArgument(0);
 			return new ServiceRequest(20L, value.aircraftVisitId(), value.serviceTypeCode(), value.fuelTypeCode(),
@@ -168,10 +170,13 @@ class WorkflowApplicationServiceTests {
 	@Test
 	void serviceTransitionsRejectAnInvalidSourceState() {
 		ServiceRepository repository = mock(ServiceRepository.class);
-		var service = new DefaultServiceRequestService(repository, mock(VisitResourceAccess.class), this.idempotency,
-				mock(ApplicationEventPublisher.class), mock(AirportTime.class));
+		var service = new DefaultServiceRequestService(repository, mock(ServiceTypeRepository.class),
+				mock(VisitResourceAccess.class), this.idempotency, mock(ApplicationEventPublisher.class),
+				mock(AirportTime.class), mock(com.ecillie.fbomanager.audit.AuditLog.class),
+				Clock.fixed(NOW, ZoneOffset.UTC));
 		ServiceRequest completed = new ServiceRequest(20L, 10L, "GPU", null, ServiceRequestStatus.COMPLETED, null, null,
 				null, NOW, null);
+		when(repository.findRequest(20L)).thenReturn(Optional.of(completed));
 		when(repository.lockRequest(20L)).thenReturn(Optional.of(completed));
 
 		assertThatThrownBy(() -> service.start(20L, actor(Capability.SERVICES_WRITE), KEY))
@@ -180,27 +185,32 @@ class WorkflowApplicationServiceTests {
 	}
 
 	@Test
-	void taskDispatchClaimsWorkerThenVehicleThenTaskAndStartsLinkedService() {
+	void taskDispatchClaimsWorkerThenVehicleThenRequestThenTaskAndStartsLinkedService() {
 		TaskRepository repository = mock(TaskRepository.class);
 		WorkforceResourceAccess workforce = mock(WorkforceResourceAccess.class);
 		FleetResourceAccess fleet = mock(FleetResourceAccess.class);
 		ServiceWorkflow services = mock(ServiceWorkflow.class);
-		var service = new DefaultTaskService(repository, workforce, fleet, services, this.idempotency);
+		var service = new DefaultTaskService(repository, workforce, fleet, services, this.idempotency,
+				Clock.fixed(NOW, ZoneOffset.UTC));
 		AirportTask pending = new AirportTask(30L, 10L, 20L, null, null, "GPU", null, TaskStatus.PENDING, null, null,
 				null, null);
+		when(repository.find(30L)).thenReturn(Optional.of(pending));
 		when(repository.lockForAssignment(30L)).thenReturn(Optional.of(pending));
 		when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-		AirportTask started = service
-				.dispatchAndStart(new DispatchTask(30L, 40L, "GPU_1", NOW), actor(Capability.TASKS_WRITE), KEY).value();
+		ActorContext dispatcher = actor(Capability.TASKS_WRITE);
+
+		AirportTask started = service.dispatchAndStart(new DispatchTask(30L, 40L, "GPU_1", NOW), dispatcher, KEY)
+				.value();
 
 		assertThat(started.status()).isEqualTo(TaskStatus.IN_PROGRESS);
 		assertThat(started.assignedWorkerId()).isEqualTo(40L);
 		InOrder order = inOrder(workforce, fleet, repository, services);
 		order.verify(workforce).lockAssignableWorker(40L);
 		order.verify(fleet).lockAssignableVehicle("GPU_1");
+		order.verify(services).lockForDispatch(20L);
 		order.verify(repository).lockForAssignment(30L);
-		order.verify(services).startForTask(20L);
+		order.verify(services).startForTask(20L, dispatcher);
 		order.verify(repository).save(any());
 	}
 

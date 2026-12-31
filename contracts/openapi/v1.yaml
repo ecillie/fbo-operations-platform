@@ -39,6 +39,8 @@ tags:
     description: Parking areas and spots.
   - name: Visits
     description: Aircraft visits.
+  - name: Services
+    description: Service types and service requests.
   - name: Contract
     description: This document, as served by the backend.
 
@@ -6432,6 +6434,1598 @@ paths:
                 set, and __Host-fbo_sign_in is cleared if the callback matched its pending sign-in.
               schema:
                 type: string
+  /api/v1/service-types:
+    get:
+      operationId: listServiceTypes
+      tags: [Services]
+      summary: List the service types
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed. Active and inactive types are listed unless
+        active is sent. The default order is code,asc, which also breaks ties.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by code,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - code,asc
+                - code,desc
+                - name,asc
+                - name,desc
+          style: form
+          explode: true
+        - name: active
+          in: query
+          description: Lists only active, or only inactive, types.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: One page of service types.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTypeCollectionResponse'
+              example:
+                data:
+                  - code: POTABLE_WATER
+                    name: Potable water
+                    fuelService: false
+                    defaultUnit: GALLON
+                    active: true
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['code,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    post:
+      operationId: createServiceType
+      tags: [Services]
+      summary: Create a service type
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        The type is created active. The code is stored in uppercase and never changes.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceTypeCreateRequest'
+            example:
+              code: POTABLE_WATER
+              name: Potable water
+              fuelService: false
+              defaultUnit: GALLON
+      responses:
+        '201':
+          description: The created service type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Location:
+              description: The path of the created record.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTypeResponse'
+              example:
+                data:
+                  code: POTABLE_WATER
+                  name: Potable water
+                  fuelService: false
+                  defaultUnit: GALLON
+                  active: true
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_TYPE_CONFLICT when the code already exists; nothing is saved.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-types/{code}:
+    get:
+      operationId: getServiceType
+      tags: [Services]
+      summary: Read one service type
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: code
+          in: path
+          required: true
+          description: >-
+            The service type code, in any letter case. A value that is not a letter followed by up to 31
+            letters, digits or underscores names no type.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The service type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTypeResponse'
+              example:
+                data:
+                  code: POTABLE_WATER
+                  name: Potable water
+                  fuelService: false
+                  defaultUnit: GALLON
+                  active: true
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '404':
+          description: >-
+            SERVICE_TYPE_NOT_FOUND. No service type has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    put:
+      operationId: updateServiceType
+      tags: [Services]
+      summary: Replace a service type
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Replaces everything but the code and the active state, so a body holding either is refused. Saves are
+        not versioned, so the last write wins. A body that changes nothing answers the type as it is, and is
+        neither saved nor audited.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: code
+          in: path
+          required: true
+          description: >-
+            The service type code, in any letter case. A value that is not a letter followed by up to 31
+            letters, digits or underscores names no type.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceTypeUpdateRequest'
+            example:
+              name: Drinking water
+              fuelService: false
+              defaultUnit: GALLON
+      responses:
+        '200':
+          description: The saved service type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTypeResponse'
+              example:
+                data:
+                  code: POTABLE_WATER
+                  name: Drinking water
+                  fuelService: false
+                  defaultUnit: GALLON
+                  active: true
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_TYPE_NOT_FOUND. No service type has this code. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_TYPE_IN_USE when fuelService changes and service requests use the type; nothing is saved.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-types/{code}/deactivate:
+    post:
+      operationId: deactivateServiceType
+      tags: [Services]
+      summary: Deactivate a service type
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        The body is optional, as is its reason, which is kept in the audit record when the type was active.
+        Deactivating a type that is already inactive answers the type as it is, and is neither saved nor audited,
+        so a reason sent with it is not kept.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: code
+          in: path
+          required: true
+          description: >-
+            The service type code, in any letter case. A value that is not a letter followed by up to 31
+            letters, digits or underscores names no type.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceTypeDeactivateRequest'
+            example:
+              reason: No longer offered
+      responses:
+        '200':
+          description: The service type, now inactive.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTypeResponse'
+              example:
+                data:
+                  code: POTABLE_WATER
+                  name: Potable water
+                  fuelService: false
+                  defaultUnit: GALLON
+                  active: false
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank or longer than 500 characters.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_TYPE_NOT_FOUND. No service type has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-types/{code}/activate:
+    post:
+      operationId: activateServiceType
+      tags: [Services]
+      summary: Activate a service type
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        There is no request body. Activating a type that is already active answers the type as it is, and is
+        neither saved nor audited.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: code
+          in: path
+          required: true
+          description: >-
+            The service type code, in any letter case. A value that is not a letter followed by up to 31
+            letters, digits or underscores names no type.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The service type, now active.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTypeResponse'
+              example:
+                data:
+                  code: POTABLE_WATER
+                  name: Potable water
+                  fuelService: false
+                  defaultUnit: GALLON
+                  active: true
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_TYPE_NOT_FOUND. No service type has this code.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/aircraft-visits/{visitId}/service-requests:
+    get:
+      operationId: listVisitServiceRequests
+      tags: [Services]
+      summary: List the service requests of one aircraft visit
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed. A visit in any status is answered, a
+        cancelled one too. The filters combine. The default order is createdAt,asc; requests that compare equal
+        are listed by ascending serviceRequestId. status orders by the lifecycle: REQUESTED, IN_PROGRESS,
+        COMPLETED, CANCELLED.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by serviceRequestId,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - createdAt,asc
+                - createdAt,desc
+                - completedAt,asc
+                - completedAt,desc
+                - status,asc
+                - status,desc
+                - serviceTypeCode,asc
+                - serviceTypeCode,desc
+                - aircraftVisitId,asc
+                - aircraftVisitId,desc
+                - serviceRequestId,asc
+                - serviceRequestId,desc
+          style: form
+          explode: true
+        - name: status
+          in: query
+          description: Lists only requests in one of these statuses. Repeat the parameter for more than one.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+          style: form
+          explode: true
+        - name: serviceTypeCode
+          in: query
+          description: >-
+            Lists only requests of this service type. The letter case is ignored. A code no service type has gives
+            an empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+      responses:
+        '200':
+          description: One page of the visit's service requests.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestCollectionResponse'
+              example:
+                data:
+                  - serviceRequestId: '311'
+                    aircraftVisitId: '1842'
+                    serviceTypeCode: FUEL
+                    fuelTypeCode: AVGAS_100LL
+                    status: REQUESTED
+                    requestedQuantity: '40.000'
+                    quantityUnit: US_GALLON
+                    notes: null
+                    completedAt: null
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                    tailNumber: N172SP
+                    visitStatus: ON_RAMP
+                    parkingSpotCode: A1
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['createdAt,asc', 'serviceRequestId,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND. No visit has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    post:
+      operationId: createServiceRequest
+      tags: [Services]
+      summary: Request a service for an aircraft visit
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Creates the request as REQUESTED together with a PENDING task for it, which holds the dueAt. The visit
+        may be in any status but CANCELLED, so a service can be entered after the aircraft has left. A fuel
+        service needs the fuel type the aircraft takes, a quantity greater than zero and a unit. Another service
+        takes no fuel type; its quantity is optional, and a quantity without a unit takes the default unit of the
+        service type.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: visitId
+          in: path
+          required: true
+          description: >-
+            The visit ID. A value that is not a positive base-10 64-bit integer without leading zeros names no visit.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestCreateRequest'
+            example:
+              serviceTypeCode: FUEL
+              fuelTypeCode: AVGAS_100LL
+              requestedQuantity: '40.000'
+              quantityUnit: US_GALLON
+              notes: Top off both tanks
+              dueAt: '2026-08-09T15:00:00Z'
+      responses:
+        '201':
+          description: The created service request.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Location:
+              description: The path of the created record.
+              schema:
+                type: string
+                format: uri-reference
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: REQUESTED
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: Top off both tanks
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:03:27.125Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:03:27.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            VISIT_NOT_FOUND, SERVICE_TYPE_NOT_FOUND or FUEL_TYPE_NOT_FOUND when the named record does not
+            exist. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_CONFLICT on a conflict with what is stored; nothing is saved.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            VISIT_CANCELLED when the visit is cancelled. SERVICE_TYPE_INACTIVE or FUEL_TYPE_INACTIVE when the
+            type is not active. FUEL_TYPE_MISMATCH, with details.aircraftFuelTypeCode, when the aircraft takes
+            another fuel. FUEL_REQUEST_INVALID when a fuel service lacks a fuel type, a unit or a quantity greater
+            than zero, or another service names a fuel type. SERVICE_QUANTITY_INVALID, for another service, when
+            the quantity is zero, a unit comes without a quantity, or no unit is sent and the type has no default.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests:
+    get:
+      operationId: listServiceRequests
+      tags: [Services]
+      summary: List the service requests of all visits
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed. The filters combine. The default order is
+        createdAt,asc; requests that compare equal are listed by ascending serviceRequestId. status orders by the
+        lifecycle: REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: page
+          in: query
+          description: Zero-based. page times size may not exceed 2147483647.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: At most 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sort
+          in: query
+          description: One field, optionally followed by serviceRequestId,asc.
+          schema:
+            type: array
+            maxItems: 2
+            items:
+              type: string
+              enum:
+                - createdAt,asc
+                - createdAt,desc
+                - completedAt,asc
+                - completedAt,desc
+                - status,asc
+                - status,desc
+                - serviceTypeCode,asc
+                - serviceTypeCode,desc
+                - aircraftVisitId,asc
+                - aircraftVisitId,desc
+                - serviceRequestId,asc
+                - serviceRequestId,desc
+          style: form
+          explode: true
+        - name: status
+          in: query
+          description: Lists only requests in one of these statuses. Repeat the parameter for more than one.
+          schema:
+            type: array
+            maxItems: 20
+            items:
+              type: string
+              enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+          style: form
+          explode: true
+        - name: serviceTypeCode
+          in: query
+          description: >-
+            Lists only requests of this service type. The letter case is ignored. A code no service type has gives
+            an empty page.
+          schema:
+            type: string
+            pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+        - name: aircraftVisitId
+          in: query
+          description: Lists only the requests of this visit. An ID no visit has gives an empty page.
+          schema:
+            $ref: '#/components/schemas/GeneratedId'
+      responses:
+        '200':
+          description: One page of service requests.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestCollectionResponse'
+              example:
+                data:
+                  - serviceRequestId: '311'
+                    aircraftVisitId: '1842'
+                    serviceTypeCode: FUEL
+                    fuelTypeCode: AVGAS_100LL
+                    status: REQUESTED
+                    requestedQuantity: '40.000'
+                    quantityUnit: US_GALLON
+                    notes: null
+                    completedAt: null
+                    createdAt: '2026-08-09T14:03:27.125Z'
+                    updatedAt: '2026-08-09T14:03:27.125Z'
+                    tailNumber: N172SP
+                    visitStatus: ON_RAMP
+                    parkingSpotCode: A1
+                page:
+                  number: 0
+                  size: 25
+                  totalElements: 1
+                  totalPages: 1
+                  sort: ['createdAt,asc', 'serviceRequestId,asc']
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            INVALID_QUERY. An unknown parameter, an unsupported sort, or a bad page, size or filter value.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+
+  /api/v1/service-requests/{serviceRequestId}:
+    get:
+      operationId: getServiceRequest
+      tags: [Services]
+      summary: Read one service request
+      description: >-
+        Needs the SERVICES_READ capability. No CSRF token is needed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The service request.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: COMPLETED
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: '2026-08-09T14:15:40.500Z'
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:15:40.512Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceReadDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ReadUnavailable'
+    put:
+      operationId: updateServiceRequest
+      tags: [Services]
+      summary: Replace the fuel type, quantity, unit and notes of a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN. It takes no Idempotency-Key.
+        Replaces the fuel type, the requested quantity, its unit and the notes of a request that is not COMPLETED
+        or CANCELLED, and keeps everything else, so a body holding another property is refused. The checks of a
+        new request apply, except that the service type may now be inactive and an unchanged fuel type is
+        accepted as it is. The fuel type of a request IN_PROGRESS cannot change, and neither can the fuel type or
+        unit of a request with fuel recorded against it. Saves are not versioned, so the last write wins. A body
+        that changes nothing answers the request as it is, and is neither saved nor audited.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestUpdateRequest'
+            example:
+              fuelTypeCode: AVGAS_100LL
+              requestedQuantity: '55.000'
+              quantityUnit: US_GALLON
+              notes: null
+      responses:
+        '200':
+          description: The saved service request.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: REQUESTED
+                  requestedQuantity: '55.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:09:12.004Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:09:12.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when a field is missing or unacceptable.
+            INVALID_REQUEST when the body is absent, is not well-formed JSON, has an unknown property or a value
+            of the wrong type.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND or FUEL_TYPE_NOT_FOUND when the named record does not exist. Nothing was
+            saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is COMPLETED or
+            CANCELLED, or is IN_PROGRESS and its fuel type would change. SERVICE_REQUEST_FUEL_RECORDED when fuel
+            is recorded and the fuel type or unit would change. SERVICE_REQUEST_CONFLICT on another conflict with
+            what is stored.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            VISIT_CANCELLED when the visit is cancelled. FUEL_TYPE_INACTIVE when a new fuel type is not active.
+            FUEL_TYPE_MISMATCH, with details.aircraftFuelTypeCode, when the aircraft takes another fuel than the
+            new one. FUEL_REQUEST_INVALID when a fuel service lacks a fuel type, a unit or a quantity greater than
+            zero, or another service names a fuel type. SERVICE_QUANTITY_INVALID, for another service, when the
+            quantity is zero, a unit comes without a quantity, or no unit is sent and the type has no default.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests/{serviceRequestId}/start:
+    post:
+      operationId: startServiceRequest
+      tags: [Services]
+      summary: Start a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a request from REQUESTED to IN_PROGRESS. It takes no body.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The service request, now IN_PROGRESS.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: IN_PROGRESS
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:09:12.004Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:09:12.511Z'
+        '400':
+          description: >-
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is not REQUESTED.
+            SERVICE_REQUEST_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '422':
+          description: >-
+            VISIT_CANCELLED when the visit is cancelled. Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests/{serviceRequestId}/completion:
+    post:
+      operationId: completeServiceRequest
+      tags: [Services]
+      summary: Complete a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a request from IN_PROGRESS to COMPLETED. Its tasks end with it: one in progress is completed at the
+        same time, and one not yet started is cancelled. The body is optional, as is actualCompletionAt, which is
+        the server's time when it is absent.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestCompletionRequest'
+            example:
+              actualCompletionAt: '2026-08-09T14:15:40.500Z'
+      responses:
+        '200':
+          description: The service request, now COMPLETED.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: COMPLETED
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: '2026-08-09T14:15:40.500Z'
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:15:40.512Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:18:02.511Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when actualCompletionAt is not an instant in UTC.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is not IN_PROGRESS.
+            SERVICE_REQUEST_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >-
+            ACTUAL_TIME_IN_FUTURE when the completion is more than five minutes in the future.
+            TASK_TIME_ORDER_INVALID when it precedes the start of a task of the request that is in progress.
+            Nothing was saved.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
+
+  /api/v1/service-requests/{serviceRequestId}/cancellation:
+    post:
+      operationId: cancelServiceRequest
+      tags: [Services]
+      summary: Cancel a service request
+      description: >-
+        Needs the SERVICES_WRITE capability, the session's CSRF token and an Origin equal to the configured
+        FBO_ALLOWED_ORIGIN, and takes an Idempotency-Key.
+        Moves a request from REQUESTED or IN_PROGRESS to CANCELLED and cancels its unfinished tasks. A request
+        with fuel recorded against it cannot be cancelled. The body is optional, as is its reason, which is kept
+        in the audit record.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - name: serviceRequestId
+          in: path
+          required: true
+          description: >-
+            The service request ID. A value that is not a positive base-10 64-bit integer without leading zeros
+            names no service request.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequestCancellationRequest'
+            example:
+              reason: No longer needed
+      responses:
+        '200':
+          description: The service request, now CANCELLED.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestResponse'
+              example:
+                data:
+                  serviceRequestId: '311'
+                  aircraftVisitId: '1842'
+                  serviceTypeCode: FUEL
+                  fuelTypeCode: AVGAS_100LL
+                  status: CANCELLED
+                  requestedQuantity: '40.000'
+                  quantityUnit: US_GALLON
+                  notes: null
+                  completedAt: null
+                  createdAt: '2026-08-09T14:03:27.125Z'
+                  updatedAt: '2026-08-09T14:12:44.301Z'
+                meta:
+                  requestId: 0198a6c1-2f31-7b0e-8a44-0242ac120002
+                  timestamp: '2026-08-09T14:12:44.305Z'
+        '400':
+          description: >-
+            REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is longer than 500 characters or holds
+            NUL or an unpaired surrogate.
+            INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the
+            wrong type.
+            IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has
+            another form.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/ServiceWriteDenied'
+        '404':
+          description: >-
+            SERVICE_REQUEST_NOT_FOUND. No service request has this ID.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >-
+            SERVICE_REQUEST_STATE_CONFLICT, with details.currentStatus, when the request is COMPLETED or
+            CANCELLED. SERVICE_REQUEST_FUEL_RECORDED when fuel is recorded against the request.
+            SERVICE_REQUEST_CONFLICT on another conflict with what is stored.
+            IDEMPOTENCY_KEY_REUSED when the key was used for a different command.
+            IDEMPOTENCY_IN_PROGRESS (retryable, with Retry-After) while the first request with the key is running.
+            CONCURRENT_MODIFICATION (retryable, with Retry-After) when the save collides with another change.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/RotatedSession'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/WriteUnavailable'
 
 components:
   securitySchemes:
@@ -6645,6 +8239,34 @@ components:
       description: >-
         CAPABILITY_REQUIRED, with details.capability, when the worker lacks VISITS_WRITE, or lacks
         DISPATCH_OVERRIDE and the placement passes over a preferred spot.
+        CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
+        not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
+        without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceReadDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks SERVICES_READ.
+        CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or without a session.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/RotatedSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceWriteDenied:
+      description: >-
+        CAPABILITY_REQUIRED, with details.capability, when the worker lacks SERVICES_WRITE.
         CSRF_ORIGIN_DENIED when Origin is missing; CSRF_TOKEN_INVALID when X-CSRF-Token is missing or does
         not belong to the session. CORS_ORIGIN_DENIED when the request carries a foreign Origin, with or
         without a session.
@@ -7974,6 +9596,322 @@ components:
           $ref: '#/components/schemas/AircraftVisitDetail'
         meta:
           $ref: '#/components/schemas/ResponseMeta'
+    ServiceType:
+      type: object
+      additionalProperties: false
+      required: [code, name, fuelService, defaultUnit, active, createdAt, updatedAt]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        fuelService:
+          type: boolean
+        defaultUnit:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        active:
+          type: boolean
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    ServiceTypeResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ServiceType'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ServiceTypeCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ServiceType'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ServiceTypeCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, fuelService, defaultUnit]
+      description: Surrounding whitespace is ignored in every text value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        code:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          description: Stored in uppercase.
+        name:
+          type: string
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,118}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
+          description: 1 to 120 characters.
+        fuelService:
+          type: boolean
+          description: Whether requests of the type are for fuel.
+        defaultUnit:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null when there is none. Stored in uppercase.
+    ServiceTypeUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, fuelService, defaultUnit]
+      description: Surrounding whitespace is ignored in every text value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        name:
+          type: string
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,118}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
+          description: 1 to 120 characters.
+        fuelService:
+          type: boolean
+          description: Whether requests of the type are for fuel.
+        defaultUnit:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null when there is none. Stored in uppercase.
+    ServiceTypeDeactivateRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        reason:
+          type: string
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,498}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
+          nullable: true
+          description: >-
+            Why the type is retired, 1 to 500 characters without surrounding whitespace.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
+    ServiceRequest:
+      type: object
+      additionalProperties: false
+      required: [serviceRequestId, aircraftVisitId, serviceTypeCode, fuelTypeCode, status, requestedQuantity,
+        quantityUnit, notes, completedAt, createdAt, updatedAt]
+      properties:
+        serviceRequestId:
+          $ref: '#/components/schemas/GeneratedId'
+        aircraftVisitId:
+          $ref: '#/components/schemas/GeneratedId'
+        serviceTypeCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        fuelTypeCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        status:
+          type: string
+          enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+        requestedQuantity:
+          type: string
+          pattern: '^[0-9]{1,11}\.[0-9]{3}$'
+          nullable: true
+          description: Always present; null when there is none. A decimal with three fractional digits.
+        quantityUnit:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        completedAt:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+          description: Always present; null unless the request is COMPLETED.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+    QueuedServiceRequest:
+      type: object
+      additionalProperties: false
+      description: A listed service request, with its visit's aircraft, status and parking spot.
+      required: [serviceRequestId, aircraftVisitId, serviceTypeCode, fuelTypeCode, status, requestedQuantity,
+        quantityUnit, notes, completedAt, createdAt, updatedAt, tailNumber, visitStatus, parkingSpotCode]
+      properties:
+        serviceRequestId:
+          $ref: '#/components/schemas/GeneratedId'
+        aircraftVisitId:
+          $ref: '#/components/schemas/GeneratedId'
+        serviceTypeCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+        fuelTypeCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        status:
+          type: string
+          enum: [REQUESTED, IN_PROGRESS, COMPLETED, CANCELLED]
+        requestedQuantity:
+          type: string
+          pattern: '^[0-9]{1,11}\.[0-9]{3}$'
+          nullable: true
+          description: Always present; null when there is none. A decimal with three fractional digits.
+        quantityUnit:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{0,31}$'
+          nullable: true
+          description: Always present; null when there is none.
+        notes:
+          type: string
+          nullable: true
+          description: Always present; null when there are none.
+        completedAt:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+          description: Always present; null unless the request is COMPLETED.
+        createdAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        updatedAt:
+          $ref: '#/components/schemas/UtcTimestamp'
+        tailNumber:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{1,11}$'
+        visitStatus:
+          $ref: '#/components/schemas/VisitStatus'
+        parkingSpotCode:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,31}$'
+          nullable: true
+          description: Always present; null when the visit has no spot.
+    ServiceRequestCollectionResponse:
+      type: object
+      additionalProperties: false
+      required: [data, page, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/QueuedServiceRequest'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ServiceRequestResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/ServiceRequest'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    ServiceRequestCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [serviceTypeCode, fuelTypeCode, requestedQuantity, quantityUnit, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        serviceTypeCode:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          description: The code of an active service type, in any letter case.
+        fuelTypeCode:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null unless the service is a fuel service. In any letter case.
+        requestedQuantity:
+          type: string
+          pattern: '^\s*[0-9]{1,11}\.[0-9]{3}\s*$'
+          nullable: true
+          description: >-
+            Must be sent; null when there is none. A decimal with three fractional digits, greater than zero.
+        quantityUnit:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null when there is none. Stored in uppercase.
+        notes:
+          type: string
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
+        dueAt:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+          description: >-
+            When the task of the request is due, as an instant in UTC with a Z suffix. May be omitted or null.
+    ServiceRequestCompletionRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value.
+      properties:
+        actualCompletionAt:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+          description: >-
+            When the work ended, as an instant in UTC with a Z suffix. May be omitted or null, which means the
+            server's time.
+    ServiceRequestCancellationRequest:
+      type: object
+      additionalProperties: false
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        reason:
+          type: string
+          pattern: '^\s*(([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]){0,498}([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*)?$'
+          nullable: true
+          description: >-
+            Why the request is cancelled, at most 500 characters. A blank one is the same as none.
+            Unicode code points are counted, so an emoji counts as one character, or as more when it combines
+            several.
+    ServiceRequestUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [fuelTypeCode, requestedQuantity, quantityUnit, notes]
+      description: Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate.
+      properties:
+        fuelTypeCode:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null unless the service is a fuel service. In any letter case.
+        requestedQuantity:
+          type: string
+          pattern: '^\s*[0-9]{1,11}\.[0-9]{3}\s*$'
+          nullable: true
+          description: >-
+            Must be sent; null when there is none. A decimal with three fractional digits, greater than zero.
+        quantityUnit:
+          type: string
+          pattern: '^\s*[A-Za-z][A-Za-z0-9_]{0,31}\s*$'
+          nullable: true
+          description: Must be sent; null when there is none. Stored in uppercase.
+        notes:
+          type: string
+          pattern: '^\s*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])(([^\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])*([^\s\x00\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF]))?\s*$'
+          nullable: true
+          description: Must be sent; null when there are none.
     Session:
       type: object
       additionalProperties: false

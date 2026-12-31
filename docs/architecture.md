@@ -66,6 +66,7 @@ Uniqueness, state-machine, and ledger rules are in the [database design](databas
 **Fuel fulfillment.** A fuel service request carries fuel type, positive quantity, and unit, and gets a task for the same visit. An eligible on-shift worker and a compatible available truck are assigned. If the truck needs replenishing, a fueler records a tank-to-truck transfer: a negative tank entry and a positive truck entry with one transfer-group ID. A dispense is a negative truck entry linked to the service request and the acting worker. The request and task then complete with consistent timestamps.
 
 - The service request, the aircraft's requirement, the truck, the tank, and the ledger entries must agree on fuel type and unit. A mismatch rejects the whole operation. There is no automatic unit conversion.
+- The fuel type is compared with the aircraft's when a service is requested, and again when an edit changes it. The unit is compared when fuel is dispensed: the request, the truck, and the entry must name the same one. A unit that differs from the aircraft's fuel is not refused at the request.
 - An estimated balance outside zero to capacity does not reject a valid movement; it stays visible for reconciliation.
 - Corrections are compensating adjustments that record a reason and an actor. Adjustments need a restricted capability.
 

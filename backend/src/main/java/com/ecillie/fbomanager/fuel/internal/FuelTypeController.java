@@ -1,7 +1,7 @@
 package com.ecillie.fbomanager.fuel.internal;
 
+import static com.ecillie.fbomanager.web.ApiQuery.activeFilter;
 import static com.ecillie.fbomanager.web.ApiQuery.firstSortPage;
-import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 
 import com.ecillie.fbomanager.fuel.FuelInventoryService;
 import com.ecillie.fbomanager.fuel.FuelModels.FuelType;
@@ -17,7 +17,6 @@ import com.ecillie.fbomanager.web.ApiSort;
 import com.ecillie.fbomanager.web.BoundedPage;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
-import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,17 +46,6 @@ class FuelTypeController {
 		return new ApiCollectionResponse<>(types.items().stream()
 				.map(type -> new FuelTypeResponse(type.code(), type.name(), type.defaultUnit(), type.active()))
 				.toList(), ApiPageMetadata.of(page, types.total()), ApiMeta.of(this.clock, response));
-	}
-
-	private static Boolean activeFilter(ApiPageRequest page) {
-		List<String> values = page.filters().get("active");
-		if (values == null) {
-			return null;
-		}
-		if (values.size() != 1 || !(values.getFirst().equals("true") || values.getFirst().equals("false"))) {
-			throw invalid("active must be true or false, supplied once.");
-		}
-		return Boolean.valueOf(values.getFirst());
 	}
 
 	record FuelTypeResponse(String code, String name, String defaultUnit, boolean active) {

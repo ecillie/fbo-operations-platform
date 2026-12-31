@@ -5,5 +5,5 @@ import com.ecillie.fbomanager.visits.VisitModels.AircraftVisit;
 /** Transaction-aware visit access used by service workflows. */
 public interface VisitResourceAccess {
 
-	AircraftVisit lockActiveVisit(long visitId);
+	AircraftVisit lockUncancelledVisit(long visitId);
 }

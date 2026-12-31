@@ -22,6 +22,7 @@ import com.ecillie.fbomanager.persistence.PersistenceFailure;
 import com.ecillie.fbomanager.persistence.internal.ExpiredIdempotencyRecordCleanup;
 import com.ecillie.fbomanager.services.ServiceModels;
 import com.ecillie.fbomanager.services.internal.ServiceRepository;
+import com.ecillie.fbomanager.services.internal.ServiceTypeRepository;
 import com.ecillie.fbomanager.shared.ActorContext;
 import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
@@ -140,6 +141,9 @@ class PostgreSqlDataAccessIntegrationTests {
 
 	@Autowired
 	private ServiceRepository serviceRepository;
+
+	@Autowired
+	private ServiceTypeRepository serviceTypeRepository;
 
 	@Autowired
 	private FleetRepository fleetRepository;
@@ -267,15 +271,17 @@ class PostgreSqlDataAccessIntegrationTests {
 						.items())
 				.contains(detail);
 
-		this.serviceRepository
-				.saveType(new ServiceModels.ServiceType("test_fuel", "Test Fuel", true, "us_gallon", true, null));
+		this.serviceTypeRepository
+				.insertType(new ServiceModels.ServiceType("test_fuel", "Test Fuel", true, "us_gallon", true, null));
 		ServiceModels.ServiceRequest request = this.serviceRepository.saveRequest(new ServiceModels.ServiceRequest(null,
 				visit.visitId(), "test_fuel", "test_jet_a", ServiceModels.ServiceRequestStatus.REQUESTED,
 				new FixedPrecisionQuantity("125.125"), "us_gallon", null, null, null));
 		assertThat(this.serviceRepository.findRequests(
 				new ServiceModels.ServiceRequestFilter(visit.visitId(),
 						List.of(ServiceModels.ServiceRequestStatus.REQUESTED), "test_fuel"),
-				new RepositoryPageRequest(0, 10, "serviceRequestId", Direction.ASC)).items()).containsExactly(request);
+				new RepositoryPageRequest(0, 10, "serviceRequestId", Direction.ASC)).items())
+				.containsExactly(new ServiceModels.QueuedServiceRequest(request, aircraft.tailNumber(), visit.status(),
+						spot.spotCode()));
 
 		this.fleetRepository
 				.saveType(new FleetModels.ServiceVehicleType("test_fuel_truck", "Test Fuel Truck", true, null));
@@ -605,7 +611,7 @@ class PostgreSqlDataAccessIntegrationTests {
 	}
 
 	@Test
-	void reseedingKeepsOperatorEditsToSeededAircraftCategoriesAndOperationTypes() throws Exception {
+	void reseedingKeepsOperatorEditsToSeededCatalogsAndAddsMissingServiceTypes() throws Exception {
 		TestDatabase database = createDatabase("reseed");
 		flyway(database, false).migrate();
 
@@ -620,11 +626,20 @@ class PostgreSqlDataAccessIntegrationTests {
 			assertThat(statement.executeUpdate("UPDATE aircraft_operation_types "
 					+ "SET name = 'Air Ambulance', description = NULL, is_active = FALSE WHERE code = 'MEDICAL'"))
 					.isOne();
+			assertThat(statement.executeUpdate("UPDATE service_types SET name = 'Toilet Service', "
+					+ "default_unit = 'US_GALLON', is_active = FALSE WHERE code = 'LAVATORY'")).isOne();
 			Map<String, String> edited = referenceDataSnapshot(owner);
 
 			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
 
 			assertThat(referenceDataSnapshot(owner)).isEqualTo(edited);
+
+			assertThat(statement.executeUpdate("DELETE FROM service_types WHERE code = 'GPU'")).isOne();
+
+			ScriptUtils.executeSqlScript(owner, new ClassPathResource("db/migration/R__reference_data.sql"));
+
+			assertThat(string(owner, "SELECT name FROM service_types WHERE code = 'GPU'"))
+					.isEqualTo("Ground Power Unit");
 		}
 	}
 

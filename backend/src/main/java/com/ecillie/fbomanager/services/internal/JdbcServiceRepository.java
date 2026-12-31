@@ -2,14 +2,15 @@ package com.ecillie.fbomanager.services.internal;
 
 import com.ecillie.fbomanager.persistence.JdbcRows;
 import com.ecillie.fbomanager.persistence.PersistenceExceptionMapper;
+import com.ecillie.fbomanager.services.ServiceModels.QueuedServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequest;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestFilter;
 import com.ecillie.fbomanager.services.ServiceModels.ServiceRequestStatus;
-import com.ecillie.fbomanager.services.ServiceModels.ServiceType;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.NaturalKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
+import com.ecillie.fbomanager.visits.VisitModels.VisitStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -29,9 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcServiceRepository implements ServiceRepository {
 
 	private static final String REQUEST_COLUMNS = "service_request_id, aircraft_visit_id, service_type_code, fuel_type_code, status, requested_quantity, quantity_unit, notes, completed_at, created_at, updated_at";
-	private static final Map<String, String> SORTS = Map.of("serviceRequestId", "service_request_id", "aircraftVisitId",
-			"aircraft_visit_id", "status", "status", "serviceTypeCode", "service_type_code", "createdAt", "created_at",
-			"completedAt", "completed_at");
+	private static final Map<String, String> SORTS = Map.of("serviceRequestId", "sr.service_request_id",
+			"aircraftVisitId", "sr.aircraft_visit_id", "status", "sr.status", "serviceTypeCode", "sr.service_type_code",
+			"createdAt", "sr.created_at", "completedAt", "sr.completed_at");
 	private final JdbcClient jdbc;
 	private final PersistenceExceptionMapper failures;
 
@@ -41,31 +42,24 @@ public class JdbcServiceRepository implements ServiceRepository {
 	}
 
 	@Override
-	public ServiceType saveType(ServiceType type) {
-		return this.failures.translate(() -> this.jdbc.sql("""
-				INSERT INTO service_types (code, name, is_fuel_service, default_unit, is_active)
-				VALUES (:code, :name, :fuel, :unit, :active)
-				ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, is_fuel_service = EXCLUDED.is_fuel_service,
-				    default_unit = EXCLUDED.default_unit, is_active = EXCLUDED.is_active
-				RETURNING code, name, is_fuel_service, default_unit, is_active, created_at, updated_at
-				""").param("code", type.code()).param("name", type.name()).param("fuel", type.fuelService())
-				.param("unit", type.defaultUnit()).param("active", type.active())
-				.query((row, ignored) -> new ServiceType(row.getString("code"), row.getString("name"),
-						row.getBoolean("is_fuel_service"), row.getString("default_unit"), row.getBoolean("is_active"),
-						JdbcRows.audit(row)))
-				.single());
+	public Optional<Boolean> findFuelTypeActive(String code) {
+		return this.jdbc.sql("SELECT is_active FROM fuel_types WHERE code = :code").param("code", NaturalKey.code(code))
+				.query(Boolean.class).optional();
 	}
 
 	@Override
-	public Optional<ServiceType> findType(String code) {
+	public Optional<String> findAircraftFuelType(long visitId) {
 		return this.jdbc.sql("""
-				SELECT code, name, is_fuel_service, default_unit, is_active, created_at, updated_at
-				FROM service_types WHERE code = :code
-				""").param("code", NaturalKey.code(code))
-				.query((row, ignored) -> new ServiceType(row.getString("code"), row.getString("name"),
-						row.getBoolean("is_fuel_service"), row.getString("default_unit"), row.getBoolean("is_active"),
-						JdbcRows.audit(row)))
-				.optional();
+				SELECT a.fuel_type_code
+				FROM aircraft_visits v JOIN aircraft a ON a.tail_number = v.tail_number
+				WHERE v.visit_id = :visit
+				""").param("visit", visitId).query(String.class).optional();
+	}
+
+	@Override
+	public boolean visitExists(long visitId) {
+		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM aircraft_visits WHERE visit_id = :visit)")
+				.param("visit", visitId).query(Boolean.class).single();
 	}
 
 	@Override
@@ -107,37 +101,52 @@ public class JdbcServiceRepository implements ServiceRepository {
 		return this.failures.translate(() -> requestQuery(serviceRequestId, true));
 	}
 
+	@Override
+	public boolean hasRecordedFuel(long serviceRequestId) {
+		return this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM fuel_inventory_transactions WHERE service_request_id = :id)
+				""").param("id", serviceRequestId).query(Boolean.class).single();
+	}
+
 	private Optional<ServiceRequest> requestQuery(long id, boolean lock) {
 		return this.jdbc.sql("SELECT " + REQUEST_COLUMNS + " FROM service_requests WHERE service_request_id = :id"
 				+ (lock ? " FOR UPDATE" : "")).param("id", id).query(JdbcServiceRepository::request).optional();
 	}
 
 	@Override
-	public RepositoryPage<ServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page) {
+	public RepositoryPage<QueuedServiceRequest> findRequests(ServiceRequestFilter filter, RepositoryPageRequest page) {
 		String order = SORTS.get(page.requireAllowedSort(SORTS.keySet()));
 		Map<String, Object> params = new LinkedHashMap<>();
 		List<String> predicates = new ArrayList<>();
 		if (filter.aircraftVisitId() != null) {
-			predicates.add("aircraft_visit_id = :visit");
+			predicates.add("sr.aircraft_visit_id = :visit");
 			params.put("visit", filter.aircraftVisitId());
 		}
 		if (!filter.statuses().isEmpty()) {
-			predicates.add("status::text IN (:statuses)");
+			predicates.add("sr.status::text IN (:statuses)");
 			params.put("statuses", filter.statuses().stream().map(Enum::name).toList());
 		}
 		if (filter.serviceTypeCode() != null) {
-			predicates.add("service_type_code = :type");
+			predicates.add("sr.service_type_code = :type");
 			params.put("type", filter.serviceTypeCode());
 		}
 		String where = predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates);
-		long total = this.jdbc.sql("SELECT count(*) FROM service_requests" + where).params(params).query(Long.class)
+		long total = this.jdbc.sql("SELECT count(*) FROM service_requests sr" + where).params(params).query(Long.class)
 				.single();
 		params.put("limit", page.limit());
 		params.put("offset", page.offset());
-		String sql = "SELECT " + REQUEST_COLUMNS + " FROM service_requests" + where + " ORDER BY " + order + " "
-				+ page.direction() + ", service_request_id ASC LIMIT :limit OFFSET :offset";
-		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(JdbcServiceRepository::request).list(),
+		String sql = "SELECT sr." + REQUEST_COLUMNS.replace(", ", ", sr.")
+				+ ", v.tail_number, v.status AS visit_status, v.parking_spot_code"
+				+ " FROM service_requests sr JOIN aircraft_visits v ON v.visit_id = sr.aircraft_visit_id" + where
+				+ " ORDER BY " + order + " " + page.direction()
+				+ ", sr.service_request_id ASC LIMIT :limit OFFSET :offset";
+		return new RepositoryPage<>(this.jdbc.sql(sql).params(params).query(JdbcServiceRepository::queued).list(),
 				page.offset(), page.limit(), total);
+	}
+
+	private static QueuedServiceRequest queued(ResultSet row, int index) throws SQLException {
+		return new QueuedServiceRequest(request(row, index), row.getString("tail_number"),
+				VisitStatus.valueOf(row.getString("visit_status")), row.getString("parking_spot_code"));
 	}
 
 	private static ServiceRequest request(ResultSet row, int ignored) throws SQLException {
