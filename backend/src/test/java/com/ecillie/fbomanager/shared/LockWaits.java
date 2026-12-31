@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public final class LockWaits {
 
 	private static final Duration LIMIT = Duration.ofSeconds(10);
+	private static final Duration PAUSE = Duration.ofMillis(20);
 
 	private LockWaits() {
 	}
@@ -38,7 +39,19 @@ public final class LockWaits {
 				""").query(Long.class).single() < waits) {
 			assertThat(command.isDone()).as("command finished without waiting").isFalse();
 			assertThat(Instant.now()).as("command never waited on a lock").isBefore(deadline);
-			Thread.onSpinWait();
+			pause();
+		}
+	}
+
+	/**
+	 * Pauses between two looks at the locks, and fails the wait if interrupted.
+	 */
+	public static void pause() {
+		try {
+			Thread.sleep(PAUSE);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			throw new AssertionError("interrupted while waiting for a lock", interrupted);
 		}
 	}
 }

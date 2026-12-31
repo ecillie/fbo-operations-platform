@@ -108,13 +108,15 @@ class TaskExecutionIntegrationTests {
 		Map<String, Object> task = row(taskId);
 		Map<String, Object> serviceRequest = serviceRequestRow(serviceRequestId);
 		CompleteTask tooLate = new CompleteTask(taskId, Instant.now().plus(Duration.ofMinutes(6)));
+		IdempotencyKey key = key();
 
-		assertThatThrownBy(() -> this.tasks.complete(tooLate, actor, key())).isInstanceOfSatisfying(
+		assertThatThrownBy(() -> this.tasks.complete(tooLate, actor, key)).isInstanceOfSatisfying(
 				DomainValidationException.class,
 				failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
 
 		assertThat(row(taskId)).isEqualTo(task);
 		assertThat(serviceRequestRow(serviceRequestId)).isEqualTo(serviceRequest);
+		assertThat(idempotencyRecords(key)).isZero();
 
 		this.tasks.complete(new CompleteTask(taskId, Instant.now().plus(Duration.ofMinutes(4))), actor, key());
 
@@ -138,8 +140,7 @@ class TaskExecutionIntegrationTests {
 				assertRefused(() -> this.tasks.complete(new CompleteTask(taskId, COMPLETED), actor, key));
 
 				assertThat(row(taskId)).isEqualTo(before);
-				assertThat(this.jdbc.sql("SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key")
-						.param("key", key.value()).query(Long.class).single()).isZero();
+				assertThat(idempotencyRecords(key)).isZero();
 			}
 		}
 	}
@@ -236,6 +237,11 @@ class TaskExecutionIntegrationTests {
 	private String serviceStatus(long serviceRequestId) {
 		return this.jdbc.sql("SELECT status::text FROM service_requests WHERE service_request_id = :id")
 				.param("id", serviceRequestId).query(String.class).single();
+	}
+
+	private long idempotencyRecords(IdempotencyKey key) {
+		return this.jdbc.sql("SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key")
+				.param("key", key.value()).query(Long.class).single();
 	}
 
 	private static void assertRefused(ThrowingCallable call) {

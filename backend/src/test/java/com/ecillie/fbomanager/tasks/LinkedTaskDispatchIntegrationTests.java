@@ -175,12 +175,15 @@ class LinkedTaskDispatchIntegrationTests {
 		long request = request();
 		long task = taskOf(request);
 		List<Map<String, Object>> before = dispatchRows(task, request);
+		IdempotencyKey key = key();
 
-		assertThatThrownBy(() -> dispatch(task, Instant.now().plus(Duration.ofMinutes(6)))).isInstanceOfSatisfying(
+		assertThatThrownBy(() -> dispatch(task, Instant.now().plus(Duration.ofMinutes(6)), key)).isInstanceOfSatisfying(
 				DomainValidationException.class,
 				failure -> assertThat(failure.code()).isEqualTo("ACTUAL_TIME_IN_FUTURE"));
 
 		assertThat(dispatchRows(task, request)).isEqualTo(before);
+		assertThat(this.jdbc.sql("SELECT count(*) FROM idempotency_records WHERE idempotency_key = :key")
+				.param("key", key.value()).query(Long.class).single()).isZero();
 
 		dispatch(task, Instant.now().plus(Duration.ofMinutes(4)));
 
@@ -262,7 +265,11 @@ class LinkedTaskDispatchIntegrationTests {
 	}
 
 	private void dispatch(long task, Instant startedAt) {
-		this.tasks.dispatchAndStart(new DispatchTask(task, this.worker, "TUG_1", startedAt), this.writer, key());
+		dispatch(task, startedAt, key());
+	}
+
+	private void dispatch(long task, Instant startedAt, IdempotencyKey key) {
+		this.tasks.dispatchAndStart(new DispatchTask(task, this.worker, "TUG_1", startedAt), this.writer, key);
 	}
 
 	private long taskOf(long request) {

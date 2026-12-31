@@ -15,6 +15,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
+import com.ecillie.fbomanager.shared.LockWaits;
 import com.ecillie.fbomanager.tasks.TaskService.CompleteTask;
 import com.ecillie.fbomanager.tasks.TaskService.CreateTask;
 import com.ecillie.fbomanager.tasks.TaskService.DispatchTask;
@@ -256,7 +257,8 @@ class SharedServiceTasksIntegrationTests {
 		long first = taskOf(request);
 		long second = furtherTask(request);
 		ExecutorService executor = Executors.newSingleThreadExecutor();
-		try {
+		// Closing a resource adds its failure to an earlier one instead of hiding it.
+		try (AutoCloseable _ = () -> awaitEnd(executor)) {
 			// The first command joins this transaction, so it is unfinished until the end.
 			Future<?> waiting = new TransactionTemplate(this.transactions).execute(status -> {
 				cancel(first);
@@ -266,8 +268,6 @@ class SharedServiceTasksIntegrationTests {
 			});
 
 			waiting.get(10, TimeUnit.SECONDS);
-		} finally {
-			executor.shutdown();
 		}
 
 		assertThat(taskStatus(first)).isEqualTo("CANCELLED");
@@ -328,8 +328,13 @@ class SharedServiceTasksIntegrationTests {
 				""").query(Boolean.class).single()) {
 			assertThat(command.isDone()).as("command finished without waiting").isFalse();
 			assertThat(Instant.now()).as("command never waited for the request").isBefore(deadline);
-			Thread.onSpinWait();
+			LockWaits.pause();
 		}
+	}
+
+	private static void awaitEnd(ExecutorService executor) throws InterruptedException {
+		executor.shutdown();
+		assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).as("helper thread ended").isTrue();
 	}
 
 	private long request() {
