@@ -16,6 +16,7 @@ import com.ecillie.fbomanager.shared.Capability;
 import com.ecillie.fbomanager.shared.DomainConflictException;
 import com.ecillie.fbomanager.shared.DomainNotFoundException;
 import com.ecillie.fbomanager.shared.DomainValidationException;
+import com.ecillie.fbomanager.shared.FixedPrecisionQuantity;
 import com.ecillie.fbomanager.shared.IdempotencyKey;
 import com.ecillie.fbomanager.shared.RepositoryPage;
 import com.ecillie.fbomanager.shared.RepositoryPageRequest;
@@ -59,10 +60,11 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 							.orElseThrow(() -> new DomainNotFoundException("SERVICE_TYPE_NOT_FOUND",
 									"The service type was not found."));
 					validate(type, command);
+					String unit = quantityUnit(type, command.requestedQuantity(), command.quantityUnit());
 					ServiceRequest request = this.repository
 							.saveRequest(new ServiceRequest(null, command.aircraftVisitId(), command.serviceTypeCode(),
 									command.fuelTypeCode(), ServiceRequestStatus.REQUESTED, command.requestedQuantity(),
-									command.quantityUnit(), command.notes(), null, null));
+									unit, command.notes(), null, null));
 					this.events.publishEvent(new ServiceTaskRequested(request.serviceRequestId(),
 							request.aircraftVisitId(), type.name(), command.dueAt()));
 					return request;
@@ -189,6 +191,36 @@ public class DefaultServiceRequestService implements ServiceRequestService, Serv
 		} else if (command.fuelTypeCode() != null) {
 			throw new DomainValidationException("FUEL_REQUEST_INVALID", "Only fuel services may specify a fuel type.");
 		}
+	}
+
+	/**
+	 * The unit to store. The quantity rules of a fuel request are part of
+	 * {@code validate}.
+	 */
+	private static String quantityUnit(ServiceType type, FixedPrecisionQuantity quantity, String unit) {
+		if (type.fuelService()) {
+			return unit;
+		}
+		if (quantity == null) {
+			if (unit != null) {
+				throw quantityInvalid("A quantity unit requires a quantity.");
+			}
+			return null;
+		}
+		if (quantity.toBigDecimal().signum() <= 0) {
+			throw quantityInvalid("The quantity must be greater than zero.");
+		}
+		if (unit != null) {
+			return unit;
+		}
+		if (type.defaultUnit() == null) {
+			throw quantityInvalid("The service type has no default unit, so the quantity requires a unit.");
+		}
+		return type.defaultUnit();
+	}
+
+	private static DomainValidationException quantityInvalid(String message) {
+		return new DomainValidationException("SERVICE_QUANTITY_INVALID", message);
 	}
 
 	private static ServiceRequest copy(ServiceRequest request, ServiceRequestStatus status,
