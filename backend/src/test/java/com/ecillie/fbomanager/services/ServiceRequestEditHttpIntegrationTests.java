@@ -178,13 +178,17 @@ class ServiceRequestEditHttpIntegrationTests {
 
 	@Test
 	void anEditWithoutTheCapabilityIsRefusedAndRecorded() throws Exception {
-		assertRefused(put(headersFor("VIEWER"), json(fields())), 403, "CAPABILITY_REQUIRED");
+		Map<String, String> viewer = headersFor("VIEWER");
+		long viewerId = this.jdbc.sql("SELECT max(worker_id) FROM workers").query(Long.class).single();
+
+		assertRefused(put(viewer, json(fields())), 403, "CAPABILITY_REQUIRED");
 
 		assertUnchanged();
-		// A denial names no target, and no other test here is denied.
-		assertThat(this.jdbc.sql(
-				"SELECT outcome FROM audit_events WHERE action = 'SERVICE_REQUEST_UPDATE' " + "AND outcome = 'denied'")
-				.query(String.class).list()).hasSize(1);
+		// A denial names no target, so the event is found by its actor.
+		assertThat(this.jdbc.sql("""
+				SELECT count(*) FROM audit_events
+				WHERE actor_worker_id = :viewer AND action = 'SERVICE_REQUEST_UPDATE' AND outcome = 'denied'
+				""").param("viewer", viewerId).query(Long.class).single()).isEqualTo(1);
 	}
 
 	@Test

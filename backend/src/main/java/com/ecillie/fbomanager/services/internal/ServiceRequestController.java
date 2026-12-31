@@ -2,8 +2,6 @@ package com.ecillie.fbomanager.services.internal;
 
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_FORMAT;
 import static com.ecillie.fbomanager.services.internal.ServiceTypeController.CODE_MESSAGE;
-import static com.ecillie.fbomanager.services.internal.ServiceTypeController.REASON_FORMAT;
-import static com.ecillie.fbomanager.services.internal.ServiceTypeController.REASON_MESSAGE;
 import static com.ecillie.fbomanager.web.ApiQuery.invalid;
 import static com.ecillie.fbomanager.web.ApiQuery.repositoryPage;
 import static com.ecillie.fbomanager.web.ApiQuery.single;
@@ -84,6 +82,11 @@ class ServiceRequestController {
 	private static final String NOTES_FORMAT = "[^\\x00\\p{Cs}]+";
 
 	private static final String NOTES_MESSAGE = "The notes must not be blank; send null when there are none.";
+
+	// Blank is accepted and counts as no reason.
+	private static final String REASON_FORMAT = "[^\\x00\\p{Cs}]{0,500}";
+
+	private static final String REASON_MESSAGE = "The reason must be at most 500 characters.";
 
 	private final ServiceRequestService requests;
 	private final Clock clock;

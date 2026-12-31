@@ -153,6 +153,20 @@ class ServiceRequestTransitionHttpIntegrationTests {
 		assertReplay(cancelled, replayed);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"", "  ", "\\t\\n"})
+	void aBlankReasonCancelsTheRequestAndRecordsNone(String blank) throws Exception {
+		HttpResponse<String> cancelled = post(withKey(this.writer), "cancellation", reason(blank));
+
+		assertMatches(cancelled, 200);
+		assertThat(data(cancelled)).containsEntry("status", "CANCELLED");
+		assertThat(this.jdbc.sql("""
+				SELECT outcome, reason FROM audit_events
+				WHERE action = 'SERVICE_REQUEST_CANCEL' AND target_id = :id
+				""").param("id", Long.toString(this.request)).query().singleRow()).containsEntry("outcome", "success")
+				.containsEntry("reason", null);
+	}
+
 	@Test
 	void aReasonOfFiveHundredCharactersIsAccepted() throws Exception {
 		assertMatches(post(withKey(this.writer), "cancellation", reason("x".repeat(500))), 200);
@@ -160,7 +174,7 @@ class ServiceRequestTransitionHttpIntegrationTests {
 
 	@Test
 	void anUnusableReasonIsRefused() throws Exception {
-		for (String unusable : new String[]{"x".repeat(501), "a\\u0000b", "a\\ud800b", " "}) {
+		for (String unusable : new String[]{"x".repeat(501), "a\\u0000b", "a\\ud800b"}) {
 			assertRefused(post(withKey(this.writer), "cancellation", reason(unusable)), 400,
 					"REQUEST_VALIDATION_FAILED");
 		}
@@ -221,6 +235,20 @@ class ServiceRequestTransitionHttpIntegrationTests {
 
 		assertRefused(post(withKey(this.writer), "completion", "{\"actualCompletionAt\": \"" + future + "\"}"), 422,
 				"ACTUAL_TIME_IN_FUTURE");
+		assertStatus("IN_PROGRESS");
+	}
+
+	@Test
+	void aCompletionBeforeTheStartOfARunningTaskIsRefused() throws Exception {
+		assertMatches(post(withKey(this.writer), "start", null), 200);
+		this.jdbc.sql("""
+				INSERT INTO tasks (service_request_id, title, status, assigned_worker_id, started_at)
+				VALUES (:request, 'Fuel N1', 'IN_PROGRESS', (SELECT max(worker_id) FROM workers),
+				    TIMESTAMPTZ '2026-05-01T13:00:00Z')
+				""").param("request", this.request).update();
+
+		assertRefused(post(withKey(this.writer), "completion", "{\"actualCompletionAt\": \"2026-05-01T12:59:59Z\"}"),
+				422, "TASK_TIME_ORDER_INVALID");
 		assertStatus("IN_PROGRESS");
 	}
 

@@ -1889,7 +1889,7 @@ export interface components {
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
         ServiceRequestCancellationRequest: {
-            /** @description Why the request is cancelled, 1 to 500 characters without surrounding whitespace. May be omitted or null. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
+            /** @description Why the request is cancelled, at most 500 characters. A blank one is the same as none. Unicode code points are counted, so an emoji counts as one character, or as more when it combines several. */
             reason?: string | null;
         };
         /** @description Surrounding whitespace is ignored in every value. No value may hold NUL or an unpaired surrogate. */
@@ -8999,7 +8999,7 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceRequestResponse"];
                 };
             };
-            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is blank, longer than 500 characters or holds NUL or an unpaired surrogate. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
+            /** @description REQUEST_VALIDATION_FAILED, with fieldErrors, when the reason is longer than 500 characters or holds NUL or an unpaired surrogate. INVALID_REQUEST when the body is not well-formed JSON, has an unknown property or a value of the wrong type. IDEMPOTENCY_KEY_REQUIRED when the Idempotency-Key is missing, INVALID_IDEMPOTENCY_KEY when it has another form. */
             400: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
